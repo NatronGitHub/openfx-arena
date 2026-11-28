@@ -54,7 +54,6 @@ set(AUDIO "AUTO" CACHE STRING "Build AudioCurve (sox): AUTO (if pkg-config finds
 set_property(CACHE AUDIO PROPERTY STRINGS AUTO ON OFF)
 option(RICHTEXT "Enable RichText OFX" OFF)
 # MinGW bundles for hosts other than Natron, which doesn't ship the MinGW DLLs
-# (make LDFLAGS_ADD=-static)
 option(MINGW_STATIC "MinGW: link the bundles statically (-static)" OFF)
 # Not in the Arena bundle: their own bundles
 option(HALDCLUT "Also build HaldCLUT.ofx.bundle (requires curl)" OFF)
@@ -65,7 +64,7 @@ set(MAGICK_PKG_CONFIG "Magick++" CACHE STRING "ImageMagick pkg-config name")
 option(LEGACYIM "Old ImageMagick: leave out Sketch, Polaroid and Edges" OFF)
 set(IM "" CACHE STRING "ImageMagick version: 68 (6.8: no Magick seed), 7 (MinGW: also link oleaut32), or empty")
 set_property(CACHE IM PROPERTY STRINGS "" 68 7)
-# make LICENSE=COMMERCIAL (Natron's NATRON_LICENSE): leave out the plug-ins that
+# COMMERCIAL (Natron's NATRON_LICENSE): leave out the plug-ins that
 # link GPL-only libraries, i.e. ReadPDF (poppler)
 set(OFX_LICENSE "GPL" CACHE STRING "GPL, or COMMERCIAL to leave out ReadPDF (poppler is GPL)")
 set_property(CACHE OFX_LICENSE PROPERTY STRINGS GPL COMMERCIAL)
@@ -107,17 +106,18 @@ include(OpenFX-IO/IOSupport/cmake/IOSupport.cmake)
 if(BUILD_TESTING)
   set(BUILD_EXAMPLE_HOSTS ON)
 endif()
-# SupportExt's OFX 1.5 DrawSuite overlay backend (SupportExt/ofxsOverlayDraw.h). It must have the same value in every translation unit
-# (ODR: it changes class layouts and inline functions; MSVC checks it with
-# #pragma detect_mismatch), so it is set for the whole tree, before add_subdirectory(OpenFX).
+# SupportExt's OFX 1.5 DrawSuite overlay backend (SupportExt/ofxsOverlayDraw.h). It must have
+# the same value in every translation unit (ODR: it changes class layouts and inline functions;
+# MSVC checks it with #pragma detect_mismatch), so it is set for the whole tree, before
+# add_subdirectory(OpenFX).
 add_compile_definitions(OFXS_HAVE_DRAWSUITE=1)
 add_subdirectory(OpenFX EXCLUDE_FROM_ALL)
 
 
 
-# Libraries, found by pkg-config. Link
-# with "pkg-config --static --libs": e.g. MacPorts' ImageMagick +natron (Natron's
-# SDK) is a static library, which needs the libraries of its delegates.
+# Libraries, found by pkg-config. Link with "pkg-config --static --libs": e.g. MacPorts'
+# ImageMagick +natron (Natron's SDK) is a static library, which needs the libraries of its
+# delegates.
 find_package(PkgConfig REQUIRED)
 set(ARENA_LIBRARIES "")
 macro(arena_pkg_check_modules _prefix)
@@ -221,7 +221,8 @@ if(NOT DEFINED OFX_LIBOMP_ROOT)
   set(OFX_LIBOMP_ROOT "${MAGICK_PREFIX}") # ofx_target_openmp(): libomp next to ImageMagick, else MacPorts
 endif()
 
-# The plug-ins and resources of the Arena bundle, in the order of the plug-ins in the bundle (except ReadPDF, built separately, see below)
+# The plug-ins and resources of the Arena bundle, in the order of the plug-ins in the bundle
+# (except ReadPDF, built separately, see below)
 set(SOURCES
     lodepng/lodepng.cpp
     Text/RichText.cpp
