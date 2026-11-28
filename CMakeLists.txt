@@ -28,7 +28,7 @@ CMAKE_MINIMUM_REQUIRED(VERSION 3.21...3.31)
 # first project(), so it is set here, unless CMAKE_OSX_DEPLOYMENT_TARGET, the
 # MACOSX_DEPLOYMENT_TARGET environment variable or a toolchain file says otherwise. Not for cross
 # builds to other Apple systems (e.g. CMAKE_SYSTEM_NAME=iOS). openfx's own default (openfx#160)
-# only applies when openfx is the top-level project, and its Makefile.master defaults to 14.0 too.
+# only applies when openfx is the top-level project.
 if(CMAKE_HOST_APPLE AND NOT CMAKE_TOOLCHAIN_FILE AND (NOT CMAKE_SYSTEM_NAME OR CMAKE_SYSTEM_NAME STREQUAL "Darwin") AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET AND "$ENV{MACOSX_DEPLOYMENT_TARGET}" STREQUAL "")
   set(CMAKE_OSX_DEPLOYMENT_TARGET 14.0 CACHE STRING "Minimum macOS version")
 endif()
@@ -49,21 +49,21 @@ if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
 endif()
 
 option(OLD_POPPLER "Support poppler-lib < 0.83" OFF)
-# AUTO, as Bundle/Makefile: AudioCurve if pkg-config finds sox
+# AUTO: AudioCurve if pkg-config finds sox
 set(AUDIO "AUTO" CACHE STRING "Build AudioCurve (sox): AUTO (if pkg-config finds sox), ON or OFF")
 set_property(CACHE AUDIO PROPERTY STRINGS AUTO ON OFF)
 option(RICHTEXT "Enable RichText OFX" OFF)
 # MinGW bundles for hosts other than Natron, which doesn't ship the MinGW DLLs
 # (make LDFLAGS_ADD=-static)
 option(MINGW_STATIC "MinGW: link the bundles statically (-static)" OFF)
-# Not in the Arena bundle, as with the Makefiles: their own bundles
-option(HALDCLUT "Also build HaldCLUT.ofx.bundle (requires curl), as Magick/HaldCLUT/Makefile" OFF)
-option(OCL "Also build OCL.ofx.bundle, the OpenCL plug-ins, as OCL/Makefile" OFF)
+# Not in the Arena bundle: their own bundles
+option(HALDCLUT "Also build HaldCLUT.ofx.bundle (requires curl)" OFF)
+option(OCL "Also build OCL.ofx.bundle, the OpenCL plug-ins" OFF)
 option(BUNDLE_FONTS_CONF "Bundle fonts.conf" OFF)
 set(MAGICK_PKG_CONFIG "Magick++" CACHE STRING "ImageMagick pkg-config name")
-# ImageMagick variants, as the Makefiles' LEGACYIM=1 and IM=68|7
-option(LEGACYIM "Old ImageMagick: leave out Sketch, Polaroid and Edges (make LEGACYIM=1)" OFF)
-set(IM "" CACHE STRING "ImageMagick version: 68 (6.8: no Magick seed), 7 (MinGW: also link oleaut32), or empty (make IM=)")
+# ImageMagick variants
+option(LEGACYIM "Old ImageMagick: leave out Sketch, Polaroid and Edges" OFF)
+set(IM "" CACHE STRING "ImageMagick version: 68 (6.8: no Magick seed), 7 (MinGW: also link oleaut32), or empty")
 set_property(CACHE IM PROPERTY STRINGS "" 68 7)
 # make LICENSE=COMMERCIAL (Natron's NATRON_LICENSE): leave out the plug-ins that
 # link GPL-only libraries, i.e. ReadPDF (poppler)
@@ -83,7 +83,7 @@ if(NOT EXISTS "${PROJECT_SOURCE_DIR}/OpenFX/include" OR NOT EXISTS "${PROJECT_SO
     "  > git submodule update --init --recursive\n")
 endif()
 
-# OpenGL: libGL on Linux, as Makefile.master (-lGL), not GLVND's libOpenGL
+# OpenGL: libGL on Linux (-lGL), not GLVND's libOpenGL
 if(NOT DEFINED OpenGL_GL_PREFERENCE)
   set(OpenGL_GL_PREFERENCE LEGACY)
 endif()
@@ -91,14 +91,14 @@ endif()
 # supportext_add_sources(), from Arena's own SupportExt. Included first, before anything
 # that could include OpenFX-IO's copy (OpenFX-IO/SupportExt, e.g. through IOSupport's
 # CMake): the first SupportExt.cmake included is the one every call uses, and the
-# SupportExt submodule is the one Arena pins and the Makefiles build.
+# SupportExt submodule is the one Arena pins.
 include(SupportExt/cmake/SupportExt.cmake)
 # ioSupport_add_sources(), from OpenFX-IO's IOSupport; after SupportExt.cmake, which it uses,
 # so that its supportext_add_sources() calls use Arena's SupportExt
 include(OpenFX-IO/IOSupport/cmake/IOSupport.cmake)
 
 # openfx::Api and openfx::Support (with the OFX_EXTENSIONS_* and OFX_SUPPORTS_OPENGLRENDER
-# definitions of Makefile.master), and cmake/OpenFX.cmake: add_ofx_plugin(),
+# definitions), and cmake/OpenFX.cmake: add_ofx_plugin(),
 # ofx_plugin_resources(), ofx_target_openmp(), ofx_deploy_bundle(), ARCHDIR, and the
 # OFX_CXX_STANDARD, OFX_USE_OPENMP, OFX_DEPLOY_BUNDLES and PLUGIN_INSTALLDIR (default
 # OFX/Plugins, relative to CMAKE_INSTALL_PREFIX) cache variables. EXCLUDE_FROM_ALL: build
@@ -107,8 +107,7 @@ include(OpenFX-IO/IOSupport/cmake/IOSupport.cmake)
 if(BUILD_TESTING)
   set(BUILD_EXAMPLE_HOSTS ON)
 endif()
-# SupportExt's OFX 1.5 DrawSuite overlay backend (SupportExt/ofxsOverlayDraw.h), as in
-# Makefile.master. It must have the same value in every translation unit
+# SupportExt's OFX 1.5 DrawSuite overlay backend (SupportExt/ofxsOverlayDraw.h). It must have the same value in every translation unit
 # (ODR: it changes class layouts and inline functions; MSVC checks it with
 # #pragma detect_mismatch), so it is set for the whole tree, before add_subdirectory(OpenFX).
 add_compile_definitions(OFXS_HAVE_DRAWSUITE=1)
@@ -116,7 +115,7 @@ add_subdirectory(OpenFX EXCLUDE_FROM_ALL)
 
 
 
-# Libraries, found by pkg-config as in Makefile.master. Like Makefile.master, link
+# Libraries, found by pkg-config. Link
 # with "pkg-config --static --libs": e.g. MacPorts' ImageMagick +natron (Natron's
 # SDK) is a static library, which needs the libraries of its delegates.
 find_package(PkgConfig REQUIRED)
@@ -182,8 +181,7 @@ if(HALDCLUT)
   list(REMOVE_ITEM ARENA_LIBRARIES PkgConfig::CURL) # HaldCLUT's own bundle
 endif()
 
-# OpenColorIO, for GenericReader's colorspace parameters, as Makefile.io (which,
-# unlike Makefile.master, uses the shared link line)
+# OpenColorIO, for GenericReader's colorspace parameters (with the shared link line)
 pkg_check_modules(OCIO REQUIRED IMPORTED_TARGET OpenColorIO)
 list(APPEND ARENA_LIBRARIES PkgConfig::OCIO)
 
@@ -210,7 +208,7 @@ foreach(_prop INTERFACE_COMPILE_OPTIONS INTERFACE_LINK_LIBRARIES)
 endforeach()
 message(STATUS "ImageMagick with OpenMP: ${ARENA_MAGICK_OPENMP}")
 if(MINGW)
-  # as Makefile.master's MINGW=1 (and IM=7)
+  # the libraries a static ImageMagick needs
   set_property(TARGET PkgConfig::MAGICK APPEND PROPERTY INTERFACE_LINK_LIBRARIES gdi32 freetype expat z ws2_32)
   # a static ImageMagick built --without-modules has coders/url.c in libMagickCore, which calls
   # URLDownloadToFileA, but MagickCore.pc doesn't list urlmon (NatronGitHub/Natron#1863)
@@ -223,8 +221,7 @@ if(NOT DEFINED OFX_LIBOMP_ROOT)
   set(OFX_LIBOMP_ROOT "${MAGICK_PREFIX}") # ofx_target_openmp(): libomp next to ImageMagick, else MacPorts
 endif()
 
-# The plug-ins and resources of Bundle/Makefile, in the same order, which is the
-# order of the plug-ins in the bundle (except ReadPDF, built separately, see below)
+# The plug-ins and resources of the Arena bundle, in the order of the plug-ins in the bundle (except ReadPDF, built separately, see below)
 set(SOURCES
     lodepng/lodepng.cpp
     Text/RichText.cpp
@@ -323,13 +320,13 @@ list(APPEND RESOURCES
     Magick/Morphology/net.fxarena.openfx.Morphology.png
     Magick/Morphology/net.fxarena.openfx.Morphology.svg)
 
-# No RPATH into OpenColorIO's libdir, as Makefile.io: a Linux bundle's RUNPATH only has
+# No RPATH into OpenColorIO's libdir: a Linux bundle's RUNPATH only has
 # $ORIGIN-relative entries (openfx's linuxCheckBundle.sh); the installers bundle OpenColorIO
 add_ofx_plugin(Arena INFO_PLIST Bundle/Info.plist SOURCES ${SOURCES})
 supportext_add_sources(Arena COMPONENTS TEXT TRANSFORM3X3 TRANSFORM_INTERACT MULTIPLANE)
 # GenericReader, with GenericOCIO and SequenceParsing. OpenColorIO is PkgConfig::OCIO, not
 # OpenColorIO::OpenColorIO: the helper adds neither GenericOCIO's OpenGL code nor
-# OFX_IO_USING_OCIO, which Arena sets itself (below), as Makefile.io
+# OFX_IO_USING_OCIO, which Arena sets itself (below)
 ioSupport_add_sources(Arena COMPONENTS GenericReader)
 target_include_directories(Arena PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -343,8 +340,8 @@ target_link_libraries(Arena PRIVATE openfx::Support ${ARENA_LIBRARIES})
 ofx_target_openmp(Arena)
 # ImageMagick's -lomp needs the directory of libomp: with Apple clang, ofx_target_openmp() puts
 # the libomp it links on the link path. Otherwise (OFX_USE_OPENMP=OFF, no libomp found, or
-# another compiler, e.g. MacPorts clang, which links libomp by full path), as
-# Makefile.master's LIBOMP_PREFIX: next to ImageMagick, else MacPorts' (macOS).
+# another compiler, e.g. MacPorts clang, which links libomp by full path): next to
+# ImageMagick, else MacPorts' (macOS).
 if(NOT TARGET OpenMP::OpenMP_CXX OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
   if(EXISTS "${MAGICK_PREFIX}/lib/libomp")
     set(_libomp_dir "${MAGICK_PREFIX}/lib/libomp")
@@ -370,10 +367,10 @@ endif()
 if(OFX_LICENSE STREQUAL "GPL")
     # ReadPDF.cpp includes poppler's C++ headers (GlobalParams.h), which need
     # C++17 since poppler 21.12 (#23) and C++20 (std::span) in recent versions.
-    # Only that file is built with this standard, with GNU extensions (gnu++2a,
-    # as Makefile.master: MinGW GCC 16 headers need them in C++20 mode), in an
+    # Only that file is built with this standard, with GNU extensions (gnu++2a:
+    # MinGW GCC 16 headers need them in C++20 mode), in an
     # object library that is otherwise built like the other Arena sources.
-    set(POPPLER_CXX_STANDARD 20 CACHE STRING "C++ standard of ReadPDF.cpp (Makefile.master: POPPLER_CXXSTD)")
+    set(POPPLER_CXX_STANDARD 20 CACHE STRING "C++ standard of ReadPDF.cpp")
     set(_std ${POPPLER_CXX_STANDARD})
     if(OFX_CXX_STANDARD GREATER _std)
         set(_std ${OFX_CXX_STANDARD})
@@ -413,7 +410,7 @@ endif()
 
 ofx_deploy_bundle(Arena)
 
-# HaldCLUT.ofx.bundle, as Magick/HaldCLUT/Makefile (with Magick/Makefile.Magick)
+# HaldCLUT.ofx.bundle
 if(HALDCLUT)
     # in a directory of its own, so that a test host loads only the bundle it tests: each
     # bundle's debug Support library would open the same log file (OFX_PLUGIN_LOGFILE)
@@ -439,7 +436,7 @@ if(HALDCLUT)
     ofx_deploy_bundle(HaldCLUT)
 endif()
 
-# OCL.ofx.bundle, as OCL/Makefile: the system OpenCL (on macOS, the framework), or the
+# OCL.ofx.bundle: the system OpenCL (on macOS, the framework), or the
 # headers and libraries in OCL/OpenCL
 if(OCL)
     if(NOT APPLE)
@@ -472,7 +469,7 @@ if(OCL)
     add_ofx_plugin(OCL INFO_PLIST OCL/Info.plist SOURCES ${_ocl_sources})
     unset(OFX_PLUGIN_BUILD_DIR) # back to the cache variable
     # SupportExt's include directories only: ofxsTransformInteractCustom.cpp uses the
-    # kParamTransform3x3Invert macro of ofxsTransform3x3.h, not its code (as OCL/Makefile)
+    # kParamTransform3x3Invert macro of ofxsTransform3x3.h, not its code
     supportext_add_sources(OCL)
     target_include_directories(OCL PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/OCL")
     target_link_libraries(OCL PRIVATE openfx::Support OpenCL::OpenCL)
@@ -485,13 +482,13 @@ endif()
 
 foreach(_t Arena HaldCLUT OCL)
     if(TARGET ${_t})
-        # as Makefile.master's CONFIG=debug
+        # warnings in Debug builds
         target_compile_options(${_t} PRIVATE "$<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-Wall;-Wextra>")
         if(MINGW AND MINGW_STATIC)
             target_link_options(${_t} PRIVATE -static)
         endif()
         if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
-            # as Makefile.master's FREEBSD=1
+            # FreeBSD's ports
             target_include_directories(${_t} PRIVATE /usr/local/include)
             target_link_directories(${_t} PRIVATE /usr/local/lib)
         endif()

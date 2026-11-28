@@ -33,7 +33,7 @@ ENABLE_TESTING()
 option(RICHTEXT "Enable RichText OFX" OFF)
 option(BUNDLE_FONTS_CONF "Bundle fonts.conf" OFF)
 
-# libGL, as Makefile.master: with GLVND's libOpenGL, OPENGL_gl_LIBRARY is empty and the
+# libGL: with GLVND's libOpenGL, OPENGL_gl_LIBRARY is empty and the
 # module doesn't load on Linux (undefined symbol: glMultMatrixd)
 if(NOT DEFINED OpenGL_GL_PREFERENCE)
   set(OpenGL_GL_PREFERENCE LEGACY)
@@ -129,7 +129,7 @@ ${CMAKE_CURRENT_SOURCE_DIR}/fonts.conf.in
 ${CMAKE_CURRENT_BINARY_DIR}/fonts.conf
 @ONLY)
 
-# MODULE: -bundle on macOS, no SONAME elsewhere, as Makefile.master
+# MODULE: -bundle on macOS, no SONAME elsewhere
 ADD_LIBRARY(${PROJECT_NAME} MODULE ${SOURCES} ${SUPPORT_SOURCES})
 # the SupportExt sources it had (TextOFX's transform interact, MultiPlane), built with
 # the plug-in's definitions
@@ -161,7 +161,7 @@ TARGET_COMPILE_DEFINITIONS(
     OFX_EXTENSIONS_NATRON
     OFX_EXTENSIONS_TUTTLE
     OFX_SUPPORTS_OPENGLRENDER
-    # as the root CMakeLists.txt and Makefile.master: SupportExt's DrawSuite overlays (V2), with
+    # as the root CMakeLists.txt: SupportExt's DrawSuite overlays (V2), with
     # the same value in every translation unit (ofxsOverlayDraw.h's #pragma detect_mismatch)
     OFXS_HAVE_DRAWSUITE=1
     NOMINMAX
@@ -173,7 +173,7 @@ include_directories(
     ${FONTCONFIG_INCLUDE_DIRS}
     ${PANGO_INCLUDE_DIRS}
 )
-# pkg-config --static --libs, as Makefile.master; "-framework X" must stay one item
+# pkg-config --static --libs; "-framework X" must stay one item
 set(_libs "")
 set(_framework FALSE)
 foreach(_f ${FONTCONFIG_STATIC_LDFLAGS} ${PANGO_STATIC_LDFLAGS})
