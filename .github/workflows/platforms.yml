@@ -117,7 +117,7 @@ jobs:
         if: ${{ !cancelled() && (steps.ctest_debug_functional.outcome == 'success' || steps.ctest_debug_functional.outcome == 'failure') }}
         run: |
           ctest --test-dir build-debug --output-on-failure --no-tests=error -L regression \
-            -R '^(regression_render_Arena|regression_render_Arena_ofx14|regression_render_Arena_keep_loaded|regression_reader_window|reader_malformed|readsvg_dpi)$'
+            -R '^(regression_render_Arena|regression_render_Arena_ofx14|regression_render_Arena_keep_loaded|regression_reader_window|reader_malformed|readsvg_dpi|regression_render_checks)$'
       - name: Build (release, Make)
         if: inputs.build-system == 'make'
         run: make -j4 CONFIG=release CXX="g++ -std=$CXXSTD"

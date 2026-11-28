@@ -647,6 +647,16 @@ endif()
                 -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/readsvg/cases.cmake
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/readsvg_dpi.cmake")
             set_tests_properties(readsvg_dpi PROPERTIES LABELS regression)
+            # what some plug-ins draw, where a render without an error doesn't show the bug
+            # (tests/regression/hostdemo/checks.cmake)
+            add_test(NAME regression_render_checks COMMAND "${CMAKE_COMMAND}"
+                -DHOSTDEMO=$<TARGET_FILE:hostDemo> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR}
+                -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
+                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/render-checks
+                -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache
+                -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/hostdemo/checks.cmake
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
+            set_tests_properties(regression_render_checks PROPERTIES LABELS regression)
         endif()
 
         # the readers with render windows smaller than the image (#105, tests/common/reader_window.cmake):

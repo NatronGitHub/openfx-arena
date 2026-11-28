@@ -2,7 +2,8 @@
 # before (each line names its issue), rendered by tests/common/hostdemo.cmake with PARTIAL=ON
 # (only the plug-ins listed here), in the same three modes as tests/functional/hostdemo/arena.txt
 # (default, OFX 1.4 host, kept loaded). Same line format as that list.
-# Auto size with a stroke, which the version 7 RoD fits (#135)
+# Auto size with a stroke (#135); regression_render_checks (checks.cmake) checks that the version 7
+# RoD fits the stroke, which version 6 cuts (kept for old projects)
 net.fxarena.openfx.Text 7 filter -s autoSize=1 -s strokeSize=4
 net.fxarena.openfx.Text 6 filter -s autoSize=1 -s strokeSize=4
 # Style Bold with the default Weight renders bold in version 7 (#247)
