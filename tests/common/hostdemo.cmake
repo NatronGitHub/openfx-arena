@@ -1,8 +1,8 @@
-# Render every plug-in of a bundle once with openfx's hostDemo (the reference is SupportExt's
-# tests/hostdemo/run.sh), and fail on any load, describe, instance or render error, on a
-# crash, on a missing output frame, and on a plug-in that the list doesn't mention: the bundle's
-# contract that every plug-in loads, describes and renders in a host (#72), in the load modes
-# below (openfx #174, #103) and as an OFX 1.4 host (#101).
+# Render every plug-in of a bundle once with openfx's hostDemo, and fail on any load, describe,
+# instance or render error, on a crash, on a missing output frame, and on a plug-in that the
+# list doesn't mention: the bundle's contract that every plug-in loads, describes and renders in
+# a host (#72), in the load modes below (NatronGitHub/openfx#174, #103) and as an OFX 1.4 host
+# (#101).
 #
 #   cmake -DHOSTDEMO=<hostDemo> -DVERIFY=<verify_plugin_loads> -DBINARY=<bundle>/Contents/<arch>/<name>.ofx
 #         -DLIST=<list.txt> -DSAMPLES=<dir> -DWORK=<dir> [-DCACHE=<dir>] [-DOFX14=ON]
@@ -16,8 +16,9 @@
 # hostDemo's scan sends every plug-in of the binary kOfxActionLoad, kOfxActionDescribe and
 # kOfxActionUnload, then unloads the binary, and the first use loads it again (OfxSetHost, Load,
 # Describe, then the instance): every run checks that the plug-ins survive two load cycles of the
-# binary in one process (openfx #174). KEEP_LOADED=ON sets OFX_HOSTDEMO_KEEP_LOADED=1 instead
-# (Host::keepPluginsLoadedAfterScan(), as Natron 2.6): one load cycle, the binary stays loaded.
+# binary in one process (NatronGitHub/openfx#174). KEEP_LOADED=ON sets
+# OFX_HOSTDEMO_KEEP_LOADED=1 instead (Host::keepPluginsLoadedAfterScan(), as Natron 2.6): one
+# load cycle, the binary stays loaded.
 #
 # PARTIAL=ON renders only the plug-ins that the list mentions (a regression list,
 # tests/regression/hostdemo): the others are not a failure, and each ok line shows its arguments.
@@ -201,6 +202,10 @@ else()
   string(APPEND _mode " (unloaded after the scan)")
 endif()
 message("${_n} plug-ins${_mode}, renders: ${_ok} ok, ${_skipped} skipped, ${_nf} failed (${_t} s)")
+# PARTIAL: a list none of whose lines matches a plug-in of the bundle tests nothing
+if(PARTIAL AND _ok EQUAL 0 AND _skipped EQUAL 0)
+  message(FATAL_ERROR "render test failed: no line of ${LIST} matches a plug-in of the bundle")
+endif()
 if(_n EQUAL 0 OR _failed)
   message(FATAL_ERROR "render test failed: ${_failed}")
 endif()

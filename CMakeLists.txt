@@ -577,7 +577,7 @@ endif()
         # its regression list in tests/regression/hostdemo if it has one (PARTIAL: only the
         # plug-ins it lists), each in three modes:
         # - render_<bundle>: hostDemo's default mode, which unloads the binary after the scan and
-        #   loads it again at the first use (two load cycles per run, openfx #174);
+        #   loads it again at the first use (two load cycles per run, NatronGitHub/openfx#174);
         # - render_<bundle>_ofx14: hostDemo as an OFX 1.4 host (--ofx14): every plug-in must also
         #   work in a host that has neither OFX 1.5 nor the extensions (#101);
         # - render_Arena_keep_loaded: the binary kept loaded (OFX_HOSTDEMO_KEEP_LOADED=1), as
@@ -588,7 +588,9 @@ endif()
                 string(TOLOWER "${_t}" _list)
                 foreach(_kind functional regression)
                     set(_file "${CMAKE_CURRENT_SOURCE_DIR}/tests/${_kind}/hostdemo/${_list}.txt")
-                    if(NOT EXISTS "${_file}")
+                    # a bundle may have no regression list; its functional list is required: a
+                    # missing one fails render_<bundle> (hostdemo.cmake can't read it)
+                    if(_kind STREQUAL "regression" AND NOT EXISTS "${_file}")
                         continue()
                     endif()
                     set(_name render_${_t})
@@ -749,7 +751,9 @@ endif()
         message(STATUS "BUILD_TESTING: no hostDemo (openfx's HostSupport examples), no render test")
     endif()
     # CI runs "ctest -L functional", then "ctest -L regression": a test without one of these
-    # labels (the directory of its cases) would run in neither
+    # labels (the directory of its cases) would run in neither. TESTS lists only this
+    # directory's tests: no subdirectory (OpenFX, OpenFX-IO, SupportExt) adds one, and a test
+    # added there would need its own label
     get_property(_tests DIRECTORY PROPERTY TESTS)
     foreach(_test IN LISTS _tests)
         get_test_property(${_test} LABELS _labels)
