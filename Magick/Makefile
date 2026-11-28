@@ -23,6 +23,7 @@ PLUGINOBJECTS = \
     ofxsOGLFontData.o \
     ofxsRectangleInteract.o \
     ofxsMultiPlane.o \
+    ofxsFileOpen.o \
     GenericReader.o \
     GenericOCIO.o \
     SequenceParsing.o

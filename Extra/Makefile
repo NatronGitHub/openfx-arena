@@ -16,6 +16,7 @@ PLUGINOBJECTS += \
     ofxsTransformInteract.o \
     ofxsShutter.o \
     ofxsMultiPlane.o \
+    ofxsFileOpen.o \
     GenericReader.o \
     GenericOCIO.o \
     SequenceParsing.o
