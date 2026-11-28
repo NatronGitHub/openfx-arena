@@ -6,7 +6,8 @@
 # RoD fits the stroke, which version 6 cuts (kept for old projects)
 net.fxarena.openfx.Text 7 filter -s autoSize=1 -s strokeSize=4
 net.fxarena.openfx.Text 6 filter -s autoSize=1 -s strokeSize=4
-# Style Bold with the default Weight renders bold in version 7 (#247)
+# Style Bold with the default Weight (#247); regression_render_checks (checks.cmake) checks that
+# version 7 renders it bold
 net.fxarena.openfx.Text 7 filter -s style=1
 # the default size (0x0, "project format") gives an infinite RoD (#256)
 net.fxarena.openfx.Texture 3 general
