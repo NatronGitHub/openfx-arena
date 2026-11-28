@@ -31,7 +31,9 @@ can't generate one, as they do the other samples (`tests/common/make_samples.cpp
 ## Licence
 
 This file is distributed as part of LibreOffice core, under the Mozilla Public License 2.0.
-It carries no notice of its own. LibreOffice's source files say:
+It carries no notice of its own. Its original, the 2013 Bugzilla upload of tdf#65220, was given
+no explicit licence: LibreOffice core's MPL-2.0 is the only licence on record for it, as for the
+other test documents that LibreOffice redistributes this way. LibreOffice's source files say:
 
 > This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of
 > the MPL was not distributed with this file, You can obtain one at http://mozilla.org/MPL/2.0/.
