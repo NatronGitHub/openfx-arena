@@ -14,6 +14,9 @@ check(net.fxarena.openfx.ReadSVG 4 sample.svg transformRotate=20)
 check(net.fxarena.openfx.ReadSVG 3 sample.svg)
 check(net.fxarena.openfx.ReadSVG 3 sample.svg filePremult=2)
 check(net.fxarena.openfx.ReadSVG 3 sample.svg dpi=150)
+# ReadCDR: libcdr's SVG, drawn by librsvg, premultiplied by default, as ReadSVG
+check(fr.inria.openfx.ReadCDR 1 fdo65220-2.cdr)
+check(fr.inria.openfx.ReadCDR 1 fdo65220-2.cdr filePremult=2)
 # the sample_xy files differ along x and y, and their alpha varies (the other samples are an opaque
 # vertical gradient): they also cover the default samples of these readers, which take the same
 # path (the PNG entries are decoded to 8-bit RGBA whatever their type)

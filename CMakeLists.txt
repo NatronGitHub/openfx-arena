@@ -554,7 +554,8 @@ endif()
     endforeach()
 
     # render test: every plug-in rendered once with openfx's hostDemo (tests/functional/hostdemo), the
-    # readers on samples written by make_samples (ImageMagick, libzip) and sample.svg
+    # readers on samples written by make_samples (ImageMagick, libzip), sample.svg, and a CorelDRAW
+    # file from LibreOffice (tests/functional/readcdr/PROVENANCE.md)
     if(TARGET hostDemo)
         set(_samples "${CMAKE_CURRENT_BINARY_DIR}/hostdemo-samples")
         add_executable(make_samples tests/common/make_samples.cpp)
@@ -563,13 +564,15 @@ endif()
         set(_sample_files sample.png sample.psd sample.bmp sample.ora sample.kra sample.pdf sample.svg sample_hald.png
             sample_xy.png sample_xy.ora sample_xy.kra sample_xy.pdf sample_big.ora sample_big.kra sample_offset.ora sample_noxy.ora
             bad_nosize.kra bad_nosize.ora bad_hugecanvas.ora bad_hugexml.kra bad_hugexml.ora bad_hugepng.kra bad_hugepng.ora
-            bad_corrupt.kra bad_corrupt.ora bad_corrupt.bmp bad_empty.svg bad_pngbomb.kra bad_huge.svg)
+            bad_corrupt.kra bad_corrupt.ora bad_corrupt.bmp bad_empty.svg bad_pngbomb.kra bad_huge.svg
+            fdo65220-2.cdr)
         list(TRANSFORM _sample_files PREPEND "${_samples}/")
         add_custom_command(OUTPUT ${_sample_files}
             COMMAND "${CMAKE_COMMAND}" -E make_directory "${_samples}"
             COMMAND make_samples "${_samples}"
-            COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/sample.svg" "${_samples}"
-            DEPENDS make_samples tests/common/sample.svg
+            COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/sample.svg"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/functional/readcdr/fdo65220-2.cdr" "${_samples}"
+            DEPENDS make_samples tests/common/sample.svg tests/functional/readcdr/fdo65220-2.cdr
             VERBATIM)
         # hostDemo is in openfx's EXCLUDE_FROM_ALL directory: build it with the tests
         add_custom_target(hostdemo_test ALL DEPENDS ${_sample_files} hostDemo)
