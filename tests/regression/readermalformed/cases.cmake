@@ -10,7 +10,7 @@
 # - bad_hugecanvas.ora: a 200000000x200000000 canvas in stack.xml, which the host would allocate (#214).
 # - bad_pngbomb.kra: a merged image whose PNG header says 65535x65535 (17 GB of RGBA) (#159).
 # - bad_huge.svg: a canvas too large for an int or for cairo (#158).
-# - bad_corrupt: not a zip file (or BMP file) at all; bad_empty.svg: an empty canvas (#129);
+# - bad_corrupt: not a zip file (or CorelDRAW or BMP file) at all; bad_empty.svg: an empty canvas (#129);
 #   missing.*: no such file.
 fails(fr.inria.openfx.ReadKrita 2 bad_nosize.kra "Unable to read image")
 fails(fr.inria.openfx.ReadKrita 2 bad_hugexml.kra "Unable to read image")
@@ -24,6 +24,8 @@ fails(fr.inria.openfx.OpenRaster 2 bad_hugexml.ora "Unable to read image|Empty a
 fails(fr.inria.openfx.OpenRaster 2 bad_hugepng.ora "Unable to read image")
 fails(fr.inria.openfx.OpenRaster 2 bad_corrupt.ora "Unable to read image|Empty and/or corrupt image")
 fails(fr.inria.openfx.OpenRaster 2 missing.ora "Cannot load frame|No filename")
+fails(fr.inria.openfx.ReadCDR 1 bad_corrupt.cdr "Unsupported file format")
+fails(fr.inria.openfx.ReadCDR 1 missing.cdr "Cannot load frame")
 fails(net.fxarena.openfx.ReadSVG 4 bad_empty.svg "Empty or too large SVG canvas")
 fails(net.fxarena.openfx.ReadSVG 3 bad_empty.svg "Empty or too large SVG canvas")
 fails(net.fxarena.openfx.ReadSVG 4 bad_huge.svg "Empty or too large SVG canvas")

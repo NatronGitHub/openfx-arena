@@ -564,7 +564,7 @@ endif()
         set(_sample_files sample.png sample.psd sample.bmp sample.ora sample.kra sample.pdf sample.svg sample_hald.png
             sample_xy.png sample_xy.ora sample_xy.kra sample_xy.pdf sample_big.ora sample_big.kra sample_offset.ora sample_noxy.ora
             bad_nosize.kra bad_nosize.ora bad_hugecanvas.ora bad_hugexml.kra bad_hugexml.ora bad_hugepng.kra bad_hugepng.ora
-            bad_corrupt.kra bad_corrupt.ora bad_corrupt.bmp bad_empty.svg bad_pngbomb.kra bad_huge.svg
+            bad_corrupt.kra bad_corrupt.ora bad_corrupt.cdr bad_corrupt.bmp bad_empty.svg bad_pngbomb.kra bad_huge.svg
             fdo65220-2.cdr)
         list(TRANSFORM _sample_files PREPEND "${_samples}/")
         add_custom_command(OUTPUT ${_sample_files}

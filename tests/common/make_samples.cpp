@@ -365,6 +365,7 @@ int main(int argc, char** argv)
         !writeZipWithHugeEntry(dir + "/bad_hugepng.kra", kra, "mergedimage.png", 0x7FFFFFFFFFFFFFFFull) ||
         !writeZipWithHugeEntry(dir + "/bad_hugepng.ora", ora, "mergedimage.png", 0xFFFFFFFFFFFFFFFFull) ||
         !writeFile(dir + "/bad_corrupt.kra", corrupt) || !writeFile(dir + "/bad_corrupt.ora", corrupt) ||
+        !writeFile(dir + "/bad_corrupt.cdr", corrupt) ||
         !writeFile(dir + "/bad_corrupt.bmp", "BM this is not a BMP file") ||
         !writeFile(dir + "/bad_empty.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"0\" height=\"0\"></svg>\n") ||
         !writeFile(dir + "/bad_huge.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1e12\" height=\"1e12\"></svg>\n") ||
