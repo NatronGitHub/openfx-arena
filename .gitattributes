@@ -52,6 +52,7 @@ CMakeLists.txt text whitespace=tab-in-indent,trail,space
 *.dll binary
 
 *.pdf binary
+*.cdr binary
 *.pbxproj text eof=lf
 *.vec binary
 *.doc binary

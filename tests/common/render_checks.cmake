@@ -1,0 +1,124 @@
+# Render plug-ins with openfx's hostDemo and check what they drew, where a successful render
+# (tests/common/hostdemo.cmake) doesn't show the bug: from hostDemo's --report (the output size,
+# crc32 and the mean of each component) and the alpha of the output image (a PFM). The cases,
+# each with its issue, are in tests/regression/hostdemo/checks.cmake.
+#
+#   cmake -DHOSTDEMO=<hostDemo> -DPLUGIN_PATH=<dir with Arena.ofx.bundle> -DOCIO=<config.ocio>
+#         -DWORK=<dir> [-DCACHE=<dir>] [-DCASES=<files>] -P render_checks.cmake
+#
+# WORK is wiped at each run; CACHE (default: WORK-cache) is not: fontconfig's cache, as in
+# hostdemo.cmake.
+cmake_minimum_required(VERSION 3.21...3.31) # as CMakeLists.txt (string(JSON) needs 3.19)
+foreach(_v HOSTDEMO PLUGIN_PATH OCIO WORK)
+  if(NOT DEFINED ${_v})
+    message(FATAL_ERROR "render_checks.cmake: ${_v} is not set")
+  endif()
+  get_filename_component(${_v} "${${_v}}" ABSOLUTE)
+endforeach()
+if(NOT DEFINED CACHE)
+  set(CACHE "${WORK}-cache")
+endif()
+get_filename_component(CACHE "${CACHE}" ABSOLUTE)
+
+include("${CMAKE_CURRENT_LIST_DIR}/testenv.cmake") # native(), test_env(), check_error_logs()
+
+test_env("${WORK}" "${PLUGIN_PATH}" "${OCIO}")
+unset(ENV{OFX_HOSTDEMO_KEEP_LOADED})
+file(MAKE_DIRECTORY "${CACHE}")
+native(_ncache "${CACHE}")
+set(ENV{XDG_CACHE_HOME} "${_ncache}")
+if(CMAKE_HOST_WIN32)
+  set(ENV{LOCALAPPDATA} "${_ncache}")
+endif()
+
+set(_failed 0)
+# render(<name> <identifier> <major> <context> [hostDemo arguments...]): renders t=0 (the first
+# view) to <WORK>/<name>, and sets _w, _h, _crc, _mean (the list of the mean of each component)
+# and _alpha (the alpha PFM); _w is empty if the render failed
+macro(render _name _id _major _ctx)
+  set(_prefix "${WORK}/${_name}")
+  native(_nprefix "${_prefix}")
+  # each run its own debug log, so that an ERROR line points at the run that wrote it
+  set(ENV{OFX_PLUGIN_LOGFILE} "${_nprefix}.ofxTestLog.txt")
+  execute_process(
+    COMMAND "${HOSTDEMO}" --quiet --no-std-paths --no-cache -p ${_id} -m ${_major} -c ${_ctx}
+            --frames 0 -o "${_nprefix}" --format pfm --report "${_nprefix}.json" ${ARGN}
+    WORKING_DIRECTORY "${WORK}"
+    RESULT_VARIABLE _r OUTPUT_VARIABLE _log ERROR_VARIABLE _log
+    TIMEOUT 300)
+  set(_w "")
+  if(NOT "${_r}" STREQUAL "0")
+    message("FAIL ${_name}: ${_id} v${_major} ${ARGN}: ${_r}\n${_log}")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    file(READ "${_prefix}.json" _json)
+    string(JSON _w GET "${_json}" renders 0 output w)
+    string(JSON _h GET "${_json}" renders 0 output h)
+    string(JSON _crc GET "${_json}" renders 0 output crc32)
+    set(_mean "")
+    foreach(_c RANGE 3)
+      string(JSON _m GET "${_json}" renders 0 output mean ${_c})
+      list(APPEND _mean "${_m}")
+    endforeach()
+    # an RGBA output: <prefix>.pfm (RGB) and <prefix>.alpha.pfm
+    string(JSON _alpha GET "${_json}" renders 0 output files 1)
+  endif()
+endmacro()
+
+# border_is_clear(<name>): the alpha of the last render() is 0 on the first and last rows and
+# columns of its output image, i.e. everything it drew is inside the image
+macro(border_is_clear _name)
+  if(NOT _w STREQUAL "")
+    # a "Pf" PFM: the header, then w*h little-endian floats, row by row; 0. is 4 zero bytes
+    set(_header "Pf\n${_w} ${_h}\n-1.0\n")
+    string(LENGTH "${_header}" _hl)
+    file(READ "${_alpha}" _head LIMIT ${_hl})
+    file(READ "${_alpha}" _hex HEX OFFSET ${_hl})
+    string(LENGTH "${_hex}" _n)
+    math(EXPR _row "${_w} * 8") # hex digits per row
+    math(EXPR _expected "${_h} * ${_row}")
+    if(NOT _head STREQUAL _header OR NOT _n EQUAL _expected OR _n EQUAL 0)
+      message("FAIL ${_name}: ${_alpha} is not a ${_w}x${_h} alpha PFM")
+      math(EXPR _failed "${_failed} + 1")
+    else()
+      # the first and last rows, then the first and last pixels of each row
+      math(EXPR _o "${_n} - ${_row}")
+      string(SUBSTRING "${_hex}" 0 ${_row} _edges)
+      string(SUBSTRING "${_hex}" ${_o} ${_row} _piece)
+      string(APPEND _edges "${_piece}")
+      math(EXPR _ylast "${_h} - 1")
+      foreach(_y RANGE ${_ylast})
+        math(EXPR _o "${_y} * ${_row}")
+        string(SUBSTRING "${_hex}" ${_o} 8 _piece)
+        string(APPEND _edges "${_piece}")
+        math(EXPR _o "${_o} + ${_row} - 8")
+        string(SUBSTRING "${_hex}" ${_o} 8 _piece)
+        string(APPEND _edges "${_piece}")
+      endforeach()
+      if(NOT _edges MATCHES "^0*$")
+        message("FAIL ${_name}: alpha on the border of the ${_w}x${_h} image: the drawing is cut")
+        math(EXPR _failed "${_failed} + 1")
+      else()
+        message("ok   ${_name}: ${_w}x${_h}, the border is clear")
+      endif()
+    endif()
+  endif()
+endmacro()
+
+# the cases: render(), border_is_clear() and their own checks, from the case list(s) in CASES (by
+# default tests/regression/hostdemo/checks.cmake)
+if(NOT DEFINED CASES)
+  set(CASES "${CMAKE_CURRENT_LIST_DIR}/../regression/hostdemo/checks.cmake")
+endif()
+foreach(_c IN LISTS CASES)
+  get_filename_component(_c "${_c}" ABSOLUTE)
+  include("${_c}")
+endforeach()
+
+# the ERROR lines of a debug build's property validation
+check_error_logs("${WORK}" _bad)
+list(LENGTH _bad _nbad)
+math(EXPR _failed "${_failed} + ${_nbad}")
+if(_failed GREATER 0)
+  message(FATAL_ERROR "render checks: ${_failed} failed")
+endif()

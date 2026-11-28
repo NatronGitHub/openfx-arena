@@ -8,9 +8,8 @@
 #         -P reader_window.cmake
 #
 # READPDF: the bundle has ReadPDF (not with OFX_LICENSE=COMMERCIAL).
-# SAMPLES has the files of make_samples.cpp (and sample.svg), including the sample_xy files.
-# There is no CorelDRAW sample (see tests/functional/hostdemo/arena.txt), so ReadCDR is not
-# tested here.
+# SAMPLES has the files of make_samples.cpp (and sample.svg and fdo65220-2.cdr), including the
+# sample_xy files.
 #
 # Each reader is rendered twice: with its default parameters, and with another filePremult, so
 # that both paths of GenericReader::render() are tested: decode() straight into the output image

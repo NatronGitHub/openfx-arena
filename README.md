@@ -151,3 +151,5 @@ Some plug-ins and functions are licensed under the GNU Lesser General Public Lic
  * Text/RichText.h
  * Text/RichText.cpp
  * Text/RichTextOFX.cpp
+
+The CorelDRAW sample of the tests, `tests/functional/readcdr/fdo65220-2.cdr`, comes from LibreOffice and is licensed under the Mozilla Public License 2.0 (`tests/functional/readcdr/MPL-2.0.txt`; its origin is in `PROVENANCE.md` there). It is test data only, not part of the plug-ins.
