@@ -26,7 +26,8 @@ set(ENV{XDG_CACHE_HOME} "${_n}")
 set(_ok 0)
 set(_failed "")
 set(_n_run 0)
-# fails(<identifier> <major> <file> <regex of the expected message>)
+# fails(<identifier> <major> <file> <regex of the expected message> [hostDemo arguments...]): the
+# arguments are passed before the filename is set
 macro(fails _id _major _file _regex)
   math(EXPR _n_run "${_n_run} + 1")
   set(_prefix "${WORK}/run${_n_run}")
@@ -36,7 +37,7 @@ macro(fails _id _major _file _regex)
   set(ENV{OFX_PLUGIN_LOGFILE} "${_nprefix}.ofxTestLog.txt")
   execute_process(
     COMMAND "${HOSTDEMO}" --quiet --no-std-paths --no-cache -p ${_id} -m ${_major} -c general
-            --frames 0 -o "${_nprefix}" -s "filename=${_nfile}"
+            --frames 0 -o "${_nprefix}" ${ARGN} -s "filename=${_nfile}"
     WORKING_DIRECTORY "${WORK}"
     RESULT_VARIABLE _r OUTPUT_VARIABLE _log ERROR_VARIABLE _log
     TIMEOUT 120)
@@ -55,11 +56,15 @@ macro(fails _id _major _file _regex)
   else()
     set(_why "")
   endif()
+  set(_args "")
+  if(NOT "${ARGN}" STREQUAL "")
+    string(REPLACE ";" " " _args " ${ARGN}")
+  endif()
   if(_why STREQUAL "")
-    message("ok   ${_id} v${_major} ${_file}")
+    message("ok   ${_id} v${_major} ${_file}${_args}")
     math(EXPR _ok "${_ok} + 1")
   else()
-    message("FAIL ${_id} v${_major} ${_file}: ${_why}\n${_log}")
+    message("FAIL ${_id} v${_major} ${_file}${_args}: ${_why}\n${_log}")
     list(APPEND _failed "${_id}v${_major}:${_file}")
   endif()
 endmacro()

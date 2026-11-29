@@ -111,6 +111,11 @@ ReadMiscPlugin::decode(const std::string& filename,
             std::cout << warning.what() << std::endl;
             #endif
         }
+        catch(const Magick::Exception &error) {
+            // an ImageMagick error: report it, as getFrameBounds() does (#276)
+            setPersistentMessage(OFX::Message::eMessageError, "", std::string("Unable to read image: ") + error.what());
+            OFX::throwSuiteStatusException(kOfxStatErrFormat);
+        }
     }
     if (image.columns()>0 && image.rows()>0) {
         // No alpha in the file: force an opaque alpha channel. Some coders
@@ -154,8 +159,24 @@ bool ReadMiscPlugin::getFrameBounds(const std::string& filename,
 
     MagickThreads threads;
     Magick::Image image;
-    if (!filename.empty())
-        image.ping(filename);
+    if (!filename.empty()) {
+        try {
+            image.ping(filename);
+        }
+        catch(const Magick::Warning &warning) {
+            // Magick++ throws warnings after the image was pinged: keep it, as decode() does (#280)
+            #ifdef DEBUG
+            std::cout << warning.what() << std::endl;
+            #endif
+        }
+        catch(const Magick::Exception &e) {
+            // an ImageMagick error: GenericReader reports it, as for guessParamsFromFilename() (#276)
+            if (error) {
+                *error = std::string("Unable to read image: ") + e.what();
+            }
+            return false;
+        }
+    }
     if (image.columns() == 0 || image.rows() == 0) {
         // no file, or an empty image: report it, instead of returning true with the bounds
         // unset, from which GenericReader made a garbage RoD (#129)
@@ -200,6 +221,12 @@ bool ReadMiscPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
         #ifdef DEBUG
         std::cout << warning.what() << std::endl;
         #endif
+    }
+    catch(const Magick::Exception &error) {
+        // an ImageMagick error (e.g. a corrupt file): report it, instead of letting it fail the
+        // host's action without a message (#276)
+        setPersistentMessage(OFX::Message::eMessageError, "", std::string("Unable to read image: ") + error.what());
+        return false;
     }
     if (image.columns()==0 && image.rows()==0) {
         setPersistentMessage(OFX::Message::eMessageError, "", "Unable to read image");

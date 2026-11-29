@@ -35,3 +35,18 @@ if(NOT _w STREQUAL "" AND NOT _regular STREQUAL "")
     message("ok   text7_bold: bolder than text7_regular (alpha mean ${_bold}, regular ${_regular})")
   endif()
 endif()
+
+# ReadCDR at a DPI other than the default (90): the page of fdo65220-2.cdr is A4, 8.2677 x 11.6929 in,
+# so 744x1052 at 90 DPI and 372x526 at 45 DPI (librsvg rounds each size to the nearest pixel:
+# 372.05 x 526.18). The DPI was applied twice: 186x263 (#279). A low DPI keeps the output small.
+# the CMake path (forward slashes, which hostDemo takes on Windows too), not native(): render() is a
+# macro, which parses its arguments again, so a backslash in them is an escape ("\a" fails)
+render(readcdr_dpi45 fr.inria.openfx.ReadCDR 1 general -s "filename=${SAMPLES}/fdo65220-2.cdr" -s dpi=45)
+if(NOT _w STREQUAL "")
+  if(NOT _w EQUAL 372 OR NOT _h EQUAL 526)
+    message("FAIL readcdr_dpi45: ${_w}x${_h}, expected 372x526")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   readcdr_dpi45: 372x526")
+  endif()
+endif()

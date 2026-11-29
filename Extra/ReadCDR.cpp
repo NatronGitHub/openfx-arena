@@ -32,7 +32,6 @@
 
 #include "GenericReader.h"
 #include "GenericOCIO.h"
-#include "PackedImage.h"
 #include "ofxsImageEffect.h"
 #include "ReadHandles.h"
 
@@ -40,7 +39,7 @@
 #define kPluginGrouping "Image/Readers"
 #define kPluginIdentifier "fr.inria.openfx.ReadCDR"
 #define kPluginVersionMajor 1
-#define kPluginVersionMinor 0
+#define kPluginVersionMinor 1
 #define kPluginEvaluation 50
 
 #define kParamDpi "dpi"
@@ -148,13 +147,10 @@ getPageSize(RsvgHandle* handle, int dpi, double* imageWidth, double* imageHeight
     *imageWidth = dimension.width;
     *imageHeight = dimension.height;
 
-    if (dpi != kParamDpiDefault) {
-        *width = Arena::toPixels(*imageWidth * dpi / kParamDpiDefault);
-        *height = Arena::toPixels(*imageHeight * dpi / kParamDpiDefault);
-    } else {
-        *width = Arena::toPixels(*imageWidth);
-        *height = Arena::toPixels(*imageHeight);
-    }
+    // librevenge writes the page size in inches, so rsvg already returns it at dpi: scaling it
+    // by dpi / 90 again made the page twice too large at 180 DPI (#279)
+    *width = Arena::toPixels(*imageWidth);
+    *height = Arena::toPixels(*imageHeight);
 }
 
 void

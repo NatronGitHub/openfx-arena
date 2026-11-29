@@ -325,6 +325,21 @@ int main(int argc, char** argv)
         std::cerr << "could not write the samples in " << dir << std::endl;
         return 1;
     }
+    // sample.png with a tEXt chunk whose CRC is wrong, right after the IHDR chunk (8 + 25 bytes), as a
+    // .bmp file: ImageMagick picks the PNG coder from the contents, and libpng's "tEXt: CRC error" is
+    // an ImageMagick warning, which Magick++ throws after reading the image, even from ping() (#280)
+    {
+        std::string text = "tEXt";
+        text += std::string("Comment\0x", 9);
+        std::string chunk;
+        putBE(&chunk, static_cast<uint32_t>(text.size() - 4));
+        chunk += text;
+        putBE(&chunk, ~crc32(text));
+        if (!writeFile(dir + "/sample_warning.bmp", png.substr(0, 33) + chunk + png.substr(33))) {
+            std::cerr << "could not write " << dir << "/sample_warning.bmp" << std::endl;
+            return 1;
+        }
+    }
     // malformed files, which the readers must reject cleanly: see tests/common/reader_malformed.cmake
     std::vector<std::pair<std::string, std::string> > kraNoSize;
     kraNoSize.push_back(kra[0]);
