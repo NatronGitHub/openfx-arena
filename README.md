@@ -49,10 +49,10 @@ Experimental:
 ## Requirements
 
  * OpenColorIO 2.x *(the readers, through OpenFX-IO's GenericOCIO; its OpenColorIO 1 code path is not tested)*
- * fontconfig *(Extra.ofx/Magick.ofx/Text.ofx)*
+ * fontconfig *(Text/RichText)*
  * libxml2 *(OpenRaster/ReadKrita/HaldCLUT)*
  * libzip 1.x *(OpenRaster/ReadKrita)*
- * pango 1.38 *(Text.ofx)*
+ * pango 1.38 *(Text/RichText)*
  * cairo *(Text/ReadCDR/ReadSVG/ReadPDF)*
  * librsvg2 *(ReadCDR/ReadSVG)*
  * libcdr 0.1.x *(ReadCDR)*
@@ -108,9 +108,9 @@ Options:
 
 ### Tests
 
-A test of a contract (every plug-in loads and renders, the readers' render windows, the ReadPSD layers) goes in ``tests/functional/<suite>/``; a test that reproduces a past bug goes in ``tests/regression/<suite>/``. Most tests are cases in a list: a line of the hostDemo lists (``hostdemo/*.txt``) or of a ``cases.cmake`` file, and each case names its issue in a comment.
+A test of a contract (every plug-in loads and renders, the readers' render windows, the ReadPSD layers) goes in ``tests/functional/<suite>/``; a test that reproduces a past bug goes in ``tests/regression/<suite>/``. Most tests are cases in a list: a line of the hostDemo lists (``hostdemo/*.txt``) or of a ``cases.cmake`` file. Each regression case names its issue in a comment; a functional list names the feature it tests, and its header gives the link.
 The drivers that run the cases (``hostdemo.cmake``, ``reader_window.cmake``, ``reader_malformed.cmake``, ...) and the sample generator ``make_samples.cpp`` are in ``tests/common/``; the header of each driver describes its format and options.
-A new test gets the label of its directory (``functional`` or ``regression``): CI runs ``ctest -L functional`` and ``ctest -L regression`` as two steps, and both must pass.
+A new test needs the label of its directory, set with ``set_tests_properties(<test> PROPERTIES LABELS functional)`` (or ``regression``) in ``CMakeLists.txt``, and the configure fails on a test without one: CI runs ``ctest -L functional`` and ``ctest -L regression`` as two steps, and both must pass.
 
 ## License
 
@@ -119,7 +119,6 @@ openfx-arena is free software: you can redistribute it and/or modify it under th
 Some plug-ins and functions are licensed under the GNU Lesser General Public License 2.1 (or later):
 
  * Audio/*
- * Midi/*
  * Text/RichText.h
  * Text/RichText.cpp
  * Text/RichTextOFX.cpp
