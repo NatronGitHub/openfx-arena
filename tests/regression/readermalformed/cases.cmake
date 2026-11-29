@@ -1,6 +1,6 @@
 # The cases of reader_malformed (tests/common/reader_malformed.cmake, which defines fails()): the
 # readers on malformed or missing files, each a past bug (the issue is given with each file).
-# fails(<identifier> <major> <file> <regex of the expected message>)
+# fails(<identifier> <major> <file> <regex of the expected message> [hostDemo arguments...])
 # The bad_ files, which make_samples.cpp writes:
 # - bad_nosize.kra/.ora: no image size in the XML. getFrameBounds() returned true with the bounds
 #   unset, and GenericReader made the RoD from an uninitialized rectangle (#129).
@@ -34,6 +34,10 @@ fails(net.fxarena.openfx.ReadSVG 4 missing.svg "Cannot load frame|No filename")
 # ReadMisc reports ImageMagick's error, which used to leave guessParamsFromFilename() without a
 # message: the host only reported that setting the file failed (#276)
 fails(fr.inria.openfx.ReadMisc 1 bad_corrupt.bmp "Unable to read image: [^\n]+")
+# the same file in a loaded project: the params were guessed when it was saved
+# (ParamExistingInstance), so only getFrameBounds() reads the file, and its error escaped the same
+# way (#276)
+fails(fr.inria.openfx.ReadMisc 1 bad_corrupt.bmp "Unable to read image: [^\n]+" -s ParamExistingInstance=1)
 fails(fr.inria.openfx.ReadMisc 1 missing.bmp "Cannot load frame|No filename")
 if(READPDF)
   fails(fr.inria.openfx.ReadPDF 1 missing.pdf "Cannot load frame|No filename")

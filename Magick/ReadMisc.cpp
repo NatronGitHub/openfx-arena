@@ -111,6 +111,11 @@ ReadMiscPlugin::decode(const std::string& filename,
             std::cout << warning.what() << std::endl;
             #endif
         }
+        catch(const Magick::Exception &error) {
+            // an ImageMagick error: report it, as getFrameBounds() does (#276)
+            setPersistentMessage(OFX::Message::eMessageError, "", std::string("Unable to read image: ") + error.what());
+            OFX::throwSuiteStatusException(kOfxStatErrFormat);
+        }
     }
     if (image.columns()>0 && image.rows()>0) {
         // No alpha in the file: force an opaque alpha channel. Some coders
@@ -163,6 +168,13 @@ bool ReadMiscPlugin::getFrameBounds(const std::string& filename,
             #ifdef DEBUG
             std::cout << warning.what() << std::endl;
             #endif
+        }
+        catch(const Magick::Exception &e) {
+            // an ImageMagick error: GenericReader reports it, as for guessParamsFromFilename() (#276)
+            if (error) {
+                *error = std::string("Unable to read image: ") + e.what();
+            }
+            return false;
         }
     }
     if (image.columns() == 0 || image.rows() == 0) {
