@@ -16,3 +16,6 @@ net.fxarena.openfx.Texture 3 general
 # 64x48 image: tiles of less than a pixel (#117)
 net.fxarena.openfx.Tile 4 filter -s rows=0 -s cols=0
 net.fxarena.openfx.Tile 4 filter -s rows=100000 -s cols=100000 -i Source=rod:0,0,64,48
+# an image that ImageMagick reads with a warning ("tEXt: CRC error", see make_samples.cpp): the
+# warning thrown by ping() in getFrameBounds() failed the RoD (#280)
+fr.inria.openfx.ReadMisc 1 general -s filename=@SAMPLES@/sample_warning.bmp

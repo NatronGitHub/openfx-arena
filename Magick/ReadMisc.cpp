@@ -154,8 +154,17 @@ bool ReadMiscPlugin::getFrameBounds(const std::string& filename,
 
     MagickThreads threads;
     Magick::Image image;
-    if (!filename.empty())
-        image.ping(filename);
+    if (!filename.empty()) {
+        try {
+            image.ping(filename);
+        }
+        catch(const Magick::Warning &warning) {
+            // Magick++ throws warnings after the image was pinged: keep it, as decode() does (#280)
+            #ifdef DEBUG
+            std::cout << warning.what() << std::endl;
+            #endif
+        }
+    }
     if (image.columns() == 0 || image.rows() == 0) {
         // no file, or an empty image: report it, instead of returning true with the bounds
         // unset, from which GenericReader made a garbage RoD (#129)
