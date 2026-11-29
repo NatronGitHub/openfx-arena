@@ -37,15 +37,15 @@ if(NOT _w STREQUAL "" AND NOT _regular STREQUAL "")
 endif()
 
 # ReadCDR at a DPI other than the default (90): the page of fdo65220-2.cdr is A4, 8.2677 x 11.6929 in,
-# so 744x1052 at 90 DPI and 1488x2105 at 180 DPI (librsvg rounds each size to the nearest pixel:
-# 1488.2 x 2104.7). The DPI was applied twice: 2976x4210 (#279).
+# so 744x1052 at 90 DPI and 372x526 at 45 DPI (librsvg rounds each size to the nearest pixel:
+# 372.05 x 526.18). The DPI was applied twice: 186x263 (#279). A low DPI keeps the output small.
 native(_ncdr "${SAMPLES}/fdo65220-2.cdr")
-render(readcdr_dpi180 fr.inria.openfx.ReadCDR 1 general -s "filename=${_ncdr}" -s dpi=180)
+render(readcdr_dpi45 fr.inria.openfx.ReadCDR 1 general -s "filename=${_ncdr}" -s dpi=45)
 if(NOT _w STREQUAL "")
-  if(NOT _w EQUAL 1488 OR NOT _h EQUAL 2105)
-    message("FAIL readcdr_dpi180: ${_w}x${_h}, expected 1488x2105")
+  if(NOT _w EQUAL 372 OR NOT _h EQUAL 526)
+    message("FAIL readcdr_dpi45: ${_w}x${_h}, expected 372x526")
     math(EXPR _failed "${_failed} + 1")
   else()
-    message("ok   readcdr_dpi180: 1488x2105")
+    message("ok   readcdr_dpi45: 372x526")
   endif()
 endif()

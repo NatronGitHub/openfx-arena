@@ -4,13 +4,13 @@
 # each with its issue, are in tests/regression/hostdemo/checks.cmake.
 #
 #   cmake -DHOSTDEMO=<hostDemo> -DPLUGIN_PATH=<dir with Arena.ofx.bundle> -DOCIO=<config.ocio>
-#         -DWORK=<dir> [-DCACHE=<dir>] [-DSAMPLES=<dir>] [-DCASES=<files>] -P render_checks.cmake
+#         -DWORK=<dir> -DSAMPLES=<dir> [-DCACHE=<dir>] [-DCASES=<files>] -P render_checks.cmake
 #
 # SAMPLES is the directory of the sample files, for the cases that read one.
 # WORK is wiped at each run; CACHE (default: WORK-cache) is not: fontconfig's cache, as in
 # hostdemo.cmake.
 cmake_minimum_required(VERSION 3.21...3.31) # as CMakeLists.txt (string(JSON) needs 3.19)
-foreach(_v HOSTDEMO PLUGIN_PATH OCIO WORK)
+foreach(_v HOSTDEMO PLUGIN_PATH OCIO WORK SAMPLES)
   if(NOT DEFINED ${_v})
     message(FATAL_ERROR "render_checks.cmake: ${_v} is not set")
   endif()
