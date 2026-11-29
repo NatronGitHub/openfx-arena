@@ -35,7 +35,8 @@ endif()
 set(_failed 0)
 # render(<name> <identifier> <major> <context> [hostDemo arguments...]): renders t=0 (the first
 # view) to <WORK>/<name>, and sets _w, _h, _crc, _mean (the list of the mean of each component)
-# and _alpha (the alpha PFM); _w is empty if the render failed
+# and _alpha (the alpha PFM); _w is empty if the render failed. A macro parses its arguments again:
+# they must have no backslash (pass CMake paths, not native() ones)
 macro(render _name _id _major _ctx)
   set(_prefix "${WORK}/${_name}")
   native(_nprefix "${_prefix}")
