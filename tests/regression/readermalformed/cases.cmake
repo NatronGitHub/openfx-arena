@@ -31,10 +31,9 @@ fails(net.fxarena.openfx.ReadSVG 3 bad_empty.svg "Empty or too large SVG canvas"
 fails(net.fxarena.openfx.ReadSVG 4 bad_huge.svg "Empty or too large SVG canvas")
 fails(net.fxarena.openfx.ReadSVG 3 bad_huge.svg "Empty or too large SVG canvas")
 fails(net.fxarena.openfx.ReadSVG 4 missing.svg "Cannot load frame|No filename")
-# ReadMisc has no message of its own here: ImageMagick's exception leaves
-# guessParamsFromFilename(), and the host only reports that setting the file failed (before any
-# render)
-fails(fr.inria.openfx.ReadMisc 1 bad_corrupt.bmp "instanceChanged action failed for parameter filename")
+# ReadMisc reports ImageMagick's error, which used to leave guessParamsFromFilename() without a
+# message: the host only reported that setting the file failed (#276)
+fails(fr.inria.openfx.ReadMisc 1 bad_corrupt.bmp "Unable to read image: [^\n]+")
 fails(fr.inria.openfx.ReadMisc 1 missing.bmp "Cannot load frame|No filename")
 if(READPDF)
   fails(fr.inria.openfx.ReadPDF 1 missing.pdf "Cannot load frame|No filename")

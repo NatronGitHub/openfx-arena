@@ -210,6 +210,12 @@ bool ReadMiscPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
         std::cout << warning.what() << std::endl;
         #endif
     }
+    catch(const Magick::Exception &error) {
+        // an ImageMagick error (e.g. a corrupt file): report it, instead of letting it fail the
+        // host's action without a message (#276)
+        setPersistentMessage(OFX::Message::eMessageError, "", std::string("Unable to read image: ") + error.what());
+        return false;
+    }
     if (image.columns()==0 && image.rows()==0) {
         setPersistentMessage(OFX::Message::eMessageError, "", "Unable to read image");
         OFX::throwSuiteStatusException(kOfxStatErrFormat);
