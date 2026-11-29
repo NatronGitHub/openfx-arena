@@ -106,6 +106,12 @@ Options:
   * ``-DOLD_POPPLER=ON``: poppler < 0.83
   * ``-DBUILD_TESTING=ON``: ``ctest`` loads the bundles and renders the plug-ins (the tests of ``tests/``); ``ctest -L functional`` and ``ctest -L regression`` run the tests of ``tests/functional`` and ``tests/regression``
 
+### Tests
+
+A test of a contract (every plug-in loads and renders, the readers' render windows, the ReadPSD layers) goes in ``tests/functional/<suite>/``; a test that reproduces a past bug goes in ``tests/regression/<suite>/``. Most tests are cases in a list: a line of the hostDemo lists (``hostdemo/*.txt``) or of a ``cases.cmake`` file, and each case names its issue in a comment.
+The drivers that run the cases (``hostdemo.cmake``, ``reader_window.cmake``, ``reader_malformed.cmake``, ...) and the sample generator ``make_samples.cpp`` are in ``tests/common/``; the header of each driver describes its format and options.
+A new test gets the label of its directory (``functional`` or ``regression``): CI runs ``ctest -L functional`` and ``ctest -L regression`` as two steps, and both must pass.
+
 ## License
 
 openfx-arena is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 (or later) as published by the Free Software Foundation.
