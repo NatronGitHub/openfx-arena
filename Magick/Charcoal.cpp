@@ -20,7 +20,6 @@
 #include "PackedImage.h"
 
 #include "ofxsMacros.h"
-#include "ofxsMultiThread.h"
 #include "ofxsImageEffect.h"
 #include <iostream>
 #include <stdint.h>
@@ -57,8 +56,6 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-static bool _hasOpenMP = false;
-
 class CharcoalPlugin : public OFX::ImageEffect
 {
 public:
@@ -72,7 +69,6 @@ private:
     OFX::Clip *srcClip_;
     OFX::DoubleParam *radius_;
     OFX::DoubleParam *sigma_;
-    OFX::BooleanParam *enableOpenMP_;
 };
 
 CharcoalPlugin::CharcoalPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
@@ -89,9 +85,8 @@ CharcoalPlugin::CharcoalPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
 
     radius_ = fetchDoubleParam(kParamRadius);
     sigma_ = fetchDoubleParam(kParamSigma);
-    enableOpenMP_ = fetchBooleanParam(kParamOpenMP);
 
-    assert(radius_ && sigma_ && enableOpenMP_);
+    assert(radius_ && sigma_);
 }
 
 CharcoalPlugin::~CharcoalPlugin()
@@ -267,10 +262,6 @@ void CharcoalPluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &d
 template<unsigned int majorVersion>
 void CharcoalPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor &desc, ContextEnum /*context*/)
 {
-    std::string features = MagickCore::GetMagickFeatures();
-    if (features.find("OpenMP") != std::string::npos)
-        _hasOpenMP = true;
-
     // create the mandated source clip
     ClipDescriptor *srcClip = desc.defineClip(kOfxImageEffectSimpleSourceClipName);
     srcClip->addSupportedComponent(ePixelComponentRGBA);
@@ -311,8 +302,6 @@ void CharcoalPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDesc
         param->setDefault(kParamOpenMPDefault);
         param->setIsSecret(true);
         param->setAnimates(false);
-        if (!_hasOpenMP)
-            param->setEnabled(false);
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }

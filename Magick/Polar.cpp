@@ -20,7 +20,6 @@
 #include "PackedImage.h"
 
 #include "ofxsMacros.h"
-#include "ofxsMultiThread.h"
 #include "ofxsImageEffect.h"
 #include <iostream>
 #include <stdint.h>
@@ -72,8 +71,6 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-static bool _hasOpenMP = false;
-
 class PolarPlugin : public OFX::ImageEffect
 {
 public:
@@ -90,7 +87,6 @@ private:
     OFX::BooleanParam *dePolar_;
     OFX::BooleanParam *matte_;
     OFX::DoubleParam *polarRotate_;
-    OFX::BooleanParam *enableOpenMP_;
 };
 
 PolarPlugin::PolarPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
@@ -110,9 +106,8 @@ PolarPlugin::PolarPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
     dePolar_ = fetchBooleanParam(kParamDePolar);
     matte_ = fetchBooleanParam(kParamMatte);
     polarRotate_ = fetchDoubleParam(kParamPolarRotate);
-    enableOpenMP_ = fetchBooleanParam(kParamOpenMP);
 
-    assert(vpixel_ && polarFlip_ && dePolar_ && matte_ && polarRotate_ && enableOpenMP_);
+    assert(vpixel_ && polarFlip_ && dePolar_ && matte_ && polarRotate_);
 }
 
 PolarPlugin::~PolarPlugin()
@@ -376,10 +371,6 @@ template<unsigned int majorVersion>
 void PolarPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor &desc, ContextEnum /*context*/)
 {
 
-    std::string features = MagickCore::GetMagickFeatures();
-    if (features.find("OpenMP") != std::string::npos)
-        _hasOpenMP = true;
-
     // create the mandated source clip
     ClipDescriptor *srcClip = desc.defineClip(kOfxImageEffectSimpleSourceClipName);
     srcClip->addSupportedComponent(ePixelComponentRGBA);
@@ -459,8 +450,6 @@ void PolarPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescrip
         param->setDefault(kParamOpenMPDefault);
         param->setIsSecret(true);
         param->setAnimates(false);
-        if (!_hasOpenMP)
-            param->setEnabled(false);
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }

@@ -25,7 +25,6 @@ MagickPluginHelperBase::MagickPluginHelperBase(OfxImageEffectHandle handle)
     : ImageEffect(handle)
     , _dstClip(NULL)
     , _srcClip(NULL)
-    , _enableMP(NULL)
     , _matte(NULL)
     , _vpixel(NULL)
     , _unpremultSrc(false)
@@ -35,10 +34,9 @@ MagickPluginHelperBase::MagickPluginHelperBase(OfxImageEffectHandle handle)
     _srcClip = fetchClip(kOfxImageEffectSimpleSourceClipName);
     assert(_srcClip && _srcClip->getPixelComponents() == OFX::ePixelComponentRGBA);
 
-    _enableMP = fetchBooleanParam(kParamOpenMP);
     _matte = fetchBooleanParam(kParamMatte);
     _vpixel = fetchChoiceParam(kParamVPixel);
-    assert(_enableMP && _matte && _vpixel);
+    assert(_matte && _vpixel);
 }
 
 void
@@ -72,9 +70,6 @@ MagickPluginHelperBase::describeInContextBegin(OFX::ImageEffectDescriptor &desc,
         param->setDefault(kParamOpenMPDefault);
         param->setIsSecret(true);
         param->setAnimates(false);
-        if (!magickHasOpenMP()) {
-            param->setEnabled(false);
-        }
         if (page) {
             page->addChild(*param);
         }

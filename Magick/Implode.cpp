@@ -20,7 +20,6 @@
 #include "PackedImage.h"
 
 #include "ofxsMacros.h"
-#include "ofxsMultiThread.h"
 #include "ofxsImageEffect.h"
 #include <iostream>
 #include <stdint.h>
@@ -62,8 +61,6 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-static bool _hasOpenMP = false;
-
 class ImplodePlugin : public OFX::ImageEffect
 {
 public:
@@ -78,7 +75,6 @@ private:
     OFX::DoubleParam *implode_;
     OFX::BooleanParam *matte_;
     OFX::DoubleParam *swirl_;
-    OFX::BooleanParam *enableOpenMP_;
 };
 
 ImplodePlugin::ImplodePlugin(OfxImageEffectHandle handle, bool unpremultSrc)
@@ -96,9 +92,8 @@ ImplodePlugin::ImplodePlugin(OfxImageEffectHandle handle, bool unpremultSrc)
     implode_ = fetchDoubleParam(kParamImplode);
     matte_ = fetchBooleanParam(kParamMatte);
     swirl_ = fetchDoubleParam(kParamSwirl);
-    enableOpenMP_ = fetchBooleanParam(kParamOpenMP);
 
-    assert(implode_ && matte_ && swirl_ && enableOpenMP_);
+    assert(implode_ && matte_ && swirl_);
 }
 
 ImplodePlugin::~ImplodePlugin()
@@ -267,10 +262,6 @@ void ImplodePluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &de
 template<unsigned int majorVersion>
 void ImplodePluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor &desc, ContextEnum /*context*/)
 {
-    std::string features = MagickCore::GetMagickFeatures();
-    if (features.find("OpenMP") != std::string::npos)
-        _hasOpenMP = true;
-
     // create the mandated source clip
     ClipDescriptor *srcClip = desc.defineClip(kOfxImageEffectSimpleSourceClipName);
     srcClip->addSupportedComponent(ePixelComponentRGBA);
@@ -319,8 +310,6 @@ void ImplodePluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescr
         param->setDefault(kParamOpenMPDefault);
         param->setIsSecret(true);
         param->setAnimates(false);
-        if (!_hasOpenMP)
-            param->setEnabled(false);
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }

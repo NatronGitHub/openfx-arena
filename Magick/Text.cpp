@@ -22,7 +22,6 @@
 #include "ofxsPositionInteract.h"
 #include "ofxsNormalisedDefaults.h"
 #include "ofxsMacros.h"
-#include "ofxsMultiThread.h"
 #include "ofxsImageEffect.h"
 #include "ofxNatron.h"
 #include <sstream>
@@ -164,7 +163,6 @@ using namespace OFX;
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
 static bool gHostIsNatron = false;
-static bool _hasOpenMP = false;
 
 class TextPlugin : public OFX::ImageEffect
 {
@@ -207,7 +205,6 @@ private:
     OFX::ChoiceParam *gravity_;
     OFX::StringParam *_font;
     bool has_freetype;
-    OFX::BooleanParam *enableOpenMP_;
 };
 
 TextPlugin::TextPlugin(OfxImageEffectHandle handle)
@@ -236,7 +233,6 @@ TextPlugin::TextPlugin(OfxImageEffectHandle handle)
 , gravity_(NULL)
 , _font(NULL)
 , has_freetype(false)
-, enableOpenMP_(NULL)
 {
     try {
         magickInitialize();
@@ -277,9 +273,8 @@ TextPlugin::TextPlugin(OfxImageEffectHandle handle)
     height_ = fetchIntParam(kParamHeight);
     gravity_ = fetchChoiceParam(kParamGravity);
     _font = fetchStringParam(kParamFont);
-    enableOpenMP_ = fetchBooleanParam(kParamOpenMP);
 
-    assert(position_ && text_ && fontSize_ && _fontName && textColor_ && strokeColor_ && strokeWidth_ && fontOverride_ && shadowOpacity_ && shadowSigma_ && interlineSpacing_ && interwordSpacing_ && textSpacing_ && shadowColor_ && shadowX_ && shadowY_ && shadowBlur_ && width_ && height_ && gravity_ && _font && enableOpenMP_);
+    assert(position_ && text_ && fontSize_ && _fontName && textColor_ && strokeColor_ && strokeWidth_ && fontOverride_ && shadowOpacity_ && shadowSigma_ && interlineSpacing_ && interwordSpacing_ && textSpacing_ && shadowColor_ && shadowX_ && shadowY_ && shadowBlur_ && width_ && height_ && gravity_ && _font);
 
     // Setup selected font
     std::string font, fontName;
@@ -704,10 +699,6 @@ void TextPluginFactory::describe(OFX::ImageEffectDescriptor &desc)
 /** @brief The describe in context function, passed a plugin descriptor and a context */
 void TextPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, ContextEnum /*context*/)
 {
-    std::string features = MagickCore::GetMagickFeatures();
-    if (features.find("OpenMP") != std::string::npos)
-        _hasOpenMP = true;
-
     // natron?
     gHostIsNatron = (OFX::getImageEffectHostDescription()->isNatron);
 
@@ -743,8 +734,6 @@ void TextPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, Cont
         param->setDefault(kParamOpenMPDefault);
         param->setIsSecret(true);
         param->setAnimates(false);
-        if (!_hasOpenMP)
-            param->setEnabled(false);
         page->addChild(*param);
     }
     {

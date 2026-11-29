@@ -42,16 +42,6 @@
 #define kParamVPixelHint "Virtual Pixel Method."
 #define kParamVPixelDefault 12
 
-// A "static bool" defined in this header gave each translation unit its own
-// copy, and only MagickPlugin.cpp's copy was ever set, so plugins whose
-// render() is instantiated elsewhere (Roll, Wave, Swirl, ...) never enabled
-// OpenMP. An inline function has a single static shared by all units.
-inline bool magickHasOpenMP()
-{
-    static const bool hasMP = std::string(MagickCore::GetMagickFeatures()).find("OpenMP") != std::string::npos;
-    return hasMP;
-}
-
 class MagickPluginHelperBase
     : public OFX::ImageEffect
 {
@@ -65,7 +55,6 @@ public:
 protected:
     OFX::Clip *_dstClip;
     OFX::Clip *_srcClip;
-    OFX::BooleanParam *_enableMP;
     OFX::BooleanParam *_matte;
     OFX::ChoiceParam *_vpixel;
     int _renderscale;

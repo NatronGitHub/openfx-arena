@@ -20,7 +20,6 @@
 #include "PackedImage.h"
 
 #include "ofxsMacros.h"
-#include "ofxsMultiThread.h"
 #include "ofxsImageEffect.h"
 #include <iostream>
 #include <stdint.h>
@@ -82,8 +81,6 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-static bool _hasOpenMP = false;
-
 class ArcPlugin : public OFX::ImageEffect
 {
 public:
@@ -101,7 +98,6 @@ private:
     OFX::DoubleParam *arcTopRadius_;
     OFX::DoubleParam *arcBottomRadius_;
     OFX::BooleanParam *matte_;
-    OFX::BooleanParam *enableOpenMP_;
     OFX::BooleanParam *flip_;
 };
 
@@ -123,10 +119,9 @@ ArcPlugin::ArcPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
     arcTopRadius_ = fetchDoubleParam(kParamArcTopRadius);
     arcBottomRadius_ = fetchDoubleParam(kParamArcBottomRadius);
     matte_ = fetchBooleanParam(kParamMatte);
-    enableOpenMP_ = fetchBooleanParam(kParamOpenMP);
     flip_ = fetchBooleanParam(kParamFlip);
 
-    assert(vpixel_ && arcAngle_ && arcRotate_ && arcTopRadius_&& arcBottomRadius_ && matte_ && enableOpenMP_ && flip_);
+    assert(vpixel_ && arcAngle_ && arcRotate_ && arcTopRadius_&& arcBottomRadius_ && matte_ && flip_);
 }
 
 ArcPlugin::~ArcPlugin()
@@ -389,10 +384,6 @@ void ArcPluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &desc)
 template<unsigned int majorVersion>
 void ArcPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor &desc, ContextEnum /*context*/)
 {
-    std::string features = MagickCore::GetMagickFeatures();
-    if (features.find("OpenMP") != std::string::npos)
-        _hasOpenMP = true;
-
     // create the mandated source clip
     ClipDescriptor *srcClip = desc.defineClip(kOfxImageEffectSimpleSourceClipName);
     srcClip->addSupportedComponent(ePixelComponentRGBA);
@@ -491,8 +482,6 @@ void ArcPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescripto
         param->setDefault(kParamOpenMPDefault);
         param->setIsSecret(true);
         param->setAnimates(false);
-        if (!_hasOpenMP)
-            param->setEnabled(false);
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }

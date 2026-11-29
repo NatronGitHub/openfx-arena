@@ -20,7 +20,6 @@
 #include "PackedImage.h"
 
 #include "ofxsMacros.h"
-#include "ofxsMultiThread.h"
 #include "ofxsImageEffect.h"
 #include "ofxNatron.h"
 #include "ofxsCoords.h"
@@ -82,7 +81,6 @@ using namespace OFX;
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
 static bool gHostIsNatron = false;
-static bool _hasOpenMP = false;
 
 #ifndef NOMAGICKSEED
 // Magick::SetRandomSeed() is process-global and the plug-in is eRenderFullySafe:
@@ -128,7 +126,6 @@ private:
     OFX::IntParam *height_;
     OFX::StringParam *fromColor_;
     OFX::StringParam *toColor_;
-    OFX::BooleanParam *enableOpenMP_;
     OFX::Int2DParam  *_range;
 };
 
@@ -141,7 +138,6 @@ TexturePlugin::TexturePlugin(OfxImageEffectHandle handle)
 , height_(NULL)
 , fromColor_(NULL)
 , toColor_(NULL)
-, enableOpenMP_(NULL)
 , _range(NULL)
 {
     magickInitialize();
@@ -155,12 +151,11 @@ TexturePlugin::TexturePlugin(OfxImageEffectHandle handle)
     height_ = fetchIntParam(kParamHeight);
     fromColor_ = fetchStringParam(kParamFromColor);
     toColor_ = fetchStringParam(kParamToColor);
-    enableOpenMP_ = fetchBooleanParam(kParamOpenMP);
     if (getContext() == eContextGeneral) {
         _range   = fetchInt2DParam(kParamGeneratorRange);
         assert(_range);
     }
-    assert(effect_ && seed_ && width_ && height_ && fromColor_ && toColor_ && enableOpenMP_);
+    assert(effect_ && seed_ && width_ && height_ && fromColor_ && toColor_);
 }
 
 TexturePlugin::~TexturePlugin()
@@ -410,10 +405,6 @@ void TexturePluginFactory::describe(OFX::ImageEffectDescriptor &desc)
 /** @brief The describe in context function, passed a plugin descriptor and a context */
 void TexturePluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, ContextEnum context)
 {   
-    std::string features = MagickCore::GetMagickFeatures();
-    if (features.find("OpenMP") != std::string::npos)
-        _hasOpenMP = true;
-
     gHostIsNatron = (OFX::getImageEffectHostDescription()->isNatron);
 
     // there has to be an input clip, even for generators
@@ -522,8 +513,6 @@ void TexturePluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
         param->setDefault(kParamOpenMPDefault);
         param->setIsSecret(true);
         param->setAnimates(false);
-        if (!_hasOpenMP)
-            param->setEnabled(false);
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }

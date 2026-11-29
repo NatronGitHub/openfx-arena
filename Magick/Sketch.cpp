@@ -19,7 +19,6 @@
 #include "PackedImage.h"
 
 #include "ofxsMacros.h"
-#include "ofxsMultiThread.h"
 #include "ofxsImageEffect.h"
 #include <iostream>
 #include <stdint.h>
@@ -61,8 +60,6 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-static bool _hasOpenMP = false;
-
 class SketchPlugin : public OFX::ImageEffect
 {
 public:
@@ -77,7 +74,6 @@ private:
     OFX::DoubleParam *radius_;
     OFX::DoubleParam *sigma_;
     OFX::DoubleParam *angle_;
-    OFX::BooleanParam *enableOpenMP_;
 };
 
 SketchPlugin::SketchPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
@@ -88,7 +84,6 @@ SketchPlugin::SketchPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
 , radius_(NULL)
 , sigma_(NULL)
 , angle_(NULL)
-, enableOpenMP_(NULL)
 {
     magickInitialize();
     dstClip_ = fetchClip(kOfxImageEffectOutputClipName);
@@ -99,9 +94,8 @@ SketchPlugin::SketchPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
     radius_ = fetchDoubleParam(kParamRadius);
     sigma_ = fetchDoubleParam(kParamSigma);
     angle_ = fetchDoubleParam(kParamAngle);
-    enableOpenMP_ = fetchBooleanParam(kParamOpenMP);
 
-    assert(radius_ && sigma_ && angle_ && enableOpenMP_);
+    assert(radius_ && sigma_ && angle_);
 }
 
 SketchPlugin::~SketchPlugin()
@@ -263,10 +257,6 @@ void SketchPluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &des
 template<unsigned int majorVersion>
 void SketchPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor &desc, ContextEnum /*context*/)
 {
-    std::string features = MagickCore::GetMagickFeatures();
-    if (features.find("OpenMP") != std::string::npos)
-        _hasOpenMP = true;
-
     // create the mandated source clip
     ClipDescriptor *srcClip = desc.defineClip(kOfxImageEffectSimpleSourceClipName);
     srcClip->addSupportedComponent(ePixelComponentRGBA);
@@ -316,8 +306,6 @@ void SketchPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescri
         param->setDefault(kParamOpenMPDefault);
         param->setIsSecret(true);
         param->setAnimates(false);
-        if (!_hasOpenMP)
-            param->setEnabled(false);
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }
