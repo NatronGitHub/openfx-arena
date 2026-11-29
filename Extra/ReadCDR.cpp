@@ -16,6 +16,7 @@
  * along with openfx-arena.  If not, see <http://www.gnu.org/licenses/gpl-2.0.html>
 */
 
+#include <algorithm>
 #include <iostream>
 #include <vector>
 
@@ -39,7 +40,7 @@
 #define kPluginGrouping "Image/Readers"
 #define kPluginIdentifier "fr.inria.openfx.ReadCDR"
 #define kPluginVersionMajor 1
-#define kPluginVersionMinor 1
+#define kPluginVersionMinor 2
 #define kPluginEvaluation 50
 
 #define kParamDpi "dpi"
@@ -139,6 +140,9 @@ ReadCDRPlugin::openSVG(const std::string& svg)
 static void
 getPageSize(RsvgHandle* handle, int dpi, double* imageWidth, double* imageHeight, int* width, int* height)
 {
+    // the range starts at 1, but OFX doesn't require a host to clamp a value to it (hostDemo
+    // doesn't), and rsvg renders a DPI of 0 at its default, 90 DPI (#287)
+    dpi = std::max(dpi, 1);
     rsvg_handle_set_dpi_x_y(handle, dpi, dpi);
 
     RsvgDimensionData dimension;
@@ -327,8 +331,8 @@ void ReadCDRPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
         IntParamDescriptor* param = desc.defineIntParam(kParamDpi);
         param->setLabel(kParamDpiLabel);
         param->setHint(kParamDpiHint);
-        param->setRange(0, 10000);
-        param->setDisplayRange(0, 500);
+        param->setRange(1, 10000);
+        param->setDisplayRange(1, 500);
         param->setDefault(kParamDpiDefault);
         param->setAnimates(false);
         page->addChild(*param);

@@ -64,7 +64,7 @@ macro(fails _id _major _file _regex)
     math(EXPR _ok "${_ok} + 1")
   else()
     message("FAIL ${_id} v${_major} ${_file}${_args}: ${_why}\n${_log}")
-    list(APPEND _failed "${_id}v${_major}:${_file}")
+    list(APPEND _failed "${_id}v${_major}:${_file}${_args}")
   endif()
 endmacro()
 
