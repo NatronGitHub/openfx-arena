@@ -11,6 +11,12 @@
 #include "ofxsImageEffect.h"
 #include "ofxsMultiThread.h"
 
+// The openmp param of the ImageMagick plug-ins: secret and ignored (#261, #266), kept so that old
+// projects load. Each plug-in defines its own kParamOpenMPDefault.
+#define kParamOpenMP "openmp"
+#define kParamOpenMPLabel "OpenMP"
+#define kParamOpenMPHint "Kept for old projects, and ignored: ImageMagick runs on several threads for interactive renders and usually on one thread otherwise, unless the MAGICK_THREAD_LIMIT environment variable is set."
+
 // Initialize ImageMagick and set its resource limits, once in the process, before the first
 // render: the limits are process-wide and the plug-ins render concurrently, so setting them per
 // instance or per render raced (#251). A thread limit raised during another render even

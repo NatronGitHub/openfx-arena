@@ -67,9 +67,7 @@
 #define kParamToColorLabel "Color to"
 #define kParamToColorHint "Set end color, you must set a start color for this to work. Valid values are : none (transparent), color name (red, blue etc) or hex colors"
 
-#define kParamOpenMP "openmp"
-#define kParamOpenMPLabel "OpenMP"
-#define kParamOpenMPHint "Kept for old projects, and ignored: Texture never raises ImageMagick's thread limit (usually one thread), since its seeded noise depends on the thread count, unless the MAGICK_THREAD_LIMIT environment variable is set."
+#define kParamOpenMPHintTexture "Kept for old projects, and ignored: Texture never raises ImageMagick's thread limit (usually one thread), since its seeded noise depends on the thread count, unless the MAGICK_THREAD_LIMIT environment variable is set."
 #define kParamOpenMPDefault false
 
 #define kParamGeneratorRange "frameRange"
@@ -509,7 +507,7 @@ void TexturePluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
     {
         BooleanParamDescriptor *param = desc.defineBooleanParam(kParamOpenMP);
         param->setLabel(kParamOpenMPLabel);
-        param->setHint(kParamOpenMPHint);
+        param->setHint(kParamOpenMPHintTexture);
         param->setDefault(kParamOpenMPDefault);
         param->setIsSecret(true);
         param->setAnimates(false);

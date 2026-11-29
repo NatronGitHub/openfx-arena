@@ -44,9 +44,6 @@
 #define kParamBrightnessHint "Adjust brightness (%)"
 #define kParamBrightnessDefault 100
 
-#define kParamOpenMP "openmp"
-#define kParamOpenMPLabel "OpenMP"
-#define kParamOpenMPHint "Kept for old projects, and ignored: ImageMagick runs on several threads for interactive renders and usually on one thread otherwise, unless the MAGICK_THREAD_LIMIT environment variable is set."
 #define kParamOpenMPDefault true
 
 #define kParamOpenCL "opencl"
