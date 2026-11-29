@@ -20,7 +20,6 @@
 #include "PackedImage.h"
 
 #include "ofxsMacros.h"
-#include "ofxsMultiThread.h"
 #include "ofxsImageEffect.h"
 #include "ofxNatron.h"
 #include "ofxsCoords.h"
@@ -68,9 +67,7 @@
 #define kParamToColorLabel "Color to"
 #define kParamToColorHint "Set end color, you must set a start color for this to work. Valid values are : none (transparent), color name (red, blue etc) or hex colors"
 
-#define kParamOpenMP "openmp"
-#define kParamOpenMPLabel "OpenMP"
-#define kParamOpenMPHint "Kept for old projects, and ignored: Texture never raises ImageMagick's thread limit (usually one thread), since its seeded noise depends on the thread count, unless the MAGICK_THREAD_LIMIT environment variable is set."
+#define kParamOpenMPHintTexture "Kept for old projects, and ignored: Texture never raises ImageMagick's thread limit (usually one thread), since its seeded noise depends on the thread count, unless the MAGICK_THREAD_LIMIT environment variable is set."
 #define kParamOpenMPDefault false
 
 #define kParamGeneratorRange "frameRange"
@@ -82,7 +79,6 @@ using namespace OFX;
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
 static bool gHostIsNatron = false;
-static bool _hasOpenMP = false;
 
 #ifndef NOMAGICKSEED
 // Magick::SetRandomSeed() is process-global and the plug-in is eRenderFullySafe:
@@ -128,7 +124,6 @@ private:
     OFX::IntParam *height_;
     OFX::StringParam *fromColor_;
     OFX::StringParam *toColor_;
-    OFX::BooleanParam *enableOpenMP_;
     OFX::Int2DParam  *_range;
 };
 
@@ -141,7 +136,6 @@ TexturePlugin::TexturePlugin(OfxImageEffectHandle handle)
 , height_(NULL)
 , fromColor_(NULL)
 , toColor_(NULL)
-, enableOpenMP_(NULL)
 , _range(NULL)
 {
     magickInitialize();
@@ -155,12 +149,11 @@ TexturePlugin::TexturePlugin(OfxImageEffectHandle handle)
     height_ = fetchIntParam(kParamHeight);
     fromColor_ = fetchStringParam(kParamFromColor);
     toColor_ = fetchStringParam(kParamToColor);
-    enableOpenMP_ = fetchBooleanParam(kParamOpenMP);
     if (getContext() == eContextGeneral) {
         _range   = fetchInt2DParam(kParamGeneratorRange);
         assert(_range);
     }
-    assert(effect_ && seed_ && width_ && height_ && fromColor_ && toColor_ && enableOpenMP_);
+    assert(effect_ && seed_ && width_ && height_ && fromColor_ && toColor_);
 }
 
 TexturePlugin::~TexturePlugin()
@@ -410,10 +403,6 @@ void TexturePluginFactory::describe(OFX::ImageEffectDescriptor &desc)
 /** @brief The describe in context function, passed a plugin descriptor and a context */
 void TexturePluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, ContextEnum context)
 {   
-    std::string features = MagickCore::GetMagickFeatures();
-    if (features.find("OpenMP") != std::string::npos)
-        _hasOpenMP = true;
-
     gHostIsNatron = (OFX::getImageEffectHostDescription()->isNatron);
 
     // there has to be an input clip, even for generators
@@ -518,12 +507,10 @@ void TexturePluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
     {
         BooleanParamDescriptor *param = desc.defineBooleanParam(kParamOpenMP);
         param->setLabel(kParamOpenMPLabel);
-        param->setHint(kParamOpenMPHint);
+        param->setHint(kParamOpenMPHintTexture);
         param->setDefault(kParamOpenMPDefault);
         param->setIsSecret(true);
         param->setAnimates(false);
-        if (!_hasOpenMP)
-            param->setEnabled(false);
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }

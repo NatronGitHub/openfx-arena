@@ -20,8 +20,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/testenv.cmake") # native(), test_env(), check
 
 test_env("${WORK}" "${PLUGIN_PATH}" "${OCIO}")
 # the caches in the work directory, which is wiped at each run
-native(_n "${WORK}")
-set(ENV{XDG_CACHE_HOME} "${_n}")
+test_cache("${WORK}")
 
 set(_ok 0)
 set(_failed "")

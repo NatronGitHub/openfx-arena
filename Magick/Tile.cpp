@@ -20,7 +20,6 @@
 #include "PackedImage.h"
 
 #include "ofxsMacros.h"
-#include "ofxsMultiThread.h"
 #include "ofxsImageEffect.h"
 #include <algorithm>
 #include <cmath>
@@ -65,16 +64,11 @@
 #define kRenderThreadSafety eRenderFullySafe
 #define kHostFrameThreading false
 
-#define kParamOpenMP "openmp"
-#define kParamOpenMPLabel "OpenMP"
-#define kParamOpenMPHint "Kept for old projects, and ignored: ImageMagick runs on several threads for interactive renders and usually on one thread otherwise, unless the MAGICK_THREAD_LIMIT environment variable is set."
 #define kParamOpenMPDefault false
 
 using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
-
-static bool _hasOpenMP = false;
 
 class TilePlugin : public OFX::ImageEffect
 {
@@ -93,7 +87,6 @@ private:
     OFX::IntParam *offset_;
     OFX::BooleanParam *firstFrame_;
     OFX::BooleanParam *matte_;
-    OFX::BooleanParam *enableOpenMP_;
 };
 
 TilePlugin::TilePlugin(OfxImageEffectHandle handle, bool unpremultSrc)
@@ -113,9 +106,8 @@ TilePlugin::TilePlugin(OfxImageEffectHandle handle, bool unpremultSrc)
     offset_ = fetchIntParam(kParamTileTimeOffset);
     firstFrame_ = fetchBooleanParam(kParamTileTimeOffsetFirst);
     matte_ = fetchBooleanParam(kParamMatte);
-    enableOpenMP_ = fetchBooleanParam(kParamOpenMP);
 
-    assert(rows_ && cols_ && offset_ && firstFrame_ && matte_ && enableOpenMP_);
+    assert(rows_ && cols_ && offset_ && firstFrame_ && matte_);
 }
 
 TilePlugin::~TilePlugin()
@@ -392,10 +384,6 @@ void TilePluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &desc)
 template<unsigned int majorVersion>
 void TilePluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor &desc, ContextEnum /*context*/)
 {
-    std::string features = MagickCore::GetMagickFeatures();
-    if (features.find("OpenMP") != std::string::npos)
-        _hasOpenMP = true;
-
     // create the mandated source clip
     ClipDescriptor *srcClip = desc.defineClip(kOfxImageEffectSimpleSourceClipName);
     srcClip->addSupportedComponent(ePixelComponentRGBA);
@@ -461,8 +449,6 @@ void TilePluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescript
         param->setDefault(kParamOpenMPDefault);
         param->setIsSecret(true);
         param->setAnimates(false);
-        if (!_hasOpenMP)
-            param->setEnabled(false);
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }

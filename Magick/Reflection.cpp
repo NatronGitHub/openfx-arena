@@ -20,7 +20,6 @@
 #include "PackedImage.h"
 
 #include "ofxsMacros.h"
-#include "ofxsMultiThread.h"
 #include "ofxsImageEffect.h"
 #include <stdint.h>
 #include <cmath>
@@ -63,16 +62,11 @@
 #define kRenderThreadSafety eRenderFullySafe
 #define kHostFrameThreading false
 
-#define kParamOpenMP "openmp"
-#define kParamOpenMPLabel "OpenMP"
-#define kParamOpenMPHint "Kept for old projects, and ignored: ImageMagick runs on several threads for interactive renders and usually on one thread otherwise, unless the MAGICK_THREAD_LIMIT environment variable is set."
 #define kParamOpenMPDefault false
 
 using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
-
-static bool _hasOpenMP = false;
 
 class ReflectionPlugin : public OFX::ImageEffect
 {
@@ -90,7 +84,6 @@ private:
     OFX::BooleanParam *matte_;
     OFX::BooleanParam *reflection_;
     OFX::ChoiceParam *mirror_;
-    OFX::BooleanParam *enableOpenMP_;
 };
 
 ReflectionPlugin::ReflectionPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
@@ -103,7 +96,6 @@ ReflectionPlugin::ReflectionPlugin(OfxImageEffectHandle handle, bool unpremultSr
 , matte_(NULL)
 , reflection_(NULL)
 , mirror_(NULL)
-, enableOpenMP_(NULL)
 {
     magickInitialize();
     dstClip_ = fetchClip(kOfxImageEffectOutputClipName);
@@ -116,9 +108,8 @@ ReflectionPlugin::ReflectionPlugin(OfxImageEffectHandle handle, bool unpremultSr
     matte_ = fetchBooleanParam(kParamMatte);
     reflection_ = fetchBooleanParam(kParamReflection);
     mirror_ = fetchChoiceParam(kParamMirror);
-    enableOpenMP_ = fetchBooleanParam(kParamOpenMP);
 
-    assert(spacing_ && offset_ && matte_ && mirror_ && reflection_ && enableOpenMP_);
+    assert(spacing_ && offset_ && matte_ && mirror_ && reflection_);
 }
 
 ReflectionPlugin::~ReflectionPlugin()
@@ -417,10 +408,6 @@ void ReflectionPluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor 
 template<unsigned int majorVersion>
 void ReflectionPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor &desc, ContextEnum /*context*/)
 {
-    std::string features = MagickCore::GetMagickFeatures();
-    if (features.find("OpenMP") != std::string::npos)
-        _hasOpenMP = true;
-
     // create the mandated source clip
     ClipDescriptor *srcClip = desc.defineClip(kOfxImageEffectSimpleSourceClipName);
     srcClip->addSupportedComponent(ePixelComponentRGBA);
@@ -497,8 +484,6 @@ void ReflectionPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDe
         param->setDefault(kParamOpenMPDefault);
         param->setIsSecret(true);
         param->setAnimates(false);
-        if (!_hasOpenMP)
-            param->setEnabled(false);
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }

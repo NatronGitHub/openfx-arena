@@ -1,7 +1,7 @@
 # The environment setup and the ERROR-log check that the cmake -P test drivers of this
 # directory share (include()d by hostdemo.cmake, reader_window.cmake, reader_malformed.cmake,
-# mt_unload.cmake and readsvg_dpi.cmake). Each driver still sets what differs: the caches
-# (XDG_CACHE_HOME, LOCALAPPDATA), the load mode and the threads.
+# mt_unload.cmake, render_checks.cmake and readsvg_dpi.cmake). Each driver still sets what
+# differs: the directory of the caches (test_cache()), the load mode and the threads.
 
 # native paths for the programs under test: backslashes on Windows (file(TO_NATIVE_PATH) would
 # also escape the spaces elsewhere)
@@ -27,6 +27,18 @@ function(test_env _work _pluginpath _ocio)
   native(_n "${_work}")
   set(ENV{HOME} "${_n}")
   set(ENV{USERPROFILE} "${_n}")
+endfunction()
+
+# test_cache(<dir>): creates <dir> and puts the caches that would otherwise go to the home
+# directory there, e.g. fontconfig's (XDG_CACHE_HOME; LOCALAPPDATA on Windows). <dir> is either a
+# directory kept between runs (so that fontconfig doesn't rebuild its cache) or the work directory.
+function(test_cache _dir)
+  file(MAKE_DIRECTORY "${_dir}")
+  native(_n "${_dir}")
+  set(ENV{XDG_CACHE_HOME} "${_n}")
+  if(CMAKE_HOST_WIN32)
+    set(ENV{LOCALAPPDATA} "${_n}")
+  endif()
 endfunction()
 
 # check_error_logs(<work> <out var> [<regex of ERROR lines to ignore>]): a debug build's property

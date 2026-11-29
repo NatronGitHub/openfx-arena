@@ -25,12 +25,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/testenv.cmake") # native(), test_env(), check
 
 test_env("${WORK}" "${PLUGIN_PATH}" "${OCIO}")
 unset(ENV{OFX_HOSTDEMO_KEEP_LOADED})
-file(MAKE_DIRECTORY "${CACHE}")
-native(_ncache "${CACHE}")
-set(ENV{XDG_CACHE_HOME} "${_ncache}")
-if(CMAKE_HOST_WIN32)
-  set(ENV{LOCALAPPDATA} "${_ncache}")
-endif()
+test_cache("${CACHE}")
 
 set(_failed 0)
 # render(<name> <identifier> <major> <context> [hostDemo arguments...]): renders t=0 (the first

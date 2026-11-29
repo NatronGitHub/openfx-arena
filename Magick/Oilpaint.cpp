@@ -20,7 +20,6 @@
 #include "PackedImage.h"
 
 #include "ofxsMacros.h"
-#include "ofxsMultiThread.h"
 #include "ofxsImageEffect.h"
 #include <iostream>
 #include <stdint.h>
@@ -43,16 +42,11 @@
 #define kRenderThreadSafety eRenderFullySafe
 #define kHostFrameThreading false
 
-#define kParamOpenMP "openmp"
-#define kParamOpenMPLabel "OpenMP"
-#define kParamOpenMPHint "Kept for old projects, and ignored: ImageMagick runs on several threads for interactive renders and usually on one thread otherwise, unless the MAGICK_THREAD_LIMIT environment variable is set."
 #define kParamOpenMPDefault false
 
 using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
-
-static bool _hasOpenMP = false;
 
 class OilpaintPlugin : public OFX::ImageEffect
 {
@@ -66,7 +60,6 @@ private:
     OFX::Clip *dstClip_;
     OFX::Clip *srcClip_;
     OFX::DoubleParam *radius_;
-    OFX::BooleanParam *enableOpenMP_;
 };
 
 OilpaintPlugin::OilpaintPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
@@ -82,9 +75,8 @@ OilpaintPlugin::OilpaintPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
     assert(srcClip_ && srcClip_->getPixelComponents() == OFX::ePixelComponentRGBA);
 
     radius_ = fetchDoubleParam(kParamRadius);
-    enableOpenMP_ = fetchBooleanParam(kParamOpenMP);
 
-    assert(radius_ && enableOpenMP_);
+    assert(radius_);
 }
 
 OilpaintPlugin::~OilpaintPlugin()
@@ -235,10 +227,6 @@ void OilpaintPluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &d
 template<unsigned int majorVersion>
 void OilpaintPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor &desc, ContextEnum /*context*/)
 {
-    std::string features = MagickCore::GetMagickFeatures();
-    if (features.find("OpenMP") != std::string::npos)
-        _hasOpenMP = true;
-
     // create the mandated source clip
     ClipDescriptor *srcClip = desc.defineClip(kOfxImageEffectSimpleSourceClipName);
     srcClip->addSupportedComponent(ePixelComponentRGBA);
@@ -270,8 +258,6 @@ void OilpaintPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDesc
         param->setDefault(kParamOpenMPDefault);
         param->setIsSecret(true);
         param->setAnimates(false);
-        if (!_hasOpenMP)
-            param->setEnabled(false);
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }

@@ -20,7 +20,6 @@
 #include "PackedImage.h"
 
 #include "ofxsMacros.h"
-#include "ofxsMultiThread.h"
 #include "ofxsImageEffect.h"
 #include <iostream>
 #include <stdint.h>
@@ -69,9 +68,6 @@
 #define kRenderThreadSafety eRenderFullySafe
 #define kHostFrameThreading false
 
-#define kParamOpenMP "openmp"
-#define kParamOpenMPLabel "OpenMP"
-#define kParamOpenMPHint "Kept for old projects, and ignored: ImageMagick runs on several threads for interactive renders and usually on one thread otherwise, unless the MAGICK_THREAD_LIMIT environment variable is set."
 #define kParamOpenMPDefault false
 
 using namespace OFX;
@@ -79,7 +75,6 @@ using namespace OFX;
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
 static bool gHostIsNatron = false;
-static bool _hasOpenMP = false;
 
 class PolaroidPlugin : public OFX::ImageEffect
 {
@@ -99,7 +94,6 @@ private:
     OFX::ChoiceParam *_fontName;
     OFX::StringParam *_font;
     bool has_freetype;
-    OFX::BooleanParam *enableOpenMP_;
 };
 
 PolaroidPlugin::PolaroidPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
@@ -113,7 +107,6 @@ PolaroidPlugin::PolaroidPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
 , _fontName(NULL)
 , _font(NULL)
 , has_freetype(false)
-, enableOpenMP_(NULL)
 {
     magickInitialize();
 
@@ -131,9 +124,8 @@ PolaroidPlugin::PolaroidPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
     fontSize_ = fetchIntParam(kParamFontSize);
     _fontName = fetchChoiceParam(kParamFontName);
     _font = fetchStringParam(kParamFont);
-    enableOpenMP_ = fetchBooleanParam(kParamOpenMP);
 
-    assert(text_ && angle_ && fontSize_ && _fontName && _font && enableOpenMP_);
+    assert(text_ && angle_ && fontSize_ && _fontName && _font);
 
     // Setup selected font
     std::string font, fontName;
@@ -402,10 +394,6 @@ void PolaroidPluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &d
 template<unsigned int majorVersion>
 void PolaroidPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor &desc, ContextEnum /*context*/)
 {
-    std::string features = MagickCore::GetMagickFeatures();
-    if (features.find("OpenMP") != std::string::npos)
-        _hasOpenMP = true;
-
     gHostIsNatron = (OFX::getImageEffectHostDescription()->isNatron);
 
     // create the mandated source clip
@@ -520,8 +508,6 @@ void PolaroidPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDesc
         param->setDefault(kParamOpenMPDefault);
         param->setIsSecret(true);
         param->setAnimates(false);
-        if (!_hasOpenMP)
-            param->setEnabled(false);
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }

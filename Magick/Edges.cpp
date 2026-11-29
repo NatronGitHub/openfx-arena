@@ -20,7 +20,6 @@
 #include "PackedImage.h"
 
 #include "ofxsMacros.h"
-#include "ofxsMultiThread.h"
 #include "ofxsImageEffect.h"
 #include <iostream>
 #include <stdint.h>
@@ -63,16 +62,11 @@
 #define kRenderThreadSafety eRenderFullySafe
 #define kHostFrameThreading false
 
-#define kParamOpenMP "openmp"
-#define kParamOpenMPLabel "OpenMP"
-#define kParamOpenMPHint "Kept for old projects, and ignored: ImageMagick runs on several threads for interactive renders and usually on one thread otherwise, unless the MAGICK_THREAD_LIMIT environment variable is set."
 #define kParamOpenMPDefault false
 
 using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
-
-static bool _hasOpenMP = false;
 
 class EdgesPlugin : public OFX::ImageEffect
 {
@@ -89,7 +83,6 @@ private:
     OFX::DoubleParam *smoothing_;
     OFX::DoubleParam *width_;
     OFX::BooleanParam *gray_;
-    OFX::BooleanParam *enableOpenMP_;
     OFX::ChoiceParam *kernel_;
 };
 
@@ -109,10 +102,9 @@ EdgesPlugin::EdgesPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
     smoothing_ = fetchDoubleParam(kParamSmoothing);
     width_ = fetchDoubleParam(kParamWidth);
     gray_ = fetchBooleanParam(kParamGray);
-    enableOpenMP_ = fetchBooleanParam(kParamOpenMP);
     kernel_ = fetchChoiceParam(kParamKernel);
 
-    assert(brightness_ && smoothing_ && width_ && gray_ && enableOpenMP_ && kernel_);
+    assert(brightness_ && smoothing_ && width_ && gray_ && kernel_);
 }
 
 EdgesPlugin::~EdgesPlugin()
@@ -398,10 +390,6 @@ void EdgesPluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &desc
 template<unsigned int majorVersion>
 void EdgesPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor &desc, ContextEnum /*context*/)
 {
-    std::string features = MagickCore::GetMagickFeatures();
-    if (features.find("OpenMP") != std::string::npos)
-        _hasOpenMP = true;
-
     // create the mandated source clip
     ClipDescriptor *srcClip = desc.defineClip(kOfxImageEffectSimpleSourceClipName);
     srcClip->addSupportedComponent(ePixelComponentRGBA);
@@ -494,8 +482,6 @@ void EdgesPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescrip
         param->setDefault(kParamOpenMPDefault);
         param->setIsSecret(true);
         param->setAnimates(false);
-        if (!_hasOpenMP)
-            param->setEnabled(false);
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }

@@ -20,7 +20,6 @@
 #include "PackedImage.h"
 
 #include "ofxsMacros.h"
-#include "ofxsMultiThread.h"
 #include "ofxsImageEffect.h"
 #include <iostream>
 
@@ -45,9 +44,6 @@
 #define kParamBrightnessHint "Adjust brightness (%)"
 #define kParamBrightnessDefault 100
 
-#define kParamOpenMP "openmp"
-#define kParamOpenMPLabel "OpenMP"
-#define kParamOpenMPHint "Kept for old projects, and ignored: ImageMagick runs on several threads for interactive renders and usually on one thread otherwise, unless the MAGICK_THREAD_LIMIT environment variable is set."
 #define kParamOpenMPDefault true
 
 #define kParamOpenCL "opencl"
@@ -65,9 +61,6 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-static bool _hasOpenMP = false;
-static bool _hasOpenCL = false;
-
 class ModulatePlugin : public OFX::ImageEffect
 {
 public:
@@ -82,8 +75,6 @@ private:
     OFX::DoubleParam *brightness_;
     OFX::DoubleParam *hue_;
     OFX::DoubleParam *saturation_;
-    OFX::BooleanParam *enableOpenMP_;
-    OFX::BooleanParam *enableOpenCL_;
 };
 
 ModulatePlugin::ModulatePlugin(OfxImageEffectHandle handle, bool unpremultSrc)
@@ -101,10 +92,8 @@ ModulatePlugin::ModulatePlugin(OfxImageEffectHandle handle, bool unpremultSrc)
     brightness_ = fetchDoubleParam(kParamBrightness);
     hue_ = fetchDoubleParam(kParamHue);
     saturation_ = fetchDoubleParam(kParamSaturation);
-    enableOpenMP_ = fetchBooleanParam(kParamOpenMP);
-    enableOpenCL_ = fetchBooleanParam(kParamOpenCL);
 
-    assert(brightness_ && hue_ && saturation_ && enableOpenMP_ && enableOpenCL_);
+    assert(brightness_ && hue_ && saturation_);
 }
 
 ModulatePlugin::~ModulatePlugin()
@@ -256,12 +245,6 @@ void ModulatePluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &d
 template<unsigned int majorVersion>
 void ModulatePluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor &desc, ContextEnum /*context*/)
 {
-    std::string features = MagickCore::GetMagickFeatures();
-    if (features.find("OpenMP") != std::string::npos)
-        _hasOpenMP = true;
-    if (features.find("OpenCL") != std::string::npos)
-        _hasOpenCL = true;
-
     // create the mandated source clip
     ClipDescriptor *srcClip = desc.defineClip(kOfxImageEffectSimpleSourceClipName);
     srcClip->addSupportedComponent(ePixelComponentRGBA);
@@ -311,8 +294,6 @@ void ModulatePluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDesc
         param->setDefault(kParamOpenMPDefault);
         param->setIsSecret(true);
         param->setAnimates(false);
-        if (!_hasOpenMP)
-            param->setEnabled(false);
         page->addChild(*param);
     }
     {
@@ -322,8 +303,6 @@ void ModulatePluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDesc
         param->setDefault(kParamOpenCLDefault);
         param->setIsSecret(true);
         param->setAnimates(false);
-        if (!_hasOpenCL)
-            param->setEnabled(false);
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }

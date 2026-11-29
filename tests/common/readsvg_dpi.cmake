@@ -22,6 +22,8 @@ endforeach()
 include("${CMAKE_CURRENT_LIST_DIR}/testenv.cmake") # native(), test_env(), check_error_logs()
 
 test_env("${WORK}" "${PLUGIN_PATH}" "${OCIO}")
+# the caches in the work directory, which is wiped at each run
+test_cache("${WORK}")
 
 set(_failed 0)
 # render <major> <file> <dpi>: sets _w, _h (of every view, which must agree) and _crc

@@ -47,7 +47,6 @@ set(_hostargs "")
 if(OFX14)
   set(_hostargs --ofx14)
 endif()
-file(MAKE_DIRECTORY "${CACHE}")
 string(TIMESTAMP _start "%s")
 
 # the bundle's plug-ins, as the load test sees them: "plugin[i] : <id> v<major>.<minor>"
@@ -86,12 +85,8 @@ else()
   unset(ENV{OFX_HOSTDEMO_KEEP_LOADED})
 endif()
 # ... but the caches in a directory that is kept, so that fontconfig doesn't rebuild its
-# cache at every run (XDG_CACHE_HOME; LOCALAPPDATA on Windows)
-native(_ncache "${CACHE}")
-set(ENV{XDG_CACHE_HOME} "${_ncache}")
-if(CMAKE_HOST_WIN32)
-  set(ENV{LOCALAPPDATA} "${_ncache}")
-endif()
+# cache at every run
+test_cache("${CACHE}")
 
 set(_ok 0)
 set(_skipped 0)
@@ -203,7 +198,7 @@ else()
 endif()
 message("${_n} plug-ins${_mode}, renders: ${_ok} ok, ${_skipped} skipped, ${_nf} failed (${_t} s)")
 # PARTIAL: a list none of whose lines matches a plug-in of the bundle tests nothing
-if(PARTIAL AND _ok EQUAL 0 AND _skipped EQUAL 0)
+if(PARTIAL AND _ok EQUAL 0 AND _skipped EQUAL 0 AND NOT _failed)
   message(FATAL_ERROR "render test failed: no line of ${LIST} matches a plug-in of the bundle")
 endif()
 if(_n EQUAL 0 OR _failed)
