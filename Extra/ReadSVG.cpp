@@ -32,7 +32,6 @@
 #include "ofxNatron.h"
 #include "GenericReader.h"
 #include "GenericOCIO.h"
-#include "PackedImage.h"
 #include "ofxsMacros.h"
 #include "ofxsMultiPlane.h"
 #include "ofxsImageEffect.h"
