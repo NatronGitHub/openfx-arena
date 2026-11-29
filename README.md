@@ -45,7 +45,6 @@ Optional *(must be built manually)*:
 Experimental:
 
  * RichText *(requires modifications to Natron)*
- * MidiIn
 
 ## Requirements
 
