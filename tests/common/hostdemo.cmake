@@ -47,7 +47,6 @@ set(_hostargs "")
 if(OFX14)
   set(_hostargs --ofx14)
 endif()
-file(MAKE_DIRECTORY "${CACHE}")
 string(TIMESTAMP _start "%s")
 
 # the bundle's plug-ins, as the load test sees them: "plugin[i] : <id> v<major>.<minor>"
@@ -86,12 +85,8 @@ else()
   unset(ENV{OFX_HOSTDEMO_KEEP_LOADED})
 endif()
 # ... but the caches in a directory that is kept, so that fontconfig doesn't rebuild its
-# cache at every run (XDG_CACHE_HOME; LOCALAPPDATA on Windows)
-native(_ncache "${CACHE}")
-set(ENV{XDG_CACHE_HOME} "${_ncache}")
-if(CMAKE_HOST_WIN32)
-  set(ENV{LOCALAPPDATA} "${_ncache}")
-endif()
+# cache at every run
+test_cache("${CACHE}")
 
 set(_ok 0)
 set(_skipped 0)
