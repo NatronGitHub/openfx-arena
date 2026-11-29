@@ -50,3 +50,15 @@ if(NOT _w STREQUAL "")
     message("ok   readcdr_dpi45: 372x526")
   endif()
 endif()
+
+# ReadCDR at a DPI of 0, below the range (which starts at 1): a host may pass it (hostDemo does), and
+# it rendered at 90 DPI (744x1052). It is clamped to 1 DPI: 8x12 (8.27 x 11.69, rounded) (#287).
+render(readcdr_dpi0 fr.inria.openfx.ReadCDR 1 general -s "filename=${SAMPLES}/fdo65220-2.cdr" -s dpi=0)
+if(NOT _w STREQUAL "")
+  if(NOT _w EQUAL 8 OR NOT _h EQUAL 12)
+    message("FAIL readcdr_dpi0: ${_w}x${_h}, expected 8x12")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   readcdr_dpi0: 8x12")
+  endif()
+endif()
