@@ -91,18 +91,14 @@ jobs:
       - name: Debug functional tests (ctest -L functional)
         id: ctest_debug_functional
         # only a debug build's Support library validates the properties and logs "ERROR : " lines,
-        # which these tests fail on; Linux only (the other jobs build no debug tests). All the
-        # render modes, the OFX 1.4 host's included, since that is where the host properties of an
-        # OFX 1.4 host are validated
+        # which the CMake drivers fail on; Linux only (the other jobs build no debug tests). All the
+        # tests, every render mode, the OFX 1.4 host's included, since that is where the host
+        # properties of an OFX 1.4 host are validated
         if: ${{ !cancelled() && (steps.ctest_functional.outcome == 'success' || steps.ctest_functional.outcome == 'failure') }}
-        run: |
-          ctest --test-dir build-debug --output-on-failure --no-tests=error -L functional \
-            -R '^(load_Arena|render_Arena|render_Arena_ofx14|render_Arena_keep_loaded|reader_window|render_Arena_mt_unload)$'
+        run: ctest --test-dir build-debug --output-on-failure --no-tests=error -L functional
       - name: Debug regression tests (ctest -L regression)
         if: ${{ !cancelled() && (steps.ctest_debug_functional.outcome == 'success' || steps.ctest_debug_functional.outcome == 'failure') }}
-        run: |
-          ctest --test-dir build-debug --output-on-failure --no-tests=error -L regression \
-            -R '^(regression_render_Arena|regression_render_Arena_ofx14|regression_render_Arena_keep_loaded|regression_reader_window|reader_malformed|readsvg_dpi|regression_render_checks)$'
+        run: ctest --test-dir build-debug --output-on-failure --no-tests=error -L regression
       - name: Verify that the plugins load
         env:
           BUNDLE: ${{ env.CMAKE_BUNDLE }}
