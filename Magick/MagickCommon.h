@@ -17,14 +17,10 @@
 #define kParamOpenMPLabel "OpenMP"
 #define kParamOpenMPHint "Kept for old projects, and ignored: ImageMagick runs on several threads for interactive renders and usually on one thread otherwise, unless the MAGICK_THREAD_LIMIT environment variable is set."
 
-// Initialize ImageMagick and set its resource limits, once in the process, before the first
-// render: the limits are process-wide and the plug-ins render concurrently, so setting them per
-// instance or per render raced (#251). A thread limit raised during another render even
-// overflows ImageMagick's per-thread arrays, sized before its parallel loops read the limit
-// again. One thread, because the random-number operations (Texture's noise) give
-// thread-count-dependent pixels. No disk cache: an image over the memory limit fails to render.
-// ImageMagick reads MAGICK_THREAD_LIMIT and MAGICK_DISK_LIMIT itself: leave each limit to it
-// when its variable is set.
+// Initialize ImageMagick once in the process, before the first render, and set its process-wide
+// limits: no disk cache (an image over the memory limit fails to render), and one thread until a
+// MagickThreads guard (below) changes it. ImageMagick reads MAGICK_DISK_LIMIT and
+// MAGICK_THREAD_LIMIT itself: leave each limit to it when its variable is set.
 inline void magickInitialize()
 {
     static const bool initialized = [] {
