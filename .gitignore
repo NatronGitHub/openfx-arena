@@ -1,15 +1,11 @@
-lodepng.*
 .directory
 3rdparty
 *.tar*
-*-release
-*-debug
 ImageMagick-*tar*
 libpng-*
 tmp
 *.ofx.bundle*
 *.ofx
-*relwithdebinfo*
 *.com
 *.DS_Store
 *_moc.cpp
@@ -26,9 +22,6 @@ DerivedData/*
 *.pbxuser
 *Debug
 *Release
-*release
-*relwithdebinfo
-*debug
 Cache
 TestImages
 TestWrite

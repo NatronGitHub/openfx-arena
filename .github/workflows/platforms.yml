@@ -2,11 +2,8 @@ name: Platform builds
 
 # Reusable workflow: the three builds (Linux, Windows UCRT64, macOS 15 arm64 with
 # Xcode clang and MacPorts), called by ci.yml (per push/PR, C++17) and
-# extended.yml (weekly/on demand, C++20, plus a weekly macOS C++17 build and a
-# weekly Linux build with the Makefiles). They build with CMake (BUILD_TESTING: ctest
-# loads the bundle), or with the Makefiles (build-system: make), which are the
-# manual fallback of Natron's build-plugins.sh (PLUGINS_BUILD_SYSTEM=make; its
-# default is CMake).
+# extended.yml (weekly/on demand, C++20, plus a weekly macOS C++17 build). They
+# build with CMake (BUILD_TESTING: ctest loads the bundle).
 
 on:
   workflow_call:
@@ -21,14 +18,6 @@ on:
         description: Build only on macOS (weekly C++17 macOS build)
         type: boolean
         default: false
-      linux-only:
-        description: Build only on Linux (weekly Make build)
-        type: boolean
-        default: false
-      build-system:
-        description: cmake, or make (the Makefiles)
-        type: string
-        default: cmake
 
 permissions:
   contents: read
@@ -59,7 +48,7 @@ jobs:
         run: |
           sudo apt-get update
           # the -dev packages of ImageMagick's own dependencies are needed too, since
-          # Makefile.master and CMakeLists.txt link with pkg-config --static (libssl-dev and
+          # CMakeLists.txt links with pkg-config --static (libssl-dev and
           # libzstd-dev: for libzip and curl). python3-numpy and imagemagick (convert): for ctest's
           # readpsd_layers (tests/functional/readpsd). libexpat1-dev: for openfx's HostSupport (hostDemo, ctest's
           # render_Arena), which no longer bundles expat
@@ -69,14 +58,12 @@ jobs:
             libcurl4-openssl-dev libbz2-dev libdjvulibre-dev libexif-dev libfreetype6-dev libjpeg-dev liblqr-1-0-dev \
             libltdl-dev libopenexr-dev libopenjp2-7-dev libpng-dev libtiff-dev libwmf-dev libx11-dev libxext-dev libxt-dev
       - name: Build (release, CMake)
-        if: inputs.build-system == 'cmake'
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON \
             -DCMAKE_INSTALL_PREFIX="$PWD/install"
           cmake --build build --parallel 4
           cmake --install build
       - name: Check the installed bundle (linuxCheckBundle.sh)
-        if: inputs.build-system == 'cmake'
         run: |
           # openfx's linuxCheckBundle.sh, whose path CMake caches as OFX_LINUX_CHECK_BUNDLE.
           # --no-needed: the bundle links the distribution's libraries instead of bundling them.
@@ -88,7 +75,6 @@ jobs:
             OFX_ABI_LIBATOMIC=99 OFX_ABI_ZLIB=99 \
             "$check" --no-needed install/OFX/Plugins
       - name: Build (debug, CMake)
-        if: inputs.build-system == 'cmake'
         run: |
           # BUILD_TESTING: for the debug-only checks below
           cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON
@@ -97,7 +83,6 @@ jobs:
         id: ctest_functional
         # -V: print every test's output (the per-plug-in load and render results), not only on failure.
         # The labels are the tests' directories, tests/functional and tests/regression
-        if: inputs.build-system == 'cmake'
         run: ctest --test-dir build -V --output-on-failure --no-tests=error -L functional
       - name: Regression tests (ctest -L regression, hostDemo)
         # also when the functional tests failed: both kinds are required, each in its own step
@@ -118,15 +103,9 @@ jobs:
         run: |
           ctest --test-dir build-debug --output-on-failure --no-tests=error -L regression \
             -R '^(regression_render_Arena|regression_render_Arena_ofx14|regression_render_Arena_keep_loaded|regression_reader_window|reader_malformed|readsvg_dpi|regression_render_checks)$'
-      - name: Build (release, Make)
-        if: inputs.build-system == 'make'
-        run: make -j4 CONFIG=release CXX="g++ -std=$CXXSTD"
-      - name: Build (debug, Make)
-        if: inputs.build-system == 'make'
-        run: make -j4 CONFIG=debug CXX="g++ -std=$CXXSTD"
       - name: Verify that the plugins load
         env:
-          BUNDLE: ${{ inputs.build-system == 'make' && 'Bundle/Linux-64-release/Arena.ofx.bundle' || env.CMAKE_BUNDLE }}
+          BUNDLE: ${{ env.CMAKE_BUNDLE }}
         run: |
           # RTLD_NOW instead of RTLD_LAZY, so that missing symbols make loading fail
           sed -e 's/RTLD_LAZY/RTLD_NOW/g' OpenFX/HostSupport/src/ofxhBinary.cpp > ofxhBinaryStrict.cpp
@@ -138,11 +117,11 @@ jobs:
         if: env.UPLOAD_ARTIFACTS == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: openfx-arena-linux-release-${{ inputs.cxxstd }}-${{ inputs.build-system }}
-          path: ${{ inputs.build-system == 'make' && 'Bundle/Linux-64-release/Arena.ofx.bundle' || env.CMAKE_BUNDLE }}
+          name: openfx-arena-linux-release-${{ inputs.cxxstd }}
+          path: ${{ env.CMAKE_BUNDLE }}
 
   windows:
-    if: ${{ !inputs.macos-only && !inputs.linux-only }}
+    if: ${{ !inputs.macos-only }}
     name: Windows (MSYS2 UCRT64)
     runs-on: windows-latest
     timeout-minutes: 90
@@ -163,9 +142,7 @@ jobs:
           pacboy: >-
             cc:p pkgconf:p ntldd:p imagemagick:p opencolorio:p lcms2:p fontconfig:p pango:p librsvg:p
             libxml2:p libzip:p libcdr:p librevenge:p sox:p curl:p poppler:p cmake:p ninja:p python-numpy:p expat:p
-          install: make
       - name: Build (release, CMake)
-        if: inputs.build-system == 'cmake'
         run: |
           set -eo pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DIM=7 \
@@ -173,7 +150,6 @@ jobs:
           cmake --build build --parallel 4
           cmake --install build
       - name: Build (debug, CMake)
-        if: inputs.build-system == 'cmake'
         run: |
           set -eo pipefail
           cmake -S . -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DIM=7
@@ -182,7 +158,6 @@ jobs:
         id: ctest_functional
         # -V: print every test's output (the per-plug-in load and render results), not only on failure.
         # The labels are the tests' directories, tests/functional and tests/regression
-        if: inputs.build-system == 'cmake'
         run: |
           set -eo pipefail
           ctest --test-dir build -V --output-on-failure --no-tests=error -L functional
@@ -192,35 +167,17 @@ jobs:
         run: |
           set -eo pipefail
           ctest --test-dir build -V --output-on-failure --no-tests=error -L regression
-      - name: Build (release, Make)
-        if: inputs.build-system == 'make'
-        run: |
-          set -eo pipefail
-          make -j4 CONFIG=release MINGW=1 IM=7 CXX="g++ -std=$CXXSTD"
-      - name: Build (debug, Make)
-        if: inputs.build-system == 'make'
-        run: |
-          set -eo pipefail
-          make -j4 CONFIG=debug MINGW=1 IM=7 CXX="g++ -std=$CXXSTD"
-      - name: Find the bundle
-        run: |
-          set -eo pipefail
-          if [ "${{ inputs.build-system }}" = make ]; then
-            echo "BUNDLE=$(find Bundle -maxdepth 1 -name "*-release")/Arena.ofx.bundle" >> "$GITHUB_ENV"
-          else
-            echo "BUNDLE=$CMAKE_BUNDLE" >> "$GITHUB_ENV"
-          fi
       - name: Verify that the plugins load
         run: |
           set -eo pipefail
           g++ -o verify_plugin_loads OpenFX-IO/tests/verify_plugin_loads.cpp OpenFX/HostSupport/src/ofxhBinary.cpp \
             OpenFX/HostSupport/src/ofxhUtilities.cpp -I OpenFX/HostSupport/include/ -I OpenFX/include/
-          ./verify_plugin_loads "$BUNDLE/Contents/Win64/Arena.ofx" | tee load.txt
+          ./verify_plugin_loads "$CMAKE_BUNDLE/Contents/Win64/Arena.ofx" | tee load.txt
           grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}.\?$" load.txt
       - name: Diagnose plugin load failure
         if: failure()
         run: |
-          OFX="$BUNDLE/Contents/Win64/Arena.ofx"
+          OFX="$CMAKE_BUNDLE/Contents/Win64/Arena.ofx"
           # missing DLLs (ext-ms-win-* API sets are always reported, ignore them)
           ntldd -R "$OFX" | grep -iE "not found|=> *$" | grep -v "ext-ms-" || true
           # the Windows error message (e.g. a missing entry point in a DLL)
@@ -246,14 +203,14 @@ jobs:
         if: env.UPLOAD_ARTIFACTS == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: openfx-arena-windows-release-${{ inputs.cxxstd }}-${{ inputs.build-system }}
-          path: ${{ env.BUNDLE }}
+          name: openfx-arena-windows-release-${{ inputs.cxxstd }}
+          path: ${{ env.CMAKE_BUNDLE }}
 
   macos:
     # macOS arm64 runners are scarce: start only once Linux and Windows have passed. Merging
     # only requires Linux and Windows; macOS is also built weekly (extended.yml).
     needs: [linux, windows]
-    if: ${{ !cancelled() && !inputs.linux-only && (inputs.macos-only || (needs.linux.result == 'success' && needs.windows.result == 'success')) }}
+    if: ${{ !cancelled() && (inputs.macos-only || (needs.linux.result == 'success' && needs.windows.result == 'success')) }}
     # System (Xcode) clang with MacPorts libraries, as for Natron's macOS SDK.
     name: macOS 15 arm64 (Xcode clang, MacPorts)
     runs-on: macos-15
@@ -285,19 +242,17 @@ jobs:
         # binary archives as is. Release bundles target 14.0 and are built on a macOS 14 machine.
         run: echo "MACOSX_DEPLOYMENT_TARGET=$(sw_vers -productVersion | cut -d. -f1).0" >> "$GITHUB_ENV"
       - name: Build (release, CMake)
-        if: inputs.build-system == 'cmake'
         run: |
           # MacPorts' cmake and pkg-config, the system (Xcode) clang
           export PATH=/opt/local/bin:/opt/local/sbin:$PATH
           c++ --version
           cmake --version
-          # OFX_DEPLOY_BUNDLES: osxDeploy.sh, as the Makefiles' release build
+          # OFX_DEPLOY_BUNDLES: osxDeploy.sh copies the MacPorts libraries into the bundle
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON \
             -DOFX_DEPLOY_BUNDLES=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
           cmake --build build --parallel 4
           cmake --install build
       - name: Build (debug, CMake)
-        if: inputs.build-system == 'cmake'
         run: |
           export PATH=/opt/local/bin:/opt/local/sbin:$PATH
           cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug -DOFX_CXX_STANDARD="${CXXSTD#c++}"
@@ -306,7 +261,6 @@ jobs:
         id: ctest_functional
         # -V: print every test's output (the per-plug-in load and render results), not only on failure.
         # The labels are the tests' directories, tests/functional and tests/regression
-        if: inputs.build-system == 'cmake'
         run: |
           export PATH=/opt/local/bin:/opt/local/sbin:$PATH
           ctest --test-dir build -V --output-on-failure --no-tests=error -L functional
@@ -316,20 +270,9 @@ jobs:
         run: |
           export PATH=/opt/local/bin:/opt/local/sbin:$PATH
           ctest --test-dir build -V --output-on-failure --no-tests=error -L regression
-      - name: Build (release, Make)
-        if: inputs.build-system == 'make'
-        run: |
-          export PATH=/opt/local/bin:/opt/local/sbin:$PATH
-          c++ --version
-          make -j4 CONFIG=release CXX="c++ -std=$CXXSTD" CXXFLAGS_EXTRA="-DGL_SILENCE_DEPRECATION"
-      - name: Build (debug, Make)
-        if: inputs.build-system == 'make'
-        run: |
-          export PATH=/opt/local/bin:/opt/local/sbin:$PATH
-          make -j4 CONFIG=debug CXX="c++ -std=$CXXSTD" CXXFLAGS_EXTRA="-DGL_SILENCE_DEPRECATION"
       - name: Verify that the plugins load
         env:
-          BUNDLE: ${{ inputs.build-system == 'make' && 'Bundle/Darwin-64-release/Arena.ofx.bundle' || env.CMAKE_BUNDLE }}
+          BUNDLE: ${{ env.CMAKE_BUNDLE }}
         run: |
           sed -e 's/RTLD_LAZY/RTLD_NOW/g' OpenFX/HostSupport/src/ofxhBinary.cpp > ofxhBinaryStrict.cpp
           c++ -std=c++17 -o verify_plugin_loads OpenFX-IO/tests/verify_plugin_loads.cpp ofxhBinaryStrict.cpp \
@@ -341,5 +284,5 @@ jobs:
         if: env.UPLOAD_ARTIFACTS == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: openfx-arena-macos-release-${{ inputs.cxxstd }}-${{ inputs.build-system }}
-          path: ${{ inputs.build-system == 'make' && 'Bundle/Darwin-64-release/Arena.ofx.bundle' || env.CMAKE_BUNDLE }}
+          name: openfx-arena-macos-release-${{ inputs.cxxstd }}
+          path: ${{ env.CMAKE_BUNDLE }}
