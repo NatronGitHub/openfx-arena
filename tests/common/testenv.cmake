@@ -30,8 +30,8 @@ function(test_env _work _pluginpath _ocio)
 endfunction()
 
 # test_cache(<dir>): creates <dir> and puts the caches that would otherwise go to the home
-# directory there, e.g. fontconfig's (XDG_CACHE_HOME; LOCALAPPDATA on Windows): a directory kept
-# between runs, so that fontconfig doesn't rebuild its cache at every run, or the work directory
+# directory there, e.g. fontconfig's (XDG_CACHE_HOME; LOCALAPPDATA on Windows). <dir> is either a
+# directory kept between runs (so that fontconfig doesn't rebuild its cache) or the work directory.
 function(test_cache _dir)
   file(MAKE_DIRECTORY "${_dir}")
   native(_n "${_dir}")

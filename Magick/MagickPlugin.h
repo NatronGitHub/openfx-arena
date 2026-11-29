@@ -25,7 +25,6 @@
 
 #include "ofxsImageEffect.h"
 #include "ofxsMacros.h"
-#include "ofxsMultiThread.h"
 
 #define kParamOpenMPDefault false
 
