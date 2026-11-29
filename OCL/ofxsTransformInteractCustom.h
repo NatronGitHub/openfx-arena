@@ -142,6 +142,11 @@ protected:
     double _rotateDrag;
     bool _invertedDrag;
     bool _interactiveDrag;
+    // rotation bar drag: the pen's angle around the center at the last event (radians), and the
+    // rotate it gives before the 90-degree snap. The drag adds the change of the pen's angle, so
+    // that an event that doesn't move the pen leaves rotate unchanged.
+    double _rotationBarAngle;
+    double _rotationBarRotate;
 
 public:
     /// circleRadius: the effect's radius at scale 1, in canonical coordinates

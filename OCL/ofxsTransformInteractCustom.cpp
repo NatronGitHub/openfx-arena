@@ -210,6 +210,8 @@ TransformInteractCustomHelper::TransformInteractCustomHelper(OFX::ImageEffect* e
     , _rotateDrag(0)
     , _invertedDrag(0)
     , _interactiveDrag(false)
+    , _rotationBarAngle(0.)
+    , _rotationBarRotate(0.)
     , _translate(0)
     , _rotate(0)
     , _scale(0)
@@ -1011,47 +1013,60 @@ TransformInteractCustomHelper::penMotion(const OFX::PenArgs &args)
         }
         //_effect->endEditBlock();
     } else if (_mouseState == eDraggingRotationBar) {
-        OfxPointD diffToCenter;
-        ///the current mouse position (untransformed) is doing has a certain angle relative to the X axis
-        ///which can be computed by : angle = arctan(opposite / adjacent)
-        diffToCenter.y = rotationPos.y - targetCenter.y;
-        diffToCenter.x = rotationPos.x - targetCenter.x;
-        double angle = std::atan2(diffToCenter.y, diffToCenter.x);
-        double angledegrees = rotate + OFX::ofxsToDegrees(angle);
-        double closest90 = 90. * std::floor( (angledegrees + 45.) / 90. );
-        if (std::fabs(angledegrees - closest90) < 5.) {
-            // snap to closest multiple of 90.
-            angledegrees = closest90;
+        // add the change of the pen's angle around the center since the last event, wrapped to
+        // [-180, 180] degrees: a tap or a pressure-only event leaves rotate exactly unchanged
+        const double angle = std::atan2(penPos.y - targetCenter.y, penPos.x - targetCenter.x);
+        const double dDegrees = std::remainder(OFX::ofxsToDegrees(angle - _rotationBarAngle), 360.);
+        if (dDegrees != 0.) {
+            _rotationBarAngle = angle;
+            _rotationBarRotate += dDegrees;
+            double angledegrees = _rotationBarRotate;
+            double closest90 = 90. * std::floor( (angledegrees + 45.) / 90. );
+            if (std::fabs(angledegrees - closest90) < 5.) {
+                // snap to closest multiple of 90.
+                angledegrees = closest90;
+            }
+            rotate = angledegrees;
+            rotateChanged = true;
         }
-        rotate = angledegrees;
-        //_rotate->setValue(rotate);
-        rotateChanged = true;
+        // handled even if the pen didn't turn (nothing is written then)
+        didSomething = true;
     } else {
         assert(false);
     }
 
+    // With Interactive Update, write only the values that this event changed: an event that
+    // leaves the rounded values as they are (e.g. a sub-pixel motion, a pressure-only event on
+    // the rotation bar) writes nothing (no keyframe, no undo step), and is still handled.
+    const bool centerWrite = centerChanged && ( (center.x != _centerDrag.x) || (center.y != _centerDrag.y) );
+    const bool translateWrite = translateChanged && ( (translate.x != _translateDrag.x) || (translate.y != _translateDrag.y) );
+    const bool scaleWrite = scaleChanged && ( (scale.x != _scaleParamDrag.x) || (scale.y != _scaleParamDrag.y) );
+    const bool rotateWrite = rotateChanged && (rotate != _rotateDrag);
+
     _centerDrag = center;
     _translateDrag = translate;
-    _scaleParamDrag = scale;
+    // keep the Scale param as it is unless a scale handle changed it: the effective scale (y = x
+    // with Scale Uniform) would make penUp see a change and write it
+    _scaleParamDrag = scaleChanged ? scale : scaleParam;
     _scaleUniformDrag = scaleUniform;
     _rotateDrag = rotate;
     _invertedDrag = inverted;
 
     bool valuesChanged = (centerChanged || translateChanged || scaleChanged || rotateChanged);
 
-    if ( (_mouseState != eReleased) && _interactiveDrag && valuesChanged ) {
+    if ( (_mouseState != eReleased) && _interactiveDrag && (centerWrite || translateWrite || scaleWrite || rotateWrite) ) {
         // no need to redraw overlay since it is slave to the paramaters
         ImageEffect::EditBlock eb(*_effect, "setTransform", true);
-        if (centerChanged) {
+        if (centerWrite) {
             _center->setValue(center.x, center.y);
         }
-        if (translateChanged) {
+        if (translateWrite) {
             _translate->setValue(translate.x, translate.y);
         }
-        if (scaleChanged) {
+        if (scaleWrite) {
             _scale->setValue(scale.x, scale.y);
         }
-        if (rotateChanged) {
+        if (rotateWrite) {
             _rotate->setValue(rotate);
         }
     } else if (didSomething || valuesChanged) {
@@ -1178,6 +1193,11 @@ TransformInteractCustomHelper::penDown(const OFX::PenArgs &args)
         _mouseState = eDraggingCircle;
         didSomething = true;
     } else if ( isOnRotationBar(rotationPos, targetRadius.x, targetCenter, pscale, pressToleranceY) ) {
+        if (_mouseState != eDraggingRotationBar) {
+            // a new drag (a penDown during the drag, e.g. from a tablet, keeps the unsnapped rotate)
+            _rotationBarAngle = std::atan2(args.penPosition.y - targetCenter.y, args.penPosition.x - targetCenter.x);
+            _rotationBarRotate = rotate;
+        }
         _mouseState = eDraggingRotationBar;
         didSomething = true;
     } else {
@@ -1208,7 +1228,32 @@ TransformInteractCustomHelper::penUp(const OFX::PenArgs &args)
     }
     bool ret = _mouseState != eReleased;
 
+    // A click, or a drag that leaves the values those of the params, writes nothing (no
+    // keyframe, no undo step).
+    bool changed = false;
     if ( !_interactiveDrag && (_mouseState != eReleased) ) {
+        OfxPointD center = _centerDrag;
+        OfxPointD translate = _translateDrag;
+        OfxPointD scale = _scaleParamDrag;
+        double rotate = _rotateDrag;
+        if (_center) {
+            _center->getValueAtTime(args.time, center.x, center.y);
+        }
+        if (_translate) {
+            _translate->getValueAtTime(args.time, translate.x, translate.y);
+        }
+        if (_scale) {
+            _scale->getValueAtTime(args.time, scale.x, scale.y);
+        }
+        if (_rotate) {
+            _rotate->getValueAtTime(args.time, rotate);
+        }
+        changed = (center.x != _centerDrag.x) || (center.y != _centerDrag.y) ||
+                  (translate.x != _translateDrag.x) || (translate.y != _translateDrag.y) ||
+                  (scale.x != _scaleParamDrag.x) || (scale.y != _scaleParamDrag.y) ||
+                  (rotate != _rotateDrag);
+    }
+    if (changed) {
         // no need to redraw overlay since it is slave to the paramaters
         _effect->beginEditBlock("setTransform");
         if (_center) {
