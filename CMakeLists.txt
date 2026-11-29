@@ -653,7 +653,7 @@ endif()
             add_test(NAME regression_render_checks COMMAND "${CMAKE_COMMAND}"
                 -DHOSTDEMO=$<TARGET_FILE:hostDemo> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR}
                 -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
-                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/render-checks
+                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/render-checks -DSAMPLES=${_samples}
                 -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache
                 -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/hostdemo/checks.cmake
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
