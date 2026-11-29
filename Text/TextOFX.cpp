@@ -2114,7 +2114,9 @@ public:
         if (!_relativeDrag) {
             return TransformInteractHelperOldParams::penUp(args);
         }
-        OFX::PenArgs shiftedArgs = shiftArgs(args, _dragShift);
+        // The helper's penUp ends with a hover penMotion at its args, a virtual call that comes
+        // back here: give it the unshifted args, with the relative drag ended, so that penMotion
+        // shifts them once, as a hover, by the shift of the Center after the drag.
         bool ret;
         if ( (_mouseState != eReleased) && !_interactiveDrag && _dragMoved ) {
             // Set the params as the helper would, but with the Center converted. A click, or a
@@ -2139,12 +2141,13 @@ public:
                 _skewY->setValue(tp.skewY);
             }
             _interactiveDrag = true; // so that the helper does not set the params again
-            ret = TransformInteractHelperOldParams::penUp(shiftedArgs);
+            _relativeDrag = false;
+            ret = TransformInteractHelperOldParams::penUp(args);
             _interactiveDrag = false;
         } else {
-            ret = TransformInteractHelperOldParams::penUp(shiftedArgs);
+            _relativeDrag = false;
+            ret = TransformInteractHelperOldParams::penUp(args);
         }
-        _relativeDrag = false;
 
         return ret;
     }
