@@ -135,8 +135,13 @@ protected:
     ImageEffect* _effect;
     Interact* _interact;
     OfxPointD _lastMousePos;
-    OfxPointD _centerDrag;
-    OfxPointD _translateDrag;
+    OfxPointD _centerDrag; // unrounded, so that the rounding errors don't add up
+    OfxPointD _translateDrag; // unrounded
+    // Center and Translate as the drag sets them: the params' values at penDown, then the drag
+    // values rounded to the pixel scale after each pen motion that moves them, so that an event
+    // that doesn't move the pen sets nothing, even for a value off the rounding grid
+    OfxPointD _centerRounded;
+    OfxPointD _translateRounded;
     OfxPointD _scaleParamDrag;
     bool _scaleUniformDrag;
     double _rotateDrag;

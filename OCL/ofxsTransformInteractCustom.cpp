@@ -272,6 +272,8 @@ TransformInteractCustomHelper::TransformInteractCustomHelper(OFX::ImageEffect* e
     }
     _centerDrag.x = _centerDrag.y = 0.;
     _translateDrag.x = _translateDrag.y = 0.;
+    _centerRounded = _centerDrag;
+    _translateRounded = _translateDrag;
     _scaleParamDrag.x = _scaleParamDrag.y = 0.;
 }
 
@@ -777,6 +779,9 @@ TransformInteractCustomHelper::penMotion(const OFX::PenArgs &args)
         inverted = _invertedDrag;
     }
 
+    // the copies of Center and Translate that the drag sets (the drag values are unrounded)
+    OfxPointD centerRounded = _centerRounded;
+    OfxPointD translateRounded = _translateRounded;
     bool didSomething = false;
     bool centerChanged = false;
     bool translateChanged = false;
@@ -932,18 +937,16 @@ TransformInteractCustomHelper::penMotion(const OFX::PenArgs &args)
 
         dx = _orientation == eOrientationVertical ? 0 : dx;
         dy = _orientation == eOrientationHorizontal ? 0 : dy;
-        double newx = translate.x + dx;
-        double newy = translate.y + dy;
-        // round newx/y to the closest int, 1/10 int, etc
-        // this make parameter editing easier
-        newx = fround(newx, pscale.x);
-        newy = fround(newy, pscale.y);
-        translate.x = newx;
-        translate.y = newy;
-        //_translate->setValue(translate.x, translate.y);
+        translate.x += dx;
+        translate.y += dy;
+        if ( (dx != 0.) || (dy != 0.) ) {
+            // round the copy that is set to the closest int, 1/10 int, etc: this makes parameter
+            // editing easier
+            translateRounded.x = fround(translate.x, pscale.x);
+            translateRounded.y = fround(translate.y, pscale.y);
+        }
         translateChanged = true;
     } else if (_mouseState == eDraggingCenter) {
-        OfxPointD currentCenter = center;
         OFX::Matrix3x3 R = ofxsMatScale(1. / scale.x, 1. / scale.y) * ofxsMatRotation(rot);
         double dx = args.penPosition.x - _lastMousePos.x;
         double dy = args.penPosition.y - _lastMousePos.y;
@@ -975,43 +978,40 @@ TransformInteractCustomHelper::penMotion(const OFX::PenArgs &args)
             dxrot = dRot.x;
             dyrot = dRot.y;
         }
-        double newx = currentCenter.x + dxrot;
-        double newy = currentCenter.y + dyrot;
-        // round newx/y to the closest int, 1/10 int, etc
-        // this make parameter editing easier
-        newx = fround(newx, pscale.x);
-        newy = fround(newy, pscale.y);
-        center.x = newx;
-        center.y = newy;
-        //_effect->beginEditBlock("setCenter");
-        //_center->setValue(center.x, center.y);
+        const bool moved = (dx != 0.) || (dy != 0.);
+        center.x += dxrot;
+        center.y += dyrot;
+        if (moved) {
+            // round the copy that is set to the closest int, 1/10 int, etc: this makes parameter
+            // editing easier
+            centerRounded.x = fround(center.x, pscale.x);
+            centerRounded.y = fround(center.y, pscale.y);
+        }
         centerChanged = true;
         if (_translate) {
-            // recompute dxrot,dyrot after rounding
+            // the translate that keeps the image in place: Rinv * (dxrot, dyrot) - (dxrot, dyrot)
+            // for the unrounded center move, and the copy that is set also compensates the
+            // rounding of the center
             OFX::Matrix3x3 Rinv;
             if ( R.inverse(&Rinv) ) {
-                dxrot = newx - currentCenter.x;
-                dyrot = newy - currentCenter.y;
-                OFX::Point3D dRot;
-                dRot.x = dxrot;
-                dRot.y = dyrot;
-                dRot.z = 1;
-                dRot = Rinv * dRot;
-                if (dRot.z != 0) {
-                    dRot.x /= dRot.z;
-                    dRot.y /= dRot.z;
+                translate.x += dx - dxrot;
+                translate.y += dy - dyrot;
+                if (moved) {
+                    OFX::Point3D dRot;
+                    dRot.x = centerRounded.x - center.x;
+                    dRot.y = centerRounded.y - center.y;
+                    dRot.z = 1;
+                    dRot = Rinv * dRot;
+                    if (dRot.z != 0) {
+                        dRot.x /= dRot.z;
+                        dRot.y /= dRot.z;
+                    }
+                    translateRounded.x = translate.x + dRot.x - (centerRounded.x - center.x);
+                    translateRounded.y = translate.y + dRot.y - (centerRounded.y - center.y);
                 }
-                dx = dRot.x;
-                dy = dRot.y;
-                OfxPointD newTranslation;
-                newTranslation.x = translate.x + dx - dxrot;
-                newTranslation.y = translate.y + dy - dyrot;
-                translate = newTranslation;
-                //_translate->setValue(translate.x, translate.y);
                 translateChanged = true;
             }
         }
-        //_effect->endEditBlock();
     } else if (_mouseState == eDraggingRotationBar) {
         // add the change of the pen's angle around the center since the last event, wrapped to
         // [-180, 180] degrees: a tap or a pressure-only event leaves rotate exactly unchanged
@@ -1035,16 +1035,24 @@ TransformInteractCustomHelper::penMotion(const OFX::PenArgs &args)
         assert(false);
     }
 
+    if (scaleChanged && scaleUniform) {
+        // with Scale Uniform, Scale.x is the scale that renders on both axes: a scale handle sets
+        // Scale.x only, and Scale.y keeps its value for when Scale Uniform is turned off
+        scale.y = scaleParam.y;
+    }
+
     // With Interactive Update, write only the values that this event changed: an event that
-    // leaves the rounded values as they are (e.g. a sub-pixel motion, a pressure-only event on
-    // the rotation bar) writes nothing (no keyframe, no undo step), and is still handled.
-    const bool centerWrite = centerChanged && ( (center.x != _centerDrag.x) || (center.y != _centerDrag.y) );
-    const bool translateWrite = translateChanged && ( (translate.x != _translateDrag.x) || (translate.y != _translateDrag.y) );
+    // leaves the rounded values as they are (e.g. a sub-pixel motion, a pressure-only event)
+    // writes nothing (no keyframe, no undo step), and is still handled.
+    const bool centerWrite = centerChanged && ( (centerRounded.x != _centerRounded.x) || (centerRounded.y != _centerRounded.y) );
+    const bool translateWrite = translateChanged && ( (translateRounded.x != _translateRounded.x) || (translateRounded.y != _translateRounded.y) );
     const bool scaleWrite = scaleChanged && ( (scale.x != _scaleParamDrag.x) || (scale.y != _scaleParamDrag.y) );
     const bool rotateWrite = rotateChanged && (rotate != _rotateDrag);
 
     _centerDrag = center;
     _translateDrag = translate;
+    _centerRounded = centerRounded;
+    _translateRounded = translateRounded;
     // keep the Scale param as it is unless a scale handle changed it: the effective scale (y = x
     // with Scale Uniform) would make penUp see a change and write it
     _scaleParamDrag = scaleChanged ? scale : scaleParam;
@@ -1058,10 +1066,10 @@ TransformInteractCustomHelper::penMotion(const OFX::PenArgs &args)
         // no need to redraw overlay since it is slave to the paramaters
         ImageEffect::EditBlock eb(*_effect, "setTransform", true);
         if (centerWrite) {
-            _center->setValue(center.x, center.y);
+            _center->setValue(centerRounded.x, centerRounded.y);
         }
         if (translateWrite) {
-            _translate->setValue(translate.x, translate.y);
+            _translate->setValue(translateRounded.x, translateRounded.y);
         }
         if (scaleWrite) {
             _scale->setValue(scale.x, scale.y);
@@ -1117,6 +1125,9 @@ TransformInteractCustomHelper::penDown(const OFX::PenArgs &args)
         if (_interactive) {
             _interactive->getValueAtTime(args.time, _interactiveDrag);
         }
+        // a new drag: until the pen moves, it sets the params' own values
+        _centerRounded = center;
+        _translateRounded = translate;
     } else {
         center = _centerDrag;
         translate = _translateDrag;
@@ -1223,17 +1234,26 @@ TransformInteractCustomHelper::penDown(const OFX::PenArgs &args)
 bool
 TransformInteractCustomHelper::penUp(const OFX::PenArgs &args)
 {
+    bool ret = _mouseState != eReleased;
+    // Leave the drag state when this function exits, even if the overlay was hidden during the
+    // drag (the drag is abandoned, nothing is set) or a setValue below throws: otherwise the next
+    // pen-down would continue this drag (e.g. the rotation bar would not re-anchor).
+    struct ResetMouseState
+    {
+        MouseStateEnum& state;
+        ~ResetMouseState() { state = eReleased; }
+    } resetMouseState = { _mouseState };
+
     if ( !_interactOpen->getValueAtTime(args.time) ) {
         return false;
     }
-    bool ret = _mouseState != eReleased;
 
     // A click, or a drag that leaves the values those of the params, writes nothing (no
     // keyframe, no undo step).
     bool changed = false;
     if ( !_interactiveDrag && (_mouseState != eReleased) ) {
-        OfxPointD center = _centerDrag;
-        OfxPointD translate = _translateDrag;
+        OfxPointD center = _centerRounded;
+        OfxPointD translate = _translateRounded;
         OfxPointD scale = _scaleParamDrag;
         double rotate = _rotateDrag;
         if (_center) {
@@ -1248,19 +1268,19 @@ TransformInteractCustomHelper::penUp(const OFX::PenArgs &args)
         if (_rotate) {
             _rotate->getValueAtTime(args.time, rotate);
         }
-        changed = (center.x != _centerDrag.x) || (center.y != _centerDrag.y) ||
-                  (translate.x != _translateDrag.x) || (translate.y != _translateDrag.y) ||
+        changed = (center.x != _centerRounded.x) || (center.y != _centerRounded.y) ||
+                  (translate.x != _translateRounded.x) || (translate.y != _translateRounded.y) ||
                   (scale.x != _scaleParamDrag.x) || (scale.y != _scaleParamDrag.y) ||
                   (rotate != _rotateDrag);
     }
     if (changed) {
         // no need to redraw overlay since it is slave to the paramaters
-        _effect->beginEditBlock("setTransform");
+        ImageEffect::EditBlock eb(*_effect, "setTransform");
         if (_center) {
-            _center->setValue(_centerDrag.x, _centerDrag.y);
+            _center->setValue(_centerRounded.x, _centerRounded.y);
         }
         if (_translate) {
-            _translate->setValue(_translateDrag.x, _translateDrag.y);
+            _translate->setValue(_translateRounded.x, _translateRounded.y);
         }
         if (_scale) {
             _scale->setValue(_scaleParamDrag.x, _scaleParamDrag.y);
@@ -1268,12 +1288,10 @@ TransformInteractCustomHelper::penUp(const OFX::PenArgs &args)
         if (_rotate) {
             _rotate->setValue(_rotateDrag);
         }
-        _effect->endEditBlock();
     } else if (_mouseState != eReleased) {
         _interact->requestRedraw();
     }
 
-    _mouseState = eReleased;
     _lastMousePos = args.penPosition;
 
     return ret;
