@@ -9,10 +9,19 @@
 # check(<identifier> <major> <context> [name=value...])
 if(MAGICK_OPENMP)
   unset(ENV{MAGICK_THREAD_LIMIT}) # it bypasses the guard
+  # 8 threads (the host's CPU count and OpenMP's), so that the OpenMP threads that the interactive
+  # render adds (7 where ImageMagick uses the whole team, as on Linux CI, which leaves 4 threads
+  # with 4) are clearly more than the threads that come and go on Windows (about 4 between runs in
+  # CI). MacPorts' ImageMagick runs these loops on 2 threads at most, so it adds 1 on macOS.
+  set(_threads ${THREADS})
+  set(THREADS 8)
+  set(ENV{OMP_NUM_THREADS} 8)
   set(_opts --interactive)
   check(net.fxarena.openfx.Charcoal 3 filter) # its own render()
   check(net.fxarena.openfx.Swirl 3 filter) # MagickPluginHelper
   set(_opts "")
+  set(THREADS ${_threads})
+  set(ENV{OMP_NUM_THREADS} "${THREADS}")
   set(ENV{MAGICK_THREAD_LIMIT} "${THREADS}")
 else()
   message("note: ImageMagick has no OpenMP, so it runs on one thread whatever the render: the MagickThreads check is skipped")

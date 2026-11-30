@@ -37,8 +37,8 @@
  * non-sequential render (the viewer while the user edits), and fails unless that render left more
  * threads than the sequential one: it checks Arena's MagickThreads guard (#265, #285), which runs
  * ImageMagick on one thread for sequential renders and on several for interactive ones, so the
- * interactive render must be the first to start ImageMagick's OpenMP threads (MAGICK_THREAD_LIMIT
- * unset, which bypasses the guard).
+ * interactive render must be the first to start ImageMagick's OpenMP threads (with
+ * MAGICK_THREAD_LIMIT unset: setting it bypasses the guard).
  * The default input is hostDemo's (PAL SD, byte). Exit status: 0 if everything succeeds; a crash
  * at any point, including at exit, is a failure of the test.
  */
@@ -586,6 +586,7 @@ main(int argc, char** argv)
     OFX::Host::PluginCache::getPluginCache()->setCacheVersion("mtUnloadV1");
     int ret = 0;
     int threadsAfterRender = 0;
+    int threadsAfterSequential = 0; // with --interactive
     std::string binaryPath; // the plug-in's binary, which must be unloaded at the end
     {
         // the host and the image effect cache outlive the instance, as in hostDemo
@@ -636,7 +637,7 @@ main(int argc, char** argv)
                 ret = 1;
             }
             if (interactive && ret == 0) {
-                const int threadsAfterSequential = threadCount();
+                threadsAfterSequential = threadCount();
                 if (!renderFrames(myInstance, nFrames, /*interactive=*/true)) {
                     ret = 1;
                 } else if (const int threadsAfterInteractive = threadCount(); threadsAfterInteractive <= threadsAfterSequential) {
@@ -674,9 +675,10 @@ main(int argc, char** argv)
             ret = 1;
         }
     }
+    const std::string how = interactive ? " sequentially (" + std::to_string(threadsAfterSequential) + " threads after it), then interactively," : "";
     std::printf("%s: rendered %d frame(s)%s with %u threads%s; %d threads in the process after the render, %d after the unload; "
                 "%zu of the plug-in's images still loaded%s\n",
-                what.c_str(), nFrames, interactive ? " sequentially, then interactively," : "", gNumThreads, ret ? " (FAILED)" : "", threadsAfterRender, threadCount(),
+                what.c_str(), nFrames, how.c_str(), gNumThreads, ret ? " (FAILED)" : "", threadsAfterRender, threadCount(),
                 images.size(), images.empty() ? "" : ":");
     for (size_t k = 0; k < images.size(); ++k) {
         std::printf("  %s\n", images[k].c_str());
