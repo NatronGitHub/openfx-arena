@@ -1035,6 +1035,12 @@ TransformInteractCustomHelper::penMotion(const OFX::PenArgs &args)
         assert(false);
     }
 
+    if (scaleChanged && scaleUniform) {
+        // with Scale Uniform, Scale.x is the scale that renders on both axes: a scale handle sets
+        // Scale.x only, and Scale.y keeps its value for when Scale Uniform is turned off
+        scale.y = scaleParam.y;
+    }
+
     // With Interactive Update, write only the values that this event changed: an event that
     // leaves the rounded values as they are (e.g. a sub-pixel motion, a pressure-only event on
     // the rotation bar) writes nothing (no keyframe, no undo step), and is still handled.
