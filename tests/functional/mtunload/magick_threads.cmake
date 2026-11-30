@@ -6,13 +6,20 @@
 # mt_unload --interactive renders sequentially, then interactively, and fails unless only the
 # interactive render started ImageMagick's OpenMP threads. That MAGICK_THREAD_LIMIT overrides the
 # guard is checked by cases.cmake: its renders are sequential, and leave OpenMP threads behind.
+# On Linux only (#299): MSYS2's and MacPorts' ImageMagick run these loops on 2 threads at most, so
+# the interactive render adds only 1 thread on Windows and macOS, while the process's thread count
+# moves on Windows by up to about 4 between runs, for reasons unrelated to OpenMP: the check would
+# pass or fail by chance there.
 # check(<identifier> <major> <context> [name=value...])
-if(MAGICK_OPENMP)
+if(NOT MAGICK_OPENMP)
+  message("note: ImageMagick has no OpenMP, so it runs on one thread whatever the render: the MagickThreads check is skipped")
+elseif(NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+  message("note: outside Linux, the interactive render adds only 1 thread, within the noise of the process's thread count: the MagickThreads check is skipped (#299)")
+else()
   unset(ENV{MAGICK_THREAD_LIMIT}) # it bypasses the guard
   # 8 threads (the host's CPU count and OpenMP's), so that the OpenMP threads that the interactive
   # render adds (7 where ImageMagick uses the whole team, as on Linux CI, which leaves 4 threads
-  # with 4) are clearly more than the threads that come and go on Windows (about 4 between runs in
-  # CI). MacPorts' ImageMagick runs these loops on 2 threads at most, so it adds 1 on macOS.
+  # with 4) are clearly more than the threads that come and go.
   set(_threads ${THREADS})
   set(THREADS 8)
   set(ENV{OMP_NUM_THREADS} 8)
@@ -23,6 +30,4 @@ if(MAGICK_OPENMP)
   set(THREADS ${_threads})
   set(ENV{OMP_NUM_THREADS} "${THREADS}")
   set(ENV{MAGICK_THREAD_LIMIT} "${THREADS}")
-else()
-  message("note: ImageMagick has no OpenMP, so it runs on one thread whatever the render: the MagickThreads check is skipped")
 endif()
