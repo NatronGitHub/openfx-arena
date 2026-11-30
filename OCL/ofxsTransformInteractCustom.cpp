@@ -1229,10 +1229,19 @@ TransformInteractCustomHelper::penDown(const OFX::PenArgs &args)
 bool
 TransformInteractCustomHelper::penUp(const OFX::PenArgs &args)
 {
+    bool ret = _mouseState != eReleased;
+    // Leave the drag state when this function exits, even if the overlay was hidden during the
+    // drag (the drag is abandoned, nothing is set) or a setValue below throws: otherwise the next
+    // pen-down would continue this drag (e.g. the rotation bar would not re-anchor).
+    struct ResetMouseState
+    {
+        MouseStateEnum& state;
+        ~ResetMouseState() { state = eReleased; }
+    } resetMouseState = { _mouseState };
+
     if ( !_interactOpen->getValueAtTime(args.time) ) {
         return false;
     }
-    bool ret = _mouseState != eReleased;
 
     // A click, or a drag that leaves the values those of the params, writes nothing (no
     // keyframe, no undo step).
@@ -1261,7 +1270,7 @@ TransformInteractCustomHelper::penUp(const OFX::PenArgs &args)
     }
     if (changed) {
         // no need to redraw overlay since it is slave to the paramaters
-        _effect->beginEditBlock("setTransform");
+        ImageEffect::EditBlock eb(*_effect, "setTransform");
         if (_center) {
             _center->setValue(_centerDrag.x, _centerDrag.y);
         }
@@ -1274,12 +1283,10 @@ TransformInteractCustomHelper::penUp(const OFX::PenArgs &args)
         if (_rotate) {
             _rotate->setValue(_rotateDrag);
         }
-        _effect->endEditBlock();
     } else if (_mouseState != eReleased) {
         _interact->requestRedraw();
     }
 
-    _mouseState = eReleased;
     _lastMousePos = args.penPosition;
 
     return ret;
