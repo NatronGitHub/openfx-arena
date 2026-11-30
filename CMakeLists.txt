@@ -718,7 +718,7 @@ endif()
                 -DSAMPLES=${_samples} -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/mt-unload
                 -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache
-                -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/functional/mtunload/cases.cmake
+                "-DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/functional/mtunload/cases.cmake$<SEMICOLON>${CMAKE_CURRENT_SOURCE_DIR}/tests/functional/mtunload/magick_threads.cmake"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/mt_unload.cmake")
             set_tests_properties(render_Arena_mt_unload PROPERTIES LABELS functional)
         endif()

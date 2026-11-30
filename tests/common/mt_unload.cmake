@@ -1,6 +1,6 @@
 # Render a few plug-ins with several threads, then unload the binary before exit, with mt_unload
-# (mt_unload.cpp): each run must succeed and exit with status 0, without crashing, even at exit
-# (PR #114; the cases are in tests/functional/mtunload).
+# (mt_unload.cpp): each run must succeed, really unload the binary (#284), and exit with status 0,
+# without crashing, even at exit (PR #114; the cases are in tests/functional/mtunload).
 #
 #   cmake -DMT_UNLOAD=<mt_unload> -DPLUGIN_PATH=<dir with Arena.ofx.bundle> -DSAMPLES=<dir>
 #         -DOCIO=<config.ocio> -DWORK=<dir> [-DCACHE=<dir>] [-DTHREADS=4] [-DREPEAT=1] [-DREADPDF=ON]
@@ -67,6 +67,8 @@ set(_n_run 0)
 # the plug-ins that leave OpenMP pool threads behind, so that the test fails instead of silently
 # testing nothing if ImageMagick has no OpenMP, or a parameter stops enabling it
 set(_min 1)
+# more mt_unload options for the next check() calls (e.g. --interactive)
+set(_opts "")
 # check(<identifier> <major> <context> [name=value...]); @SAMPLES@ in a value is SAMPLES
 macro(check _id _major _ctx)
   native(_ns "${SAMPLES}")
@@ -81,7 +83,7 @@ macro(check _id _major _ctx)
     native(_nlog "${WORK}/run${_n_run}.ofxTestLog.txt")
     set(ENV{OFX_PLUGIN_LOGFILE} "${_nlog}")
     execute_process(
-      COMMAND "${MT_UNLOAD}" --threads ${THREADS} --min-threads ${_min} ${_id} ${_major} ${_ctx} ${_args}
+      COMMAND "${MT_UNLOAD}" --threads ${THREADS} --min-threads ${_min} ${_opts} ${_id} ${_major} ${_ctx} ${_args}
       WORKING_DIRECTORY "${WORK}"
       RESULT_VARIABLE _r OUTPUT_VARIABLE _log ERROR_VARIABLE _log
       TIMEOUT 300)
@@ -92,15 +94,15 @@ macro(check _id _major _ctx)
       math(EXPR _ok "${_ok} + 1")
     else()
       # a crash gives a signal name ("Segmentation fault"), or an NTSTATUS on Windows
-      message("FAIL ${_id} v${_major}: ${_r}\n${_log}")
-      list(APPEND _failed "${_id}v${_major}")
+      message("FAIL ${_id} v${_major} ${_opts}: ${_r}\n${_log}")
+      list(APPEND _failed "${_id}v${_major}${_opts}")
     endif()
   endforeach()
 endmacro()
 
 # the cases: check() calls, from the case list(s) in CASES (by default functional/)
 if(NOT DEFINED CASES)
-  set(CASES "${CMAKE_CURRENT_LIST_DIR}/../functional/mtunload/cases.cmake")
+  set(CASES "${CMAKE_CURRENT_LIST_DIR}/../functional/mtunload/cases.cmake;${CMAKE_CURRENT_LIST_DIR}/../functional/mtunload/magick_threads.cmake")
 endif()
 foreach(_c IN LISTS CASES)
   get_filename_component(_c "${_c}" ABSOLUTE)
