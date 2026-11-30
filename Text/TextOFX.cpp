@@ -2015,6 +2015,7 @@ public:
         , _rotate(NULL)
         , _skewX(NULL)
         , _skewY(NULL)
+        , _interactOpen(NULL)
         , _relativeDrag(false)
     {
         assert(_plugin);
@@ -2023,7 +2024,8 @@ public:
         _rotate = effect->fetchDoubleParam(kParamTransformRotateOld);
         _skewX = effect->fetchDoubleParam(kParamTransformSkewXOld);
         _skewY = effect->fetchDoubleParam(kParamTransformSkewYOld);
-        assert(_center && _scale && _rotate && _skewX && _skewY);
+        _interactOpen = effect->fetchBooleanParam(kParamTransformInteractOpen);
+        assert(_center && _scale && _rotate && _skewX && _skewY && _interactOpen);
         _dragFrame.x1 = _dragFrame.y1 = _dragFrame.x2 = _dragFrame.y2 = 0.;
         _dragShift.x = _dragShift.y = 0.;
         _dragCenter.x = _dragCenter.y = 0.;
@@ -2114,11 +2116,23 @@ public:
         if (!_relativeDrag) {
             return TransformInteractHelperOldParams::penUp(args);
         }
+        // Leave the drag state when this function exits, even if a setValue below throws
+        // (OFX::Exception::Suite) before the helper's penUp resets it: otherwise the next hover
+        // would keep dragging.
+        struct EndDrag
+        {
+            bool& relativeDrag;
+            MouseStateEnum& mouseState;
+            ~EndDrag() { relativeDrag = false; mouseState = eReleased; }
+        } endDrag = { _relativeDrag, _mouseState };
         // The helper's penUp ends with a hover penMotion at its args, a virtual call that comes
         // back here: give it the unshifted args, with the relative drag ended, so that penMotion
         // shifts them once, as a hover, by the shift of the Center after the drag.
         bool ret;
-        if ( (_mouseState != eReleased) && !_interactiveDrag && _dragMoved ) {
+        // If the overlay was hidden during the drag, write nothing: the helper's penUp (below,
+        // in the else branch) then abandons the drag, as it does without a relative position.
+        if ( (_mouseState != eReleased) && !_interactiveDrag && _dragMoved &&
+             _interactOpen->getValueAtTime(args.time) ) {
             // Set the params as the helper would, but with the Center converted. A click, or a
             // motion that leaves the values those at penDown (a sub-pixel or pressure-only
             // motion), sets nothing (no keyframe, no undo step), as in the helper's penUp. The
@@ -2225,6 +2239,7 @@ private:
     OFX::DoubleParam* _rotate;
     OFX::DoubleParam* _skewX;
     OFX::DoubleParam* _skewY;
+    OFX::BooleanParam* _interactOpen; // the helper's is private
     bool _relativeDrag; // a drag started in relative mode is in progress
     OfxRectD _dragFrame;
     OfxPointD _dragShift;
