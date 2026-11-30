@@ -27,6 +27,9 @@
  * 500 ms: an idle OpenMP thread spins, or wakes up, in the runtime's code, which is gone if the
  * runtime was unloaded with the binary), prints which images are still loaded, and returns from
  * main(), so that the static destructors and atexit handlers run with the binary unloaded.
+ * The plug-in binary itself still loaded after the unload is a failure (#284): the test would then
+ * check nothing, and on macOS it means the binary got thread_local variables back (#273), which
+ * dyld never unloads.
  * --min-threads N fails the test if the process has fewer than N threads after the render (default:
  * 1, no check): with 2, a plug-in that should leave OpenMP pool threads behind must do so, so that an
  * ImageMagick without OpenMP, or a parameter change, doesn't silently make the test a no-op.
@@ -393,7 +396,15 @@ renderFrames(MyHost::MyEffectInstance* instance, int nFrames)
     return ok;
 }
 
-// --- what is still loaded after the unload (diagnostics only) ---------------------------------
+// --- what is still loaded after the unload ----------------------------------------------------
+
+// the file name of a path, with / or \ separators
+std::string
+baseName(const std::string& path)
+{
+    const std::string::size_type slash = path.find_last_of("/\\");
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
 
 // true for the images worth reporting: the plug-in binary, the OpenMP runtimes, ImageMagick,
 // glib, and the libraries whose threads the plug-ins may start
@@ -404,11 +415,7 @@ interesting(const std::string& path)
         ".ofx", "libomp", "gomp", "iomp5", "vcomp", "Magick", "glib", "gio", "gobject", "pango", "rsvg", "poppler", "cairo",
         "fftw", "sox", "fontconfig", "harfbuzz",
     };
-    std::string base = path;
-    const std::string::size_type slash = base.find_last_of("/\\");
-    if (slash != std::string::npos) {
-        base = base.substr(slash + 1);
-    }
+    const std::string base = baseName(path);
     for (size_t k = 0; k < sizeof(kNames) / sizeof(kNames[0]); ++k) {
         if (base.find(kNames[k]) != std::string::npos) {
             return true;
@@ -465,6 +472,23 @@ loadedImages()
     }
     return kept;
 }
+
+#if defined(__APPLE__)
+// whether the loaded image at path has thread-local variables, which keep dyld from unloading it
+bool
+hasThreadLocals(const std::string& path)
+{
+    const uint32_t n = _dyld_image_count();
+    for (uint32_t i = 0; i < n; ++i) {
+        const char* name = _dyld_get_image_name(i);
+        if (name && path == name) {
+            const struct mach_header* header = _dyld_get_image_header(i);
+            return header && (header->flags & MH_HAS_TLV_DESCRIPTORS) != 0;
+        }
+    }
+    return false;
+}
+#endif
 
 // the number of threads of the process (0 if unknown): the threads that the render left behind
 int
@@ -551,6 +575,7 @@ main(int argc, char** argv)
     OFX::Host::PluginCache::getPluginCache()->setCacheVersion("mtUnloadV1");
     int ret = 0;
     int threadsAfterRender = 0;
+    std::string binaryPath; // the plug-in's binary, which must be unloaded at the end
     {
         // the host and the image effect cache outlive the instance, as in hostDemo
         MtHost myHost;
@@ -561,6 +586,9 @@ main(int argc, char** argv)
         if (!plugin) {
             std::fprintf(stderr, "Error: %s not found in OFX_PLUGIN_PATH\n", what.c_str());
             return 1;
+        }
+        if (plugin->getBinary()) {
+            binaryPath = plugin->getBinary()->getFilePath();
         }
         {
             OFX::Host::auto_ptr<OFX::Host::ImageEffect::Instance> instance(plugin->createInstance(context, NULL));
@@ -618,5 +646,17 @@ main(int argc, char** argv)
         std::printf("  %s\n", images[k].c_str());
     }
     std::fflush(stdout);
+    for (size_t k = 0; k < images.size(); ++k) {
+        if (!binaryPath.empty() && baseName(images[k]) == baseName(binaryPath)) {
+            const char* why = "";
+#if defined(__APPLE__)
+            if (hasThreadLocals(images[k])) {
+                why = ": it has thread_local variables, and macOS never unloads a binary that has them";
+            }
+#endif
+            std::fprintf(stderr, "Error: the plug-in binary %s is still loaded after the unload%s\n", images[k].c_str(), why);
+            ret = 1;
+        }
+    }
     return ret; // the static destructors and atexit handlers run now, without the binary
 }
