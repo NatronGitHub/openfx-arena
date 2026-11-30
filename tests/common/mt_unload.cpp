@@ -1,8 +1,8 @@
 /*
  * mt_unload: render a plug-in with several threads, then unload its binary, and exit.
  *
- *   mt_unload [--threads N] [--frames N] [--wait ms] [--min-threads N] <identifier> <major> <filter|general>
- *             [name=value...]
+ *   mt_unload [--threads N] [--frames N] [--wait ms] [--min-threads N] [--interactive] <identifier> <major>
+ *             <filter|general> [name=value...]
  *
  * Checks that the plug-ins survive a host that unloads the binary after a multi-threaded render,
  * as openfx's hostDemo does at exit (PluginCache::clearPluginCache(), openfx #174; PR #114). openfx-gmic
@@ -33,6 +33,12 @@
  * --min-threads N fails the test if the process has fewer than N threads after the render (default:
  * 1, no check): with 2, a plug-in that should leave OpenMP pool threads behind must do so, so that an
  * ImageMagick without OpenMP, or a parameter change, doesn't silently make the test a no-op.
+ * --interactive renders the frames again after the sequential render, as an interactive,
+ * non-sequential render (the viewer while the user edits), and fails unless that render left more
+ * threads than the sequential one: it checks Arena's MagickThreads guard (#265, #285), which runs
+ * ImageMagick on one thread for sequential renders and on several for interactive ones, so the
+ * interactive render must be the first to start ImageMagick's OpenMP threads (MAGICK_THREAD_LIMIT
+ * unset, which bypasses the guard).
  * The default input is hostDemo's (PAL SD, byte). Exit status: 0 if everything succeeds; a crash
  * at any point, including at exit, is a failure of the test.
  */
@@ -284,9 +290,10 @@ setParam(OFX::Host::ImageEffect::Instance* instance, const std::string& assignme
     return true;
 }
 
-// render frames 0..nFrames-1, each with its RoD clipped to the project as the render window
+// render frames 0..nFrames-1, each with its RoD clipped to the project as the render window:
+// a sequential render, or an interactive and non-sequential one
 bool
-renderFrames(MyHost::MyEffectInstance* instance, int nFrames)
+renderFrames(MyHost::MyEffectInstance* instance, int nFrames, bool interactive)
 {
     OfxPointD scale;
     scale.x = scale.y = 1.;
@@ -304,7 +311,7 @@ renderFrames(MyHost::MyEffectInstance* instance, int nFrames)
         std::fprintf(stderr, "Error: no output clip\n");
         return false;
     }
-    OfxStatus stat = instance->beginRenderAction(0., nFrames - 1, 1., false, scale, /*sequential=*/true, /*interactive=*/false,
+    OfxStatus stat = instance->beginRenderAction(0., nFrames - 1, 1., false, scale, /*sequential=*/!interactive, /*interactive=*/interactive,
 #ifdef OFX_SUPPORTS_OPENGLRENDER
                                                  /*openGLRender=*/false,
 #  ifdef OFX_EXTENSIONS_NATRON
@@ -355,7 +362,7 @@ renderFrames(MyHost::MyEffectInstance* instance, int nFrames)
         planes.push_back(kFnOfxImagePlaneColour);
 #endif
         stat = instance->renderAction(t, kOfxImageFieldNone, window, scale,
-                                      /*sequentialRender=*/true, /*interactiveRender=*/false,
+                                      /*sequentialRender=*/!interactive, /*interactiveRender=*/interactive,
 #ifdef OFX_SUPPORTS_OPENGLRENDER
                                       /*openGLRender=*/false,
 #  ifdef OFX_EXTENSIONS_NATRON
@@ -381,7 +388,7 @@ renderFrames(MyHost::MyEffectInstance* instance, int nFrames)
         }
         outputClip->releaseOutputImage();
     }
-    instance->endRenderAction(0., nFrames - 1, 1., false, scale, /*sequential=*/true, /*interactive=*/false,
+    instance->endRenderAction(0., nFrames - 1, 1., false, scale, /*sequential=*/!interactive, /*interactive=*/interactive,
 #ifdef OFX_SUPPORTS_OPENGLRENDER
                               /*openGLRender=*/false,
 #  ifdef OFX_EXTENSIONS_NATRON
@@ -538,6 +545,7 @@ main(int argc, char** argv)
     int nFrames = 2;
     int waitMs = 500;
     int minThreads = 1;
+    bool interactive = false;
     int i = 1;
     for (; i < argc && std::strncmp(argv[i], "--", 2) == 0; ++i) {
         const std::string arg = argv[i];
@@ -550,6 +558,9 @@ main(int argc, char** argv)
             waitMs = v;
         } else if (arg == "--min-threads" && i + 1 < argc && parseInt(argv[i + 1], &v) && v >= 1) {
             minThreads = v;
+        } else if (arg == "--interactive") {
+            interactive = true;
+            continue; // no value
         } else {
             argc = 0; // usage
             break;
@@ -557,7 +568,7 @@ main(int argc, char** argv)
         ++i;
     }
     if (argc - i < 3) {
-        std::fprintf(stderr, "Usage: %s [--threads N] [--frames N] [--wait ms] [--min-threads N] <identifier> <major> <filter|general> [name=value...]\n", argv[0]);
+        std::fprintf(stderr, "Usage: %s [--threads N] [--frames N] [--wait ms] [--min-threads N] [--interactive] <identifier> <major> <filter|general> [name=value...]\n", argv[0]);
         return 2;
     }
     const std::string pluginId = argv[i];
@@ -621,8 +632,19 @@ main(int argc, char** argv)
                 std::fprintf(stderr, "Error: get clip preferences action failed\n");
                 return 1;
             }
-            if (!renderFrames(myInstance, nFrames)) {
+            if (!renderFrames(myInstance, nFrames, /*interactive=*/false)) {
                 ret = 1;
+            }
+            if (interactive && ret == 0) {
+                const int threadsAfterSequential = threadCount();
+                if (!renderFrames(myInstance, nFrames, /*interactive=*/true)) {
+                    ret = 1;
+                } else if (const int threadsAfterInteractive = threadCount(); threadsAfterInteractive <= threadsAfterSequential) {
+                    std::fprintf(stderr, "Error: %d thread(s) in the process after the sequential render, and %d after the "
+                                 "interactive one: the interactive render should be the first to run ImageMagick on several "
+                                 "threads (the MagickThreads guard)\n", threadsAfterSequential, threadsAfterInteractive);
+                    ret = 1;
+                }
             }
         }
         threadsAfterRender = threadCount();
@@ -638,9 +660,9 @@ main(int argc, char** argv)
     // give the threads that the plug-ins left behind the time to run into an unloaded runtime
     std::this_thread::sleep_for(std::chrono::milliseconds(waitMs));
     const std::vector<std::string> images = loadedImages();
-    std::printf("%s: rendered %d frame(s) with %u threads%s; %d threads in the process after the render, %d after the unload; "
+    std::printf("%s: rendered %d frame(s)%s with %u threads%s; %d threads in the process after the render, %d after the unload; "
                 "%zu of the plug-in's images still loaded%s\n",
-                what.c_str(), nFrames, gNumThreads, ret ? " (FAILED)" : "", threadsAfterRender, threadCount(),
+                what.c_str(), nFrames, interactive ? " sequentially, then interactively," : "", gNumThreads, ret ? " (FAILED)" : "", threadsAfterRender, threadCount(),
                 images.size(), images.empty() ? "" : ":");
     for (size_t k = 0; k < images.size(); ++k) {
         std::printf("  %s\n", images[k].c_str());

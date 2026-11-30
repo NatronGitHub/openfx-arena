@@ -67,6 +67,8 @@ set(_n_run 0)
 # the plug-ins that leave OpenMP pool threads behind, so that the test fails instead of silently
 # testing nothing if ImageMagick has no OpenMP, or a parameter stops enabling it
 set(_min 1)
+# more mt_unload options for the next check() calls (e.g. --interactive)
+set(_opts "")
 # check(<identifier> <major> <context> [name=value...]); @SAMPLES@ in a value is SAMPLES
 macro(check _id _major _ctx)
   native(_ns "${SAMPLES}")
@@ -81,7 +83,7 @@ macro(check _id _major _ctx)
     native(_nlog "${WORK}/run${_n_run}.ofxTestLog.txt")
     set(ENV{OFX_PLUGIN_LOGFILE} "${_nlog}")
     execute_process(
-      COMMAND "${MT_UNLOAD}" --threads ${THREADS} --min-threads ${_min} ${_id} ${_major} ${_ctx} ${_args}
+      COMMAND "${MT_UNLOAD}" --threads ${THREADS} --min-threads ${_min} ${_opts} ${_id} ${_major} ${_ctx} ${_args}
       WORKING_DIRECTORY "${WORK}"
       RESULT_VARIABLE _r OUTPUT_VARIABLE _log ERROR_VARIABLE _log
       TIMEOUT 300)
