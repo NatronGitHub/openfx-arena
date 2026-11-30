@@ -1035,34 +1035,33 @@ TransformInteractCustomHelper::penMotion(const OFX::PenArgs &args)
         assert(false);
     }
 
-    if (scaleChanged && scaleUniform) {
-        // with Scale Uniform, Scale.x is the scale that renders on both axes: a scale handle sets
-        // Scale.x only, and Scale.y keeps its value for when Scale Uniform is turned off
-        scale.y = scaleParam.y;
-    }
-
-    // With Interactive Update, write only the values that this event changed: an event that
-    // leaves the rounded values as they are (e.g. a sub-pixel motion, a pressure-only event)
-    // writes nothing (no keyframe, no undo step), and is still handled.
+    // With Interactive Update, write only the values that this event changed, and with them,
+    // like SupportExt's TransformInteractHelper, the scale that renders (Scale.y = Scale.x with
+    // Scale Uniform), even when no scale handle moved. An event that leaves the rounded values as
+    // they are (e.g. a sub-pixel motion, a pressure-only event) writes nothing (no keyframe, no
+    // undo step), and is still handled.
     const bool centerWrite = centerChanged && ( (centerRounded.x != _centerRounded.x) || (centerRounded.y != _centerRounded.y) );
     const bool translateWrite = translateChanged && ( (translateRounded.x != _translateRounded.x) || (translateRounded.y != _translateRounded.y) );
-    const bool scaleWrite = scaleChanged && ( (scale.x != _scaleParamDrag.x) || (scale.y != _scaleParamDrag.y) );
     const bool rotateWrite = rotateChanged && (rotate != _rotateDrag);
+    const bool scaleWrite = (scaleChanged || centerWrite || translateWrite || rotateWrite) &&
+                            ( (scale.x != _scaleParamDrag.x) || (scale.y != _scaleParamDrag.y) );
+    const bool write = (_mouseState != eReleased) && _interactiveDrag && (centerWrite || translateWrite || scaleWrite || rotateWrite);
 
     _centerDrag = center;
     _translateDrag = translate;
     _centerRounded = centerRounded;
     _translateRounded = translateRounded;
-    // keep the Scale param as it is unless a scale handle changed it: the effective scale (y = x
-    // with Scale Uniform) would make penUp see a change and write it
-    _scaleParamDrag = scaleChanged ? scale : scaleParam;
+    // keep the Scale param as it is unless a scale handle changed it or it is written below: the
+    // effective scale (y = x with Scale Uniform) would make penUp see a change and write it. After
+    // a write, the next events compare with what was written, so the scale is written once.
+    _scaleParamDrag = (scaleChanged || write) ? scale : scaleParam;
     _scaleUniformDrag = scaleUniform;
     _rotateDrag = rotate;
     _invertedDrag = inverted;
 
     bool valuesChanged = (centerChanged || translateChanged || scaleChanged || rotateChanged);
 
-    if ( (_mouseState != eReleased) && _interactiveDrag && (centerWrite || translateWrite || scaleWrite || rotateWrite) ) {
+    if (write) {
         // no need to redraw overlay since it is slave to the paramaters
         ImageEffect::EditBlock eb(*_effect, "setTransform", true);
         if (centerWrite) {
@@ -1283,7 +1282,11 @@ TransformInteractCustomHelper::penUp(const OFX::PenArgs &args)
             _translate->setValue(_translateRounded.x, _translateRounded.y);
         }
         if (_scale) {
-            _scale->setValue(_scaleParamDrag.x, _scaleParamDrag.y);
+            // like SupportExt's TransformInteractHelper, the scale that renders (Scale.y = Scale.x
+            // with Scale Uniform)
+            OfxPointD scale;
+            ofxsTransformGetScale(_scaleParamDrag, _scaleUniformDrag, &scale);
+            _scale->setValue(scale.x, scale.y);
         }
         if (_rotate) {
             _rotate->setValue(_rotateDrag);
