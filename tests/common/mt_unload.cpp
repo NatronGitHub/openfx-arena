@@ -660,14 +660,8 @@ main(int argc, char** argv)
     // give the threads that the plug-ins left behind the time to run into an unloaded runtime
     std::this_thread::sleep_for(std::chrono::milliseconds(waitMs));
     const std::vector<std::string> images = loadedImages();
-    std::printf("%s: rendered %d frame(s)%s with %u threads%s; %d threads in the process after the render, %d after the unload; "
-                "%zu of the plug-in's images still loaded%s\n",
-                what.c_str(), nFrames, interactive ? " sequentially, then interactively," : "", gNumThreads, ret ? " (FAILED)" : "", threadsAfterRender, threadCount(),
-                images.size(), images.empty() ? "" : ":");
-    for (size_t k = 0; k < images.size(); ++k) {
-        std::printf("  %s\n", images[k].c_str());
-    }
-    std::fflush(stdout);
+    // before the report, so that it says FAILED; by file name, since the directories may differ
+    // (symbolic links, separators)
     for (size_t k = 0; k < images.size(); ++k) {
         if (!binaryPath.empty() && baseName(images[k]) == baseName(binaryPath)) {
             const char* why = "";
@@ -680,5 +674,13 @@ main(int argc, char** argv)
             ret = 1;
         }
     }
+    std::printf("%s: rendered %d frame(s)%s with %u threads%s; %d threads in the process after the render, %d after the unload; "
+                "%zu of the plug-in's images still loaded%s\n",
+                what.c_str(), nFrames, interactive ? " sequentially, then interactively," : "", gNumThreads, ret ? " (FAILED)" : "", threadsAfterRender, threadCount(),
+                images.size(), images.empty() ? "" : ":");
+    for (size_t k = 0; k < images.size(); ++k) {
+        std::printf("  %s\n", images[k].c_str());
+    }
+    std::fflush(stdout);
     return ret; // the static destructors and atexit handlers run now, without the binary
 }
