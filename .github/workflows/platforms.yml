@@ -106,7 +106,7 @@ jobs:
           # RTLD_NOW instead of RTLD_LAZY, so that missing symbols make loading fail
           sed -e 's/RTLD_LAZY/RTLD_NOW/g' OpenFX/HostSupport/src/ofxhBinary.cpp > ofxhBinaryStrict.cpp
           g++ -o verify_plugin_loads OpenFX-IO/tests/verify_plugin_loads.cpp ofxhBinaryStrict.cpp \
-            -I OpenFX/HostSupport/include/ -I OpenFX/include/
+            OpenFX/HostSupport/src/ofxhUtilities.cpp -I OpenFX/HostSupport/include/ -I OpenFX/include/
           ./verify_plugin_loads "$BUNDLE/Contents/Linux-x86-64/Arena.ofx" | tee load.txt
           grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}$" load.txt
       - name: Upload artifacts
@@ -272,7 +272,7 @@ jobs:
         run: |
           sed -e 's/RTLD_LAZY/RTLD_NOW/g' OpenFX/HostSupport/src/ofxhBinary.cpp > ofxhBinaryStrict.cpp
           c++ -std=c++17 -o verify_plugin_loads OpenFX-IO/tests/verify_plugin_loads.cpp ofxhBinaryStrict.cpp \
-            -I OpenFX/HostSupport/include/ -I OpenFX/include/
+            OpenFX/HostSupport/src/ofxhUtilities.cpp -I OpenFX/HostSupport/include/ -I OpenFX/include/
           # the installed (deployed) bundle, with its own copies of the MacPorts libraries
           ./verify_plugin_loads "$BUNDLE/Contents/MacOS/Arena.ofx" | tee load.txt
           grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}$" load.txt

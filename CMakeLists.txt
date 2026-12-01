@@ -507,10 +507,8 @@ if(BUILD_TESTING)
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/ofxhBinaryStrict.cpp" "${_binary}")
     add_executable(verify_plugin_loads
         OpenFX-IO/tests/verify_plugin_loads.cpp
-        "${CMAKE_CURRENT_BINARY_DIR}/ofxhBinaryStrict.cpp")
-    if(WIN32)
-        target_sources(verify_plugin_loads PRIVATE OpenFX/HostSupport/src/ofxhUtilities.cpp)
-    endif()
+        "${CMAKE_CURRENT_BINARY_DIR}/ofxhBinaryStrict.cpp"
+        OpenFX/HostSupport/src/ofxhUtilities.cpp) # (logMessage(), which ofxhBinary.cpp calls, and the Windows UTF-8 helpers)
     target_include_directories(verify_plugin_loads PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/OpenFX/HostSupport/include" "${CMAKE_CURRENT_SOURCE_DIR}/OpenFX/include")
     target_link_libraries(verify_plugin_loads PRIVATE ${CMAKE_DL_LIBS})
