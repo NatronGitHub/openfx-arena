@@ -26,23 +26,28 @@ float clampRGB( float x ) {
          : x;
 }
 
-kernel void filter (read_only image2d_t in, write_only image2d_t out, float centerW, float centerH, float amount, float radius, float par) {
+// the effect's ellipse: radii radiusX, radiusY in canonical units times the Y render scale,
+// its X axis rotated by angle (radians, counter-clockwise)
+kernel void filter (read_only image2d_t in, write_only image2d_t out, float centerW, float centerH, float amount, float radiusX, float radiusY, float angle, float par) {
 
     int2 d = get_image_dim(in);
     int2 pos = (int2)(get_global_id(0),get_global_id(1));
-    // rotate in canonical units (times the render scale): a pixel is par wide
+    // the offset in those units: par is PAR * SY / SX, a pixel's width in them
     float x = (pos.x - centerW) * par;
     float y = pos.y - centerH;
+    // rotate in the ellipse's frame, relative to its radii, where the ellipse is the unit
+    // circle; the radii are not 0 (ofxsTransformGetScale() keeps the scale away from 0)
+    float c = cos(angle);
+    float s = sin(angle);
+    float ex = (c*x + s*y) / radiusX;
+    float ey = (-s*x + c*y) / radiusY;
 
-    // a radius of 0 twirls nothing: -(x*x+y*y) / 0 gave NaN at the center (0 / 0) and
-    // exp(-inf) = 0 elsewhere
-    float r2 = radius*radius;
-    float a = r2 > 0.f ? amount*exp(-(x*x+y*y)/r2) : 0.f;
-    float u = (cos(a)*x + sin(a)*y);
-    float v = (-sin(a)*x + cos(a)*y);
+    float a = amount*exp(-(ex*ex+ey*ey));
+    float eu = (cos(a)*ex + sin(a)*ey) * radiusX;
+    float ev = (-sin(a)*ex + cos(a)*ey) * radiusY;
 
-    u = u / par + centerW;
-    v += centerH;
+    float u = (c*eu - s*ev) / par + centerW;
+    float v = s*eu + c*ev + centerH;
 
     // Interpolation
     int2 p11 = (int2)(floor(u),floor(v));

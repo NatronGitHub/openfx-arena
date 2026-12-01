@@ -17,24 +17,29 @@
 */
 
 const sampler_t sampler = CLK_FILTER_NEAREST | CLK_NORMALIZED_COORDS_FALSE | CLK_ADDRESS_CLAMP_TO_EDGE;
-kernel void filter(__read_only image2d_t input, __write_only image2d_t output, float centerX, float centerY, float r, float effect, float par) {
+// the effect's ellipse: radii radiusX, radiusY in canonical units times the Y render scale,
+// its X axis rotated by angle (radians, counter-clockwise)
+kernel void filter(__read_only image2d_t input, __write_only image2d_t output, float centerX, float centerY, float radiusX, float radiusY, float angle, float effect, float par) {
    const int2 size = get_image_dim(input);
    int2 coord = (int2)(get_global_id(0),get_global_id(1));
    int2 center = (int2)((int)centerX,(int)centerY);
    float2 coord_center = convert_float2(coord - center);
-   float radius = r / 2.0f;
    float strength = effect;
-   // the distance in canonical units (times the render scale): a pixel is par wide
-   float dist = length((float2)(coord_center.x * par, coord_center.y));
+   // the offset in those units: par is PAR * SY / SX, a pixel's width in them
+   float x = coord_center.x * par;
+   float y = coord_center.y;
+   // in the ellipse's frame, relative to its radii: percent is 1 on the ellipse
+   float c = cos(angle);
+   float s = sin(angle);
+   float percent = length((float2)((c * x + s * y) / radiusX, (-s * x + c * y) / radiusY));
 
-   // the center pixel (dist == 0) stays where it is: radius / dist below is inf there, and
+   // the center pixel (percent == 0) stays where it is: 1 / percent below is inf there, and
    // pow(0, e) * inf or 0 * inf gave NaN coordinates (strength < 0)
-   if (dist > 0.0f && dist < radius) {
-         float percent = dist / radius;
+   if (percent > 0.0f && percent < 1.0f) {
          if (strength > 0.0f) {
-              coord_center *= mix(1.0f, smoothstep(0.0f, radius / dist, percent), strength * 0.75f);
+              coord_center *= mix(1.0f, smoothstep(0.0f, 1.0f / percent, percent), strength * 0.75f);
          } else {
-              coord_center *= mix(1.0f, pow(percent, 1.0f + strength * 0.75f) * radius / dist, 1.0f - percent);
+              coord_center *= mix(1.0f, pow(percent, 1.0f + strength * 0.75f) / percent, 1.0f - percent);
          }
     }
     coord_center += convert_float2(center);
