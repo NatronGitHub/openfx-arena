@@ -103,11 +103,9 @@ jobs:
         env:
           BUNDLE: ${{ env.CMAKE_BUNDLE }}
         run: |
-          # RTLD_NOW instead of RTLD_LAZY, so that missing symbols make loading fail
-          sed -e 's/RTLD_LAZY/RTLD_NOW/g' OpenFX/HostSupport/src/ofxhBinary.cpp > ofxhBinaryStrict.cpp
-          g++ -o verify_plugin_loads OpenFX-IO/tests/verify_plugin_loads.cpp ofxhBinaryStrict.cpp \
-            OpenFX/HostSupport/src/ofxhUtilities.cpp -I OpenFX/HostSupport/include/ -I OpenFX/include/
-          ./verify_plugin_loads "$BUNDLE/Contents/Linux-x86-64/Arena.ofx" | tee load.txt
+          # the installed bundle, with the CMake-built checker (RTLD_NOW, so that missing symbols
+          # make loading fail; see CMakeLists.txt)
+          build/verify_plugin_loads "$BUNDLE/Contents/Linux-x86-64/Arena.ofx" | tee load.txt
           grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}$" load.txt
       - name: Upload artifacts
         if: env.UPLOAD_ARTIFACTS == 'true'
@@ -166,9 +164,8 @@ jobs:
       - name: Verify that the plugins load
         run: |
           set -eo pipefail
-          g++ -o verify_plugin_loads OpenFX-IO/tests/verify_plugin_loads.cpp OpenFX/HostSupport/src/ofxhBinary.cpp \
-            OpenFX/HostSupport/src/ofxhUtilities.cpp -I OpenFX/HostSupport/include/ -I OpenFX/include/
-          ./verify_plugin_loads "$CMAKE_BUNDLE/Contents/Win64/Arena.ofx" | tee load.txt
+          # the installed bundle, with the CMake-built checker (see CMakeLists.txt)
+          build/verify_plugin_loads "$CMAKE_BUNDLE/Contents/Win64/Arena.ofx" | tee load.txt
           grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}.\?$" load.txt
       - name: Diagnose plugin load failure
         if: failure()
@@ -270,11 +267,9 @@ jobs:
         env:
           BUNDLE: ${{ env.CMAKE_BUNDLE }}
         run: |
-          sed -e 's/RTLD_LAZY/RTLD_NOW/g' OpenFX/HostSupport/src/ofxhBinary.cpp > ofxhBinaryStrict.cpp
-          c++ -std=c++17 -o verify_plugin_loads OpenFX-IO/tests/verify_plugin_loads.cpp ofxhBinaryStrict.cpp \
-            OpenFX/HostSupport/src/ofxhUtilities.cpp -I OpenFX/HostSupport/include/ -I OpenFX/include/
-          # the installed (deployed) bundle, with its own copies of the MacPorts libraries
-          ./verify_plugin_loads "$BUNDLE/Contents/MacOS/Arena.ofx" | tee load.txt
+          # the installed (deployed) bundle, which has its own copies of the MacPorts libraries, checked
+          # with the CMake-built checker (RTLD_NOW, so that missing symbols make loading fail; see CMakeLists.txt)
+          build/verify_plugin_loads "$BUNDLE/Contents/MacOS/Arena.ofx" | tee load.txt
           grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}$" load.txt
       - name: Upload artifacts
         if: env.UPLOAD_ARTIFACTS == 'true'

@@ -893,9 +893,10 @@ TransformInteractCustomHelper::penMotion(const OFX::PenArgs &args)
         double prevDistSq = (targetCenter.x - previousPos.x) * (targetCenter.x - previousPos.x) + (targetCenter.y - previousPos.y) * (targetCenter.y - previousPos.y);
         if (prevDistSq != 0.) {
             const double distSq = (targetCenter.x - currentPos.x) * (targetCenter.x - currentPos.x) + (targetCenter.y - currentPos.y) * (targetCenter.y - currentPos.y);
-            const double distRatio = std::sqrt(distSq / prevDistSq);
-            scale.x *= distRatio;
-            scale.y *= distRatio;
+            const double distRatio = std::sqrt( (std::max)(distSq / prevDistSq, 0.) );
+            // within the scale param's range, as the other scale handles
+            scale.x = (std::max)( minX, (std::min)(scale.x * distRatio, maxX) );
+            scale.y = (std::max)( minY, (std::min)(scale.y * distRatio, maxY) );
             //_scale->setValue(scale.x, scale.y);
             scaleChanged = true;
         }
@@ -1047,18 +1048,6 @@ TransformInteractCustomHelper::penMotion(const OFX::PenArgs &args)
                             ( (scale.x != _scaleParamDrag.x) || (scale.y != _scaleParamDrag.y) );
     const bool write = (_mouseState != eReleased) && _interactiveDrag && (centerWrite || translateWrite || scaleWrite || rotateWrite);
 
-    _centerDrag = center;
-    _translateDrag = translate;
-    _centerRounded = centerRounded;
-    _translateRounded = translateRounded;
-    // keep the Scale param as it is unless a scale handle changed it or it is written below: the
-    // effective scale (y = x with Scale Uniform) would make penUp see a change and write it. After
-    // a write, the next events compare with what was written, so the scale is written once.
-    _scaleParamDrag = (scaleChanged || write) ? scale : scaleParam;
-    _scaleUniformDrag = scaleUniform;
-    _rotateDrag = rotate;
-    _invertedDrag = inverted;
-
     bool valuesChanged = (centerChanged || translateChanged || scaleChanged || rotateChanged);
 
     if (write) {
@@ -1080,6 +1069,21 @@ TransformInteractCustomHelper::penMotion(const OFX::PenArgs &args)
         _interact->requestRedraw();
     }
 
+    // Record the drag values only after the write: here they are also the written values
+    // (SupportExt keeps a separate _tpWritten, set after a successful write). If a setValue above
+    // throws, the next event starts again from the old values and the old pen position, and
+    // retries the write (the rotation bar retries on its next angular motion).
+    _centerDrag = center;
+    _translateDrag = translate;
+    _centerRounded = centerRounded;
+    _translateRounded = translateRounded;
+    // keep the Scale param as it is unless a scale handle changed it or it was written above: the
+    // effective scale (y = x with Scale Uniform) would make penUp see a change and write it. After
+    // a write, the next events compare with what was written, so the scale is written once.
+    _scaleParamDrag = (scaleChanged || write) ? scale : scaleParam;
+    _scaleUniformDrag = scaleUniform;
+    _rotateDrag = rotate;
+    _invertedDrag = inverted;
     _lastMousePos = args.penPosition;
 
     return didSomething || valuesChanged;
