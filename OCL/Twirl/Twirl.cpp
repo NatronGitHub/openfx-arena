@@ -17,7 +17,10 @@
  * along with openfx-arena.  If not, see <http://www.gnu.org/licenses/gpl-2.0.html>
 */
 
+#include <cmath>
+
 #include "OCLPlugin.h"
+#include "ofxsMatrix2D.h"
 #include "ofxsTransformInteractCustom.h"
 
 using namespace OFX;
@@ -43,8 +46,8 @@ OFXS_NAMESPACE_ANONYMOUS_ENTER
 #define kHostMixing true
 
 #define kParamTwirlDefault 15
-// render()'s r at scale 1, in pixels, which the overlay circle is drawn from
-#define kKernelRadiusScale 100
+// the effect's (and the overlay's) radius at scale 1, in canonical coordinates
+#define kRadiusScale 100
 
 class TwirlCLPlugin
     : public OCLPluginHelper<kSupportsRenderScale>
@@ -54,13 +57,15 @@ public:
         : OCLPluginHelper<kSupportsRenderScale>(handle, "", kPluginIdentifier)
         , _position(NULL)
         , _radius(NULL)
+        , _uniform(NULL)
         , _strength(NULL)
         , _centerFromRenderWindow(centerFromRenderWindow)
     {
         _position = fetchDouble2DParam(kParamTransformCenterOld);
         _radius = fetchDouble2DParam(kParamTransformScaleOld);
+        _uniform = fetchBooleanParam(kParamTransformScaleUniformOld);
         _strength = fetchDoubleParam(kParamTransformRotateOld);
-        assert(_position && _radius && _strength);
+        assert(_position && _radius && _uniform && _strength);
         // hosts that ignore normalised defaults (e.g. Resolve, VEGAS): the default center is the
         // project centre
         ofxsDenormaliseUntouchedDefault(*this, *_position, /*isPosition=*/true);
@@ -68,12 +73,14 @@ public:
 
     virtual void render(const OFX::RenderArguments &args, cl::Kernel kernel) OVERRIDE FINAL
     {
-        double x, y, r, rX, rY, s;
+        double x, y, s;
+        OfxPointD scaleParam, scale;
+        bool uniform;
         _position->getValueAtTime(args.time, x, y);
-        _radius->getValueAtTime(args.time, rX, rY);
+        _radius->getValueAtTime(args.time, scaleParam.x, scaleParam.y);
+        _uniform->getValueAtTime(args.time, uniform);
         _strength->getValueAtTime(args.time, s);
-        // canonical to pixel coordinates (OFX spec: X' = X * SX / PAR); with the PAR (arg 6),
-        // the kernel makes the effect round in canonical coordinates
+        // canonical to pixel coordinates (OFX spec: X' = X * SX / PAR, Y' = Y * SY)
         const double par = _dstClip->getPixelAspectRatio();
         double ypos = y*args.renderScale.y;
         double xpos = x*args.renderScale.x / par;
@@ -83,22 +90,31 @@ public:
             ypos -= args.renderWindow.y1;
             xpos -= args.renderWindow.x1;
         }
-        r = (rX*kKernelRadiusScale)*args.renderScale.x;
-        if (s != 0) {
-            s = s/10;
-        }
+        // the overlay's ellipse (drawOverlay): radii kRadiusScale * the effective scale, rotated
+        // by the Rotate param (which also sets the twirl amount), in degrees counter-clockwise.
+        // The kernel works in canonical units times SY: it multiplies a pixel offset by kernelPar
+        // in X (X * SX / PAR pixels is X * SY units), so the radii are in the same units.
+        ofxsTransformGetScale(scaleParam, uniform, &scale);
+        const double kernelPar = par * args.renderScale.y / args.renderScale.x;
+        const double rX = std::fabs(scale.x) * kRadiusScale * args.renderScale.y;
+        const double rY = std::fabs(scale.y) * kRadiusScale * args.renderScale.y;
+        const double angle = OFX::ofxsToRadians(s);
+        const double amount = s / 10.;
         // the kernel takes float args: double needs cl_khr_fp64, which many devices lack
         setKernelArg(kernel, 2, (cl_float)xpos);
         setKernelArg(kernel, 3, (cl_float)ypos);
-        setKernelArg(kernel, 4, (cl_float)s);
-        setKernelArg(kernel, 5, (cl_float)r);
-        setKernelArg(kernel, 6, (cl_float)par);
+        setKernelArg(kernel, 4, (cl_float)amount);
+        setKernelArg(kernel, 5, (cl_float)rX);
+        setKernelArg(kernel, 6, (cl_float)rY);
+        setKernelArg(kernel, 7, (cl_float)angle);
+        setKernelArg(kernel, 8, (cl_float)kernelPar);
     }
     virtual void changedParam(const OFX::InstanceChangedArgs &args, const std::string &paramName) OVERRIDE FINAL;
     void resetCenter(double time);
 private:
     Double2DParam *_position;
     Double2DParam *_radius;
+    BooleanParam *_uniform;
     DoubleParam *_strength;
     bool _centerFromRenderWindow; // true from v2
 };
@@ -165,8 +181,8 @@ TwirlCLPluginFactory<majorVersion>::describe(ImageEffectDescriptor &desc)
 #endif
     // OFX 1.5: V2 (DrawSuite) overlay on hosts that have it, also keeping the OpenGL (V1) one;
     // overlays don't change what renders, so both major versions get it.
-    // The circle is the kernel radius, kKernelRadiusScale * scale (render() passes it): the twirl angle is 1/e of its maximum there
-    ofxsSetOverlayInteractDescriptorV2(desc, new TransformCustomOverlayDescriptorOldParamsV2<kKernelRadiusScale>);
+    // The ellipse is the kernel's, radii kRadiusScale * scale (see render()): the twirl angle is 1/e of its maximum there
+    ofxsSetOverlayInteractDescriptorV2(desc, new TransformCustomOverlayDescriptorOldParamsV2<kRadiusScale>);
 }
 
 template<unsigned int majorVersion>
