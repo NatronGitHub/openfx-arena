@@ -1,0 +1,518 @@
+name: Natron testing bundles
+
+# The Arena.ofx bundles of the natron_testing pre-release, which Natron's CI can unzip into its
+# plug-in directory, built with Natron's prebuilt SDKs on standard GitHub runners (#309): see
+# "Natron's testing bundles" in README.md for what is published, and what this workflow takes from
+# Natron (the SDK names and paths, and what to bump). Linux x86_64 and aarch64 (Natron's Linux SDK
+# in a rockylinux/rockylinux:9 container), Windows x86-64 (MSYS2 UCRT64 with Natron's package
+# repository) and macOS arm64 and x86_64 (Natron's macOS SDK in /opt/local). A missing Linux or
+# macOS SDK skips that platform and architecture, with a notice.
+#
+# Natron's scripts are used at one Natron (RB-2.6) commit, written in three places that are bumped
+# together: NATRON_CI below, and the publish job's "uses:" line and script_ref.
+#
+# Weekly (Saturday 03:17 UTC, with extended.yml) and on demand, never on pull requests. No job is
+# pinned (NatronGitHub/Natron#2156): every job installs rolling packages (dnf in rockylinux:9,
+# MSYS2) or uses the runner's Xcode (macOS), so the weekly run always builds; the build key is
+# computed and recorded with the published bundles. Only a run of master publishes, and only the
+# bundles whose tests passed. A run on another branch builds and tests, and keeps the bundles as
+# workflow artifacts. GPL builds only: no COMMERCIAL builds in CI.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 6' # Saturday 03:17 UTC (the plug-in repos' slot; Natron runs on Sunday)
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # NatronGitHub/Natron (RB-2.6) commit of sdk_release.sh, macos_sdk.sh,
+  # install_natron_pacman_repo.sh (and the package repository version it pins),
+  # build-Linux-installer.sh's SYSTEM_LIBS_RE and tools/license/components; bump it with the
+  # publish job's "uses:" line and script_ref
+  NATRON_CI: 1c41314e576606271eeeb536e3c6517a18573791
+  # the plug-ins of Arena.ofx (with AudioCurve and ReadPDF): as ARENA_PLUGIN_COUNT in platforms.yml
+  # and _n_Arena in CMakeLists.txt, which a new plug-in changes too
+  ARENA_PLUGIN_COUNT: 43
+
+jobs:
+  inputs:
+    name: SDKs and build key
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      # the matrix include lists of the linux and macos jobs: the architectures that have an SDK
+      linux: ${{ steps.sdk.outputs.linux }}
+      macos: ${{ steps.sdk.outputs.macos }}
+      build_id: ${{ steps.sdk.outputs.build_id }}
+      # the branch name, without "/", for the file names
+      ref: ${{ steps.sdk.outputs.ref }}
+      key_inputs: ${{ steps.sdk.outputs.key_inputs }}
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: NatronGitHub/Natron
+          ref: ${{ env.NATRON_CI }}
+          path: natron-ci
+          persist-credentials: false
+          sparse-checkout: |
+            .github/workflows/sdk_release.sh
+            tools/MINGW-packages/windows_pacman_repo_version.txt
+          sparse-checkout-cone-mode: false
+      - id: sdk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # sdk_release.sh find reports a failure to read a release (an API or token error too)
+          # as no archive: fail here first, so that an empty result below is a missing archive
+          for r in linux-sdk macos-sdk; do gh release view "$r" -R NatronGitHub/Natron --json tagName > /dev/null; done
+          # the matrix include list of the jobs of $3 (<arch>=<runner>...): the architectures that
+          # have an SDK on release $1 (the newest complete <prefix $2><arch>- archive); the others
+          # are skipped, with a notice
+          include() {
+            local rel=$1 prefix=$2 os=$3 a arch runner id
+            shift 3
+            for a in "$@"; do
+              arch=${a%%=*} runner=${a#*=}
+              # ("<upload date> <ID>" lines, newest first)
+              id=$(natron-ci/.github/workflows/sdk_release.sh -R NatronGitHub/Natron find "$rel" "$prefix$arch-" | awk 'NR == 1 {print $2}')
+              echo "sdk.$os-$arch=${id:-none}" >> key.txt
+              if [ -n "$id" ]; then
+                jq -cn --arg arch "$arch" --arg runner "$runner" --arg sdk "$id" '$ARGS.named'
+              else
+                echo "::notice::no $prefix$arch- archive on NatronGitHub/Natron's $rel release: $os $arch is skipped" >> notices.txt
+              fi
+            done | jq -cs .
+          }
+          echo "self=$GITHUB_SHA" > key.txt
+          git ls-tree HEAD | awk '$2 == "commit" {print "submodule." $4 "=" $3}' >> key.txt
+          linux=$(include linux-sdk natron-sdk-linux- linux x86_64=ubuntu-24.04 aarch64=ubuntu-24.04-arm)
+          macos=$(include macos-sdk natron-sdk-macos- macos arm64=macos-15 x86_64=macos-15-intel)
+          [ ! -f notices.txt ] || cat notices.txt
+          # Windows: the package repository that Natron's build pins (install_natron_pacman_repo.sh
+          # fails if it isn't published)
+          echo "sdk.windows-ucrt64=natron_package_repo-$(cat natron-ci/tools/MINGW-packages/windows_pacman_repo_version.txt)" >> key.txt
+          # the build key (#2156): this commit, its submodules, the SDKs, this workflow and its scripts
+          echo "workflow=$(cat .github/workflows/natron-testing.yml .github/workflows/natron_testing_*.sh | git hash-object --stdin)" >> key.txt
+          key=$(natron-ci/.github/workflows/sdk_release.sh key -i inputs.txt < key.txt)
+          { echo "### Build key $key"; echo; echo '```'; cat inputs.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "linux=$linux"; echo "macos=$macos"
+            # <branch>-<OS>-<arch>-<build id>: the UTC date of the build and the commit
+            echo "build_id=$(date -u +%Y%m%d)-$(git rev-parse --short=7 HEAD)"
+            echo "ref=${GITHUB_REF_NAME//\//-}"
+            echo "key_inputs<<EOF_INPUTS"; cat inputs.txt; echo "EOF_INPUTS"; } | tee -a "$GITHUB_OUTPUT"
+
+  linux:
+    needs: inputs
+    if: needs.inputs.outputs.linux != '[]'
+    name: Linux ${{ matrix.arch }} (Rocky Linux 9, Natron SDK)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.inputs.outputs.linux) }}
+    env:
+      SDK: ${{ matrix.sdk }}
+      NAME: openfx-arena-${{ needs.inputs.outputs.ref }}-Linux-${{ matrix.arch }}-${{ needs.inputs.outputs.build_id }}
+      IMAGE: rockylinux/rockylinux:9
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: NatronGitHub/Natron
+          ref: ${{ env.NATRON_CI }}
+          path: natron-ci
+          persist-credentials: false
+          sparse-checkout: |
+            .github/workflows/sdk_release.sh
+            tools/jenkins/build-Linux-installer.sh
+            tools/license/components
+          sparse-checkout-cone-mode: false
+      - name: Download the SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "SDK: $SDK" | tee -a "$GITHUB_STEP_SUMMARY"
+          natron-ci/.github/workflows/sdk_release.sh -R NatronGitHub/Natron download linux-sdk "$SDK.tar.zst" "$RUNNER_TEMP/sdk"
+          mkdir "$RUNNER_TEMP/sdk/root"
+          zstd -dc "$RUNNER_TEMP/sdk/$SDK.tar.zst" | tar -xf - -C "$RUNNER_TEMP/sdk/root"
+          rm "$RUNNER_TEMP/sdk/$SDK.tar.zst"
+          cat "$RUNNER_TEMP/sdk/root/opt/Natron-sdk/natron-sdk.txt"
+          df -h "$RUNNER_TEMP" .
+      - name: Build, test and bundle (Rocky Linux 9 container)
+        run: |
+          mkdir out
+          # the SDK at its own prefix (its pkg-config files have it built in), as in Natron's
+          # github-builds.rst; python3-numpy: for ctest's readpsd_layers (the system python3)
+          docker run --rm -e NAME -v "$RUNNER_TEMP/sdk/root/opt/Natron-sdk:/opt/Natron-sdk" -v "$PWD:/src" -w /src "$IMAGE" \
+            bash -c '/opt/Natron-sdk/natron-sdk-setup.sh && dnf -y -q install python3-numpy && . /opt/Natron-sdk/natron-sdk-env.sh &&
+              scl enable gcc-toolset-14 -- .github/workflows/natron_testing_linux.sh natron-ci "out/$NAME-tests.txt"'
+          # (the container ran as root)
+          sudo chown -R "$(id -u):$(id -g)" build install out
+      - name: Verify that the bundle loads in a clean Rocky Linux 9 container
+        run: |
+          # no SDK and no development package: only the system libraries that Natron's Linux
+          # packages never bundle. A copy of the list of Natron's tools/docker/natron-test.sh at
+          # NATRON_CI (keep in sync)
+          docker run --rm -v "$PWD:/src:ro" -w /src "$IMAGE" bash -c 'dnf -y -q install libgomp libglvnd-glx libglvnd-egl libglvnd-opengl \
+              libX11 libX11-xcb libXext libXrender libXi libXfixes libXrandr libXcursor libXinerama \
+              libXcomposite libXdamage libXtst libSM libICE libxcb alsa-lib fontconfig dejavu-sans-fonts > /dev/null &&
+            build/verify_plugin_loads install/OFX/Plugins/Arena.ofx.bundle/Contents/Linux-*/Arena.ofx' | tee load.txt
+          grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}$" load.txt
+      - name: Make the zip
+        env:
+          KEY_INPUTS: ${{ needs.inputs.outputs.key_inputs }}
+        run: |
+          cd install/OFX/Plugins
+          printf '%s\n' "Linux $(uname -m) testing build (Rocky Linux 9, Natron's SDK $SDK), not a release." \
+            "openfx-arena $GITHUB_REF_NAME ($GITHUB_SHA), built by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            "Arena.ofx.bundle/Libraries has the libraries it needs, except the system libraries that Natron's packages never bundle (glibc, the GCC runtime, OpenGL, X11...)." \
+            "Their licences are in Arena.ofx.bundle/Contents/Resources/Licenses (LIBRARIES.txt: the package of each library;" \
+            "natron-sdk: Natron's component licence texts and the SDK's natron-sdk.txt, for the libraries of Natron's SDK)." \
+            > README.txt
+          zip -qry "$GITHUB_WORKSPACE/out/$NAME.zip" Arena.ofx.bundle README.txt
+          ls -l "$GITHUB_WORKSPACE/out"
+      - name: Upload the bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: weekly-linux-${{ matrix.arch }}
+          path: out
+          if-no-files-found: error
+      - name: Upload the test logs (on failure)
+        if: failure()
+        # (not weekly-*: never published)
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-linux-${{ matrix.arch }}
+          path: |
+            out
+            build/Testing/Temporary/LastTest*.log
+          if-no-files-found: ignore
+
+  windows:
+    needs: inputs
+    name: Windows x86-64 (MSYS2 UCRT64, Natron package repository)
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      NAME: openfx-arena-${{ needs.inputs.outputs.ref }}-Windows-x86_64-${{ needs.inputs.outputs.build_id }}
+      CMAKE_BUNDLE: install/OFX/Plugins/Arena.ofx.bundle
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: NatronGitHub/Natron
+          ref: ${{ env.NATRON_CI }}
+          path: natron-ci
+          persist-credentials: false
+          sparse-checkout: |
+            .github/workflows/install_natron_pacman_repo.sh
+            tools/MINGW-packages/natron_repo_common.sh
+            tools/MINGW-packages/windows_pacman_repo_version.txt
+          sparse-checkout-cone-mode: false
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: ucrt64
+          update: true
+          # (unzip, wget: install_natron_pacman_repo.sh)
+          install: unzip zip wget
+      - name: Install the packages (Natron's repository first)
+        run: |
+          set -eo pipefail
+          echo "Package repository: natron_package_repo-$(cat natron-ci/tools/MINGW-packages/windows_pacman_repo_version.txt)" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+          # Natron's script downloads the zip that Natron pins (after a try on this repository's
+          # release: a 404), adds it to pacman.conf as [natron], and installs Natron's packages that
+          # replace MSYS2's (freetype); NATRON_REPO_NO_LOCAL_BUILD: fail if the zip isn't published,
+          # instead of building the repository for hours
+          repo="$(cygpath -u "$RUNNER_TEMP")/natron_pacman_repo"
+          NATRON_REPO_NO_LOCAL_BUILD=1 bash natron-ci/.github/workflows/install_natron_pacman_repo.sh natron-ci "$repo"
+          test -f "$repo/natron.db.tar.gz"
+          p=$MINGW_PACKAGE_PREFIX
+          # Arena's libraries, as in Natron's natron-build-deps-common (natron_imagemagick: Natron's
+          # static Q32 HDRI ImageMagick 7); python-numpy: for ctest's readpsd_layers; expat: for
+          # openfx's HostSupport (hostDemo)
+          pkgs="$p-cc $p-omp $p-pkgconf $p-cmake $p-ninja $p-ntldd $p-natron_imagemagick $p-opencolorio $p-lcms2
+            $p-fontconfig $p-pango $p-librsvg $p-libxml2 $p-libzip $p-libcdr $p-librevenge $p-sox $p-poppler
+            $p-python-numpy $p-expat"
+          # shellcheck disable=SC2086 # one package per word
+          pacman -S --needed --noconfirm $pkgs
+          # (pacman --noconfirm skips a target whose dependencies can't be resolved, and exits 0)
+          # shellcheck disable=SC2086
+          pacman -Q $pkgs
+          libname=$(pkg-config --variable=libname Magick++)
+          echo "Magick++ $(pkg-config --modversion Magick++) ($libname)"
+          case "$libname" in *Q32HDRI*) ;; *) echo "::error::not natron_imagemagick"; exit 1 ;; esac
+      - name: Build (release, CMake)
+        run: |
+          set -eo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DIM=7 -DAUDIO=ON -DBUILD_TESTING=ON \
+            -DCMAKE_INSTALL_PREFIX="$PWD/install"
+          cmake --build build --parallel 4
+          cmake --install build
+      - name: Tests (ctest)
+        run: |
+          set -eo pipefail
+          mkdir out
+          rc=0
+          for label in functional regression; do
+            ctest --test-dir build -V --output-on-failure --no-tests=error -L "$label" 2>&1 | tee -a "out/$NAME-tests.txt" || rc=1
+          done
+          exit $rc
+      - name: Bundle the DLLs
+        run: |
+          set -eo pipefail
+          bindir=$CMAKE_BUNDLE/Contents/Win64
+          # the DLLs of the MSYS2 prefix that Arena.ofx needs, next to it, listed in a manifest
+          # embedded into Arena.ofx, as Natron's build-Windows-installer.sh does (installPlugin)
+          deps=$(ntldd -R "$bindir/Arena.ofx" | awk '{print $3}' | tr '\\' '/' | grep -i "^$(cygpath -m "$MINGW_PREFIX")/bin/" | sort -u)
+          [ -n "$deps" ]
+          : > sources.txt
+          for d in $deps; do
+            cp "$(cygpath -u "$d")" "$bindir/"
+            echo "$(basename "$d") $(cygpath -u "$d")" >> sources.txt
+          done
+          strip -s "$bindir"/*.dll "$bindir/Arena.ofx"
+          { echo '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            echo '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">'
+            echo '<assemblyIdentity name="Arena.ofx" version="1.0.0.0" type="win32" processorArchitecture="amd64"/>'
+            for d in $deps; do echo "<file name=\"$(basename "$d")\"></file>"; done
+            echo '</assembly>'; } > Arena.ofx.manifest
+          mt=$(ls -d "/c/Program Files (x86)/Windows Kits/10/bin/"10.*/x64/mt.exe | sort -V | tail -1)
+          "$mt" -nologo -manifest Arena.ofx.manifest -outputresource:"$bindir/Arena.ofx;2"
+          echo "Bundled: $(cd "$bindir" && echo *.dll)"
+          # the licences of the bundled DLLs (their MSYS2 packages'), and Arena's
+          licdir=$CMAKE_BUNDLE/Contents/Resources/Licenses
+          bash .github/workflows/natron_testing_licenses.sh sources.txt "$licdir"
+          mkdir -p "$licdir/openfx-arena"
+          cp COPYING "$licdir/openfx-arena/"
+      - name: Verify that the bundle loads with only the bundle and System32 on PATH
+        run: |
+          set -eo pipefail
+          # the checker is linked statically, so that it needs no MSYS2 DLL
+          sed -e 's/RTLD_LAZY/RTLD_NOW/g' OpenFX/HostSupport/src/ofxhBinary.cpp > ofxhBinaryStrict.cpp
+          g++ -static -o verify_plugin_loads OpenFX-IO/tests/verify_plugin_loads.cpp ofxhBinaryStrict.cpp \
+            OpenFX/HostSupport/src/ofxhUtilities.cpp -I OpenFX/HostSupport/include/ -I OpenFX/include/
+          checker=$PWD/verify_plugin_loads
+          ofx=$PWD/$CMAKE_BUNDLE/Contents/Win64/Arena.ofx
+          # from another directory, and without the bundle on PATH: the DLLs are found through the
+          # manifest of Arena.ofx only, as when Natron loads it
+          (cd "$(cygpath -u "$RUNNER_TEMP")" && PATH=/c/Windows/System32 "$checker" "$ofx") | tee load.txt
+          grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}.\?$" load.txt
+      - name: Make the zip
+        run: |
+          set -eo pipefail
+          out=$PWD/out
+          repo=natron_package_repo-$(cat natron-ci/tools/MINGW-packages/windows_pacman_repo_version.txt)
+          cd install/OFX/Plugins
+          printf '%s\r\n' "Windows x86-64 testing build (MSYS2 UCRT64, Natron's package repository $repo), not a release." \
+            "openfx-arena $GITHUB_REF_NAME ($GITHUB_SHA), built by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            "Arena.ofx.bundle/Contents/Win64 has the DLLs it needs, listed in the manifest of Arena.ofx." \
+            "Their licences are in Arena.ofx.bundle/Contents/Resources/Licenses (LIBRARIES.txt: the package of each DLL)." \
+            > README.txt
+          zip -qr "$out/$NAME.zip" Arena.ofx.bundle README.txt
+          ls -l "$out"
+      - name: Upload the bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: weekly-windows-x86_64
+          path: out
+          if-no-files-found: error
+      - name: Upload the test logs (on failure)
+        if: failure()
+        # (not weekly-*: never published)
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-windows-x86_64
+          path: |
+            out
+            build/Testing/Temporary/LastTest*.log
+          if-no-files-found: ignore
+
+  macos:
+    needs: inputs
+    if: needs.inputs.outputs.macos != '[]'
+    name: macOS ${{ matrix.arch }} (Natron macOS SDK, macOS 14.0)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.inputs.outputs.macos) }}
+    env:
+      SDK: ${{ matrix.sdk }}
+      NAME: openfx-arena-${{ needs.inputs.outputs.ref }}-macOS-${{ matrix.arch }}-${{ needs.inputs.outputs.build_id }}
+      # the target of Natron's macOS packages, which the SDK is built for
+      MACOSX_DEPLOYMENT_TARGET: '14.0'
+      CMAKE_BUNDLE: install/OFX/Plugins/Arena.ofx.bundle
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: NatronGitHub/Natron
+          ref: ${{ env.NATRON_CI }}
+          path: natron-ci
+          persist-credentials: false
+          # macos_sdk.sh and its sdk_release.sh; restore installs MacPorts (for its macports user)
+          # with tools/tart/provision.sh, which sources tools/jenkins/macos-release.sh
+          sparse-checkout: |
+            .github/workflows/macos_sdk.sh
+            .github/workflows/sdk_release.sh
+            tools/tart/provision.sh
+            tools/jenkins/macos-release.sh
+          sparse-checkout-cone-mode: false
+      - name: Download the SDK and restore it into /opt/local (macos_sdk.sh)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # the repository of the macos-sdk release (macos_sdk.sh calls sdk_release.sh without -R)
+          GH_REPO: NatronGitHub/Natron
+        run: |
+          echo "SDK: $SDK" | tee -a "$GITHUB_STEP_SUMMARY"
+          df -h / | tee -a "$GITHUB_STEP_SUMMARY"
+          tool=natron-ci/.github/workflows/macos_sdk.sh
+          # the asset $SDK.tar.zst, as $RUNNER_TEMP/sdk/natron-sdk.tar.zst, checked with zstd -t
+          "$tool" download "$SDK" release "$RUNNER_TEMP/sdk"
+          df -h / | tee -a "$GITHUB_STEP_SUMMARY"
+          # /opt/local (and /opt/osmesa, /opt/llvm...) with their owners and modes, with Homebrew's
+          # zstd; it removes the archive
+          "$tool" restore "$RUNNER_TEMP/sdk/natron-sdk.tar.zst"
+          rm -rf "$RUNNER_TEMP/sdk"
+          df -h / | tee -a "$GITHUB_STEP_SUMMARY"
+          # the Xcode that Natron's SDK and DMG are built with
+          "$tool" select-xcode
+          # osxDeploy.sh must only find MacPorts' libraries: /usr/local and /opt/homebrew moved away
+          "$tool" hide-homebrew
+      - name: Build (release, CMake, deployed bundle)
+        run: |
+          export PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
+          # Natron's ImageMagick 7 +natron (Q32 HDRI, static, OpenMP): its own prefix (Natron's
+          # common.sh, MAGICK7_PREFIX), separate from ImageMagick 6 in /opt/local
+          export PKG_CONFIG_PATH=/opt/local/lib/ImageMagick7/lib/pkgconfig
+          libname=$(pkg-config --variable=libname Magick++)
+          echo "Magick++ $(pkg-config --modversion Magick++) ($libname)"
+          case "$(pkg-config --modversion Magick++):$libname" in 7.*:*Q32HDRI*) ;; *) echo "::error::not Natron's ImageMagick 7"; exit 1 ;; esac
+          /usr/bin/clang++ --version
+          # OFX_DEPLOY_BUNDLES: osxDeploy.sh copies the MacPorts libraries into the bundle;
+          # OFX_DEPLOY_STRICT_MINOS: every bundled file must load on macOS 14.0
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DIM=7 -DAUDIO=ON -DBUILD_TESTING=ON \
+            -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
+            -DOFX_DEPLOY_BUNDLES=ON -DOFX_DEPLOY_STRICT_MINOS=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
+          cmake --build build --parallel 4
+          cmake --install build
+          df -h / | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Tests (ctest)
+        run: |
+          export PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
+          mkdir out
+          rc=0
+          for label in functional regression; do
+            ctest --test-dir build -V --output-on-failure --no-tests=error -L "$label" 2>&1 | tee -a "out/$NAME-tests.txt" || rc=1
+          done
+          exit $rc
+      - name: Licences
+        run: |
+          export PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
+          # the MacPorts files that osxDeploy.sh copied into Contents/Libraries and Contents/Frameworks
+          : > sources.txt
+          for f in "$CMAKE_BUNDLE"/Contents/Libraries/* "$CMAKE_BUNDLE"/Contents/Frameworks/*; do
+            [ -e "$f" ] || continue
+            n=$(basename "$f")
+            src=$(find /opt/local/lib /opt/local/libexec /opt/local/Library/Frameworks -name "$n" 2> /dev/null | head -1)
+            echo "$n ${src:-/opt/local/lib/$n}" >> sources.txt
+          done
+          licdir=$CMAKE_BUNDLE/Contents/Resources/Licenses
+          bash .github/workflows/natron_testing_licenses.sh sources.txt "$licdir"
+          mkdir -p "$licdir/openfx-arena"
+          cp COPYING "$licdir/openfx-arena/"
+          # sealed again with the licences, as ofx_deploy_bundle() does
+          codesign -f -s - "$CMAKE_BUNDLE"
+          codesign --verify --strict "$CMAKE_BUNDLE"
+      - name: Verify that the bundle loads with /opt/local moved away
+        run: |
+          sudo mv /opt/local /opt/local.off
+          rc=0
+          build/verify_plugin_loads "$CMAKE_BUNDLE/Contents/MacOS/Arena.ofx" > load.txt 2>&1 || rc=$?
+          sudo mv /opt/local.off /opt/local
+          cat load.txt
+          [ "$rc" = 0 ]
+          grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}$" load.txt
+      - name: Make the zip
+        run: |
+          out=$PWD/out
+          cd install/OFX/Plugins
+          printf '%s\n' "macOS $(uname -m) testing build (macOS 14.0 and later, Natron's SDK $SDK), not a release." \
+            "openfx-arena $GITHUB_REF_NAME ($GITHUB_SHA), built by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            "Arena.ofx.bundle has the MacPorts libraries it needs, and their licences in Contents/Resources/Licenses." \
+            > README.txt
+          zip -qry "$out/$NAME.zip" Arena.ofx.bundle README.txt
+          ls -l "$out"
+      - name: Upload the bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: weekly-macos-${{ matrix.arch }}
+          path: out
+          if-no-files-found: error
+      - name: Upload the test logs (on failure)
+        if: failure()
+        # (not weekly-*: never published)
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-macos-${{ matrix.arch }}
+          path: |
+            out
+            build/Testing/Temporary/LastTest*.log
+          if-no-files-found: ignore
+
+  publish:
+    needs: [inputs, linux, windows, macos]
+    # master only; the bundles whose tests passed (a job that failed or was skipped uploaded
+    # nothing, and its assets on natron_testing stay as they are)
+    if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.inputs.result == 'success' }}
+    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@1c41314e576606271eeeb536e3c6517a18573791
+    permissions:
+      contents: write
+    with:
+      action: publish
+      script_ref: 1c41314e576606271eeeb536e3c6517a18573791
+      tag: natron_testing
+      pattern: >-
+        openfx-arena-master-Linux-x86_64- openfx-arena-master-Linux-aarch64- openfx-arena-master-Windows-x86_64-
+        openfx-arena-master-macOS-arm64- openfx-arena-master-macOS-x86_64-
+      key_inputs: ${{ needs.inputs.outputs.key_inputs }}
+      artifacts: weekly-*
+      stable: >-
+        openfx-arena-master-Linux-x86_64-=openfx-arena-build-rocky9-testing
+        openfx-arena-master-Linux-aarch64-=openfx-arena-build-rocky9_aarch64-testing
+        openfx-arena-master-Windows-x86_64-=openfx-arena-build-windows_ucrt64-testing
+        openfx-arena-master-macOS-arm64-=openfx-arena-build-macos-testing
+        openfx-arena-master-macOS-x86_64-=openfx-arena-build-macos_x86_64-testing
