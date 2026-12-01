@@ -212,6 +212,8 @@ TransformInteractCustomHelper::TransformInteractCustomHelper(OFX::ImageEffect* e
     , _interactiveDrag(false)
     , _rotationBarAngle(0.)
     , _rotationBarRotate(0.)
+    , _circleDragScale()
+    , _circleDragDist(0.)
     , _translate(0)
     , _rotate(0)
     , _scale(0)
@@ -284,6 +286,16 @@ getTargetCenter(const OfxPointD &center,
 {
     targetCenter->x = center.x + translate.x;
     targetCenter->y = center.y + translate.y;
+}
+
+// the caller passes pos with the rotation already undone; returns its distance to center, each
+// axis divided by scale
+static double
+getCircleDragDist(const OFX::Point3D& pos,
+                  const OfxPointD& center,
+                  const OfxPointD& scale)
+{
+    return std::hypot( (pos.x - center.x) / scale.x, (pos.y - center.y) / scale.y );
 }
 
 static void
@@ -884,20 +896,21 @@ TransformInteractCustomHelper::penMotion(const OFX::PenArgs &args)
             _drawState = eInActive;
         }
     } else if (_mouseState == eDraggingCircle) {
-        double minX, minY, maxX, maxY;
-        _scale->getRange(minX, minY, maxX, maxY);
-
-        // we need to compute the backtransformed points with the scale
-
-        // the scale ratio is the ratio of distances to the center
-        double prevDistSq = (targetCenter.x - previousPos.x) * (targetCenter.x - previousPos.x) + (targetCenter.y - previousPos.y) * (targetCenter.y - previousPos.y);
-        if (prevDistSq != 0.) {
-            const double distSq = (targetCenter.x - currentPos.x) * (targetCenter.x - currentPos.x) + (targetCenter.y - currentPos.y) * (targetCenter.y - currentPos.y);
-            const double distRatio = std::sqrt( (std::max)(distSq / prevDistSq, 0.) );
+        // the scale at penDown times the ratio of the pen's distances to the center, now and at
+        // penDown
+        if (_circleDragDist == 0.) {
+            // divide-by-zero guard: the distance at penDown is 0 only if the drag started on the
+            // center, which can't happen (a circle drag starts on the ellipse border, and the scale
+            // is at least 0.0001); the scale stays, and the first motion away becomes the start point
+            _circleDragScale = scale;
+            _circleDragDist = getCircleDragDist(transformedPos, targetCenter, scale);
+        } else {
+            double minX, minY, maxX, maxY;
+            _scale->getRange(minX, minY, maxX, maxY);
+            const double distRatio = getCircleDragDist(transformedPos, targetCenter, _circleDragScale) / _circleDragDist;
             // within the scale param's range, as the other scale handles
-            scale.x = (std::max)( minX, (std::min)(scale.x * distRatio, maxX) );
-            scale.y = (std::max)( minY, (std::min)(scale.y * distRatio, maxY) );
-            //_scale->setValue(scale.x, scale.y);
+            scale.x = (std::max)( minX, (std::min)(_circleDragScale.x * distRatio, maxX) );
+            scale.y = (std::max)( minY, (std::min)(_circleDragScale.y * distRatio, maxY) );
             scaleChanged = true;
         }
     } else if ( (_mouseState == eDraggingLeftPoint) || (_mouseState == eDraggingRightPoint) ) {
@@ -1205,6 +1218,8 @@ TransformInteractCustomHelper::penDown(const OFX::PenArgs &args)
         didSomething = true;
     } else if ( isOnEllipseBorder(transformedPos, targetRadius, targetCenter) ) {
         _mouseState = eDraggingCircle;
+        _circleDragScale = scale;
+        _circleDragDist = getCircleDragDist(transformedPos, targetCenter, scale);
         didSomething = true;
     } else if ( isOnRotationBar(rotationPos, targetRadius.x, targetCenter, pscale, pressToleranceY) ) {
         if (_mouseState != eDraggingRotationBar) {
