@@ -115,6 +115,15 @@ macro(output_is_premultiplied _name)
   endif()
 endmacro()
 
+# mean_of(<component> <var>): <var> is the mean of the component (0 to 3, RGBA) of the last
+# render(), or empty if it failed
+macro(mean_of _component _var)
+  set(${_var} "")
+  if(NOT _w STREQUAL "")
+    list(GET _mean ${_component} ${_var})
+  endif()
+endmacro()
+
 # the cases: render(), border_is_clear() and their own checks, from the case list(s) in CASES (by
 # default tests/regression/hostdemo/checks.cmake)
 if(NOT DEFINED CASES)

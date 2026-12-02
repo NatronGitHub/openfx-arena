@@ -72,3 +72,73 @@ render(premult_swirl net.fxarena.openfx.Swirl 3 filter -i Source=rod:0,0,64,48)
 output_is_premultiplied(premult_swirl)
 render(premult_reflection net.fxarena.openfx.Reflection 4 filter -i Source=rod:0,0,64,48)
 output_is_premultiplied(premult_reflection)
+
+# Morphology at render scale 1/2: the kernel size was not scaled (#322), so a Dilate with
+# Octagon:4 grew the white squares of a checkerboard as much as Octagon:8 at scale 1. At 1/2, the
+# proportion of white (the red mean) must be about that of Octagon:4 at scale 1: between those of
+# Octagon:2 and Octagon:6.
+set(_morph net.fxarena.openfx.Morphology 2 filter -i "Source=checker:32#rgb")
+render(morphology_octagon2 ${_morph} -s kernel=Octagon:2)
+mean_of(0 _low)
+render(morphology_octagon6 ${_morph} -s kernel=Octagon:6)
+mean_of(0 _high)
+render(morphology_octagon4_half ${_morph} -s kernel=Octagon:4 --scale 0.5)
+if(NOT _w STREQUAL "" AND NOT _low STREQUAL "" AND NOT _high STREQUAL "")
+  list(GET _mean 0 _red)
+  if(NOT _red GREATER _low OR NOT _red LESS _high)
+    message("FAIL morphology_octagon4_half: red mean ${_red}, expected between ${_low} (Octagon:2) and ${_high} (Octagon:6) at scale 1")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   morphology_octagon4_half: red mean ${_red}, between ${_low} and ${_high}")
+  endif()
+endif()
+
+# A radius that ImageMagick truncates is rounded (#322): at 1/2, Square:3 (1.5) renders as
+# Square:4 (2), a centred 5x5 square, not a 4x4 one, which dilates by one pixel more on one side.
+render(morphology_square4_half ${_morph} -s kernel=Square:4 --scale 0.5)
+set(_crc4 "")
+if(NOT _w STREQUAL "")
+  set(_crc4 "${_crc}")
+endif()
+render(morphology_square3_half ${_morph} -s kernel=Square:3 --scale 0.5)
+if(NOT _w STREQUAL "" AND NOT _crc4 STREQUAL "")
+  if(NOT _crc STREQUAL _crc4)
+    message("FAIL morphology_square3_half: crc32 ${_crc}, Square:4 gives ${_crc4}: the radius 1.5 is not rounded to 2")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   morphology_square3_half: same image as Square:4")
+  endif()
+endif()
+
+# Ring keeps an inner radius below 1 (#322): at 1/2, Ring:1,2 is Ring:0.5,1, the 4 neighbours;
+# clamped to Ring:1,1, the ring was empty and the Dilate black.
+render(morphology_ring12_half ${_morph} -s kernel=Ring:1,2 --scale 0.5)
+mean_of(0 _red)
+if(NOT _red STREQUAL "")
+  if(NOT _red GREATER 0)
+    message("FAIL morphology_ring12_half: black (red mean ${_red}): the ring is empty")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   morphology_ring12_half: red mean ${_red}")
+  endif()
+endif()
+
+# The same for a convolution: the sigma of Gaussian was not scaled either (#322). With the default
+# Transparent virtual pixels, the blur makes the border of the opaque checkerboard transparent, so
+# the alpha mean decreases as the sigma grows: at 1/2, Gaussian:0x4 (the radius 0 is "auto") must
+# be between Gaussian:0x6 and Gaussian:0x2 at scale 1.
+set(_conv ${_morph} -s method=0)
+render(gaussian_sigma2 ${_conv} -s kernel=Gaussian:0x2)
+mean_of(3 _high)
+render(gaussian_sigma6 ${_conv} -s kernel=Gaussian:0x6)
+mean_of(3 _low)
+render(gaussian_sigma4_half ${_conv} -s kernel=Gaussian:0x4 --scale 0.5)
+if(NOT _w STREQUAL "" AND NOT _low STREQUAL "" AND NOT _high STREQUAL "")
+  list(GET _mean 3 _alpha_mean)
+  if(NOT _alpha_mean GREATER _low OR NOT _alpha_mean LESS _high)
+    message("FAIL gaussian_sigma4_half: alpha mean ${_alpha_mean}, expected between ${_low} (Gaussian:0x6) and ${_high} (Gaussian:0x2) at scale 1")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   gaussian_sigma4_half: alpha mean ${_alpha_mean}, between ${_low} and ${_high}")
+  endif()
+endif()
