@@ -11,6 +11,7 @@
 #include "ofxsImageEffect.h"
 #include "ofxsMacros.h"
 #include "ofxsMultiThread.h"
+#include "ofxsOpenMP.h"
 
 // The openmp param of the ImageMagick plug-ins: secret and ignored (#261, #266), kept so that old
 // projects load. Each plug-in defines its own kParamOpenMPDefault.
@@ -22,9 +23,17 @@
 // limits: no disk cache (an image over the memory limit fails to render), and one thread until a
 // MagickThreads guard (below) changes it. ImageMagick reads MAGICK_DISK_LIMIT and
 // MAGICK_THREAD_LIMIT itself: leave each limit to it when its variable is set.
+// On ELF systems, it also keeps the OpenMP runtime loaded once the host unloads the bundle (#315):
+// ImageMagick's idle pool threads stay in it, and a runtime that isn't NODELETE (Rocky 9's
+// libgomp) would be unmapped under them, unless the host links it itself (as Natron does).
+// Not on Windows: there it would pin Arena itself and fail mt_unload's "really unloaded" check
+// (#284).
 inline void magickInitialize()
 {
     static const bool initialized = [] {
+#ifdef __ELF__
+        (void)OFX::ofxsPinOpenMPRuntime();
+#endif
         Magick::InitializeMagick(nullptr);
         if (std::getenv("MAGICK_DISK_LIMIT") == nullptr) {
             Magick::ResourceLimits::disk(0);
