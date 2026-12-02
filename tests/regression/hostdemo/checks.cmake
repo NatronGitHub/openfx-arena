@@ -142,3 +142,22 @@ if(NOT _w STREQUAL "" AND NOT _low STREQUAL "" AND NOT _high STREQUAL "")
     message("ok   gaussian_sigma4_half: alpha mean ${_alpha_mean}, between ${_low} and ${_high}")
   endif()
 endif()
+
+# Oilpaint at render scale 1/4: the scaled radius was rounded, so radius 1 gave 0, which
+# ImageMagick reads as "auto", a wider kernel: the preview was smoother than at radius 4 (#323).
+# The scaled radius is at least 1: radius 1 and radius 4 (1 at this scale) give the same image.
+set(_oil net.fxarena.openfx.Oilpaint 3 filter -i "Source=checker:10#rgb" --scale 0.25)
+render(oilpaint_radius4_quarter ${_oil} -s radius=4)
+set(_crc4 "")
+if(NOT _w STREQUAL "")
+  set(_crc4 "${_crc}")
+endif()
+render(oilpaint_radius1_quarter ${_oil} -s radius=1)
+if(NOT _w STREQUAL "" AND NOT _crc4 STREQUAL "")
+  if(NOT _crc STREQUAL _crc4)
+    message("FAIL oilpaint_radius1_quarter: crc32 ${_crc}, radius 4 gives ${_crc4}: the radius is not 1")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   oilpaint_radius1_quarter: same image as radius 4")
+  endif()
+endif()

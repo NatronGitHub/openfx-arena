@@ -21,6 +21,7 @@
 
 #include "ofxsMacros.h"
 #include "ofxsImageEffect.h"
+#include <algorithm>
 #include <iostream>
 #include <stdint.h>
 #include <cmath>
@@ -161,9 +162,10 @@ void OilpaintPlugin::render(const OFX::RenderArguments &args)
         image.read(width,height,"RGBA",Magick::FloatPixel,srcPixels.data());
     }
 
-    // oilpaint
+    // oilpaint; ImageMagick reads a radius of 0 as "auto", a wider kernel: a radius rounded to 0 at
+    // a low render scale must stay 1 (#323)
     if (radius>0)
-        image.oilPaint(std::floor(radius * args.renderScale.x + 0.5));
+        image.oilPaint(std::max(1., std::floor(radius * args.renderScale.x + 0.5)));
 
     // return image
     if (dstClip_ && dstClip_->isConnected()) {
