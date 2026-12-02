@@ -2103,12 +2103,15 @@ public:
         OFX::PenArgs shiftedArgs = shiftArgs(args, shift);
         const bool centerDrag = _relativeDrag && (_mouseState == eDraggingCenter);
         const bool interactiveDrag = _interactiveDrag;
-        if (centerDrag) {
-            // the helper would set the Center in its own space: set it ourselves below
-            _interactiveDrag = false;
+        bool ret;
+        {
+            const RestoreInteractiveDrag restore = { _interactiveDrag, interactiveDrag };
+            if (centerDrag) {
+                // the helper would set the Center in its own space: set it ourselves below
+                _interactiveDrag = false;
+            }
+            ret = TransformInteractHelperOldParams::penMotion(shiftedArgs);
         }
-        bool ret = TransformInteractHelperOldParams::penMotion(shiftedArgs);
-        _interactiveDrag = interactiveDrag;
         if (centerDrag && interactiveDrag && ret) {
             // the unrounded Center: toRelative() rounds the relative value (rounding it in the
             // helper's space first, with roundedDragParams(), would move an unmoved Center)
@@ -2166,10 +2169,10 @@ public:
                 _skewX->setValue(tp.skewX);
                 _skewY->setValue(tp.skewY);
             }
+            const RestoreInteractiveDrag restore = { _interactiveDrag, _interactiveDrag };
             _interactiveDrag = true; // so that the helper does not set the params again
             _relativeDrag = false;
             ret = TransformInteractHelperOldParams::penUp(args);
-            _interactiveDrag = false;
         } else {
             _relativeDrag = false;
             ret = TransformInteractHelperOldParams::penUp(args);
@@ -2186,6 +2189,16 @@ public:
     }
 
 private:
+    // Sets _interactiveDrag back to saved when it goes out of scope, even if the helper throws
+    // (OFX::Exception::Suite from a param call): otherwise the rest of the drag would keep the
+    // temporary value.
+    struct RestoreInteractiveDrag
+    {
+        bool& interactiveDrag;
+        const bool saved;
+        ~RestoreInteractiveDrag() { interactiveDrag = saved; }
+    };
+
     // If the position is relative, get the frame and the shift from the helper's space to
     // canonical coordinates, and return true.
     bool getRelativeShift(double time, OfxRectD* frame, OfxPointD* shift) const
