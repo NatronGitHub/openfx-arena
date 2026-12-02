@@ -927,8 +927,10 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
                 missing.emplace_back(name, label);
             }
         };
-        const bool useIn = !iccProfileIn.empty() && iccProfileIn.find("None") == std::string::npos;
-        const bool useOut = !iccProfileOut.empty() && iccProfileOut.find("None") == std::string::npos;
+        const bool useIn = !iccProfileIn.empty() && iccProfileIn != "None";
+        const bool useOut = !iccProfileOut.empty() && iccProfileOut != "None";
+        // a missing input profile is not applied: the output then converts as with None
+        bool inApplied = false;
         // default profile
         std::string defaultProfile;
         if (image.iccColorProfile().length()==0) {
@@ -986,6 +988,7 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
                     Magick::Blob iccBlob;
                     Magick::Image iccExtract(profile[0]);
                     iccExtract.write(&iccBlob);
+                    inApplied = true; // set before profile(): if it throws a Magick::Error, the render fails below
                     try { // catch final convert errors, like wrong profile compared to colorspace etc
                         image.profile("ICC",iccBlob);
                     }
@@ -1006,7 +1009,7 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
             noteMissing(profile, iccProfileOut, kParamICCOutLabel);
             if (!profile.empty()) {
                 if (!profile[0].empty()) {
-                    if (!defaultProfile.empty() && (iccProfileIn.find("None") != std::string::npos)) { // apply default profile if not exist
+                    if (!defaultProfile.empty() && !inApplied) { // apply default profile if not exist
                         Magick::Blob iccBlobDef;
                         Magick::Image iccExtractDef(defaultProfile);
                         iccExtractDef.write(&iccBlobDef);
