@@ -152,6 +152,10 @@ protected:
     // that an event that doesn't move the pen leaves rotate unchanged.
     double _rotationBarAngle;
     double _rotationBarRotate;
+    // circle drag: the effective scale and the pen's distance to the center (in the frame of that
+    // scale) at penDown. The drag scales from them, so that a pass through the center recovers.
+    OfxPointD _circleDragScale;
+    double _circleDragDist;
 
 public:
     /// circleRadius: the effect's radius at scale 1, in canonical coordinates
