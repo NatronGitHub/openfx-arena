@@ -161,3 +161,27 @@ if(NOT _w STREQUAL "" AND NOT _crc4 STREQUAL "")
     message("ok   oilpaint_radius1_quarter: same image as radius 4")
   endif()
 endif()
+
+# Reflection on an odd size: the mirror and reflection modes split the image in two halves of
+# size/2, and left the last row or column transparent (#324). The input is an opaque 15x15 PF
+# file (RGB: alpha 1), written here: its value 0.998 (0x3f7f7f7f) has no zero or newline byte,
+# and its header has spaces, so that file(WRITE) writes it unchanged on every platform. The
+# output must be opaque with the default parameters (Reflection on, Mirror None), with a
+# Reflection offset, and in each Mirror mode that splits the image (1 North to 8 SouthEast), with
+# and without Reflection.
+string(ASCII 127 _del)
+string(REPEAT "${_del}${_del}${_del}?" 675 _pixels)
+file(WRITE "${WORK}/opaque15.pfm" "PF 15 15 -1.0 ${_pixels}")
+set(_refl net.fxarena.openfx.Reflection 4 filter -i Source=file:opaque15.pfm)
+render(reflection_odd ${_refl})
+alpha_is_opaque(reflection_odd)
+render(reflection_odd_offset2 ${_refl} -s offset=2)
+alpha_is_opaque(reflection_odd_offset2)
+render(reflection_odd_offset-2 ${_refl} -s offset=-2)
+alpha_is_opaque(reflection_odd_offset-2)
+foreach(_mode RANGE 1 8)
+  render(reflection_odd_mirror${_mode} ${_refl} -s mirror=${_mode})
+  alpha_is_opaque(reflection_odd_mirror${_mode})
+  render(reflection_odd_mirror${_mode}_only ${_refl} -s mirror=${_mode} -s reflection=0)
+  alpha_is_opaque(reflection_odd_mirror${_mode}_only)
+endforeach()
