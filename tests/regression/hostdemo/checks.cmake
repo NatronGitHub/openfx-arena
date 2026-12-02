@@ -240,3 +240,40 @@ render(reflection_row_offset2 ${_refl} -s offset=2)
 alpha_is_opaque(reflection_row_offset2)
 render(reflection_row_offset-2 ${_refl} -s offset=-2)
 alpha_is_opaque(reflection_row_offset-2)
+
+# ReadPSD with color management on and an output ICC profile that this machine doesn't have (a project
+# saved on another machine, which sets the hidden name): the profile was silently not applied (#331).
+# The render must end with a warning that names it (GenericReader clears the message before each
+# render), and without it once another profile (here None) is picked. Without lcms in ImageMagick,
+# the render reports that instead.
+set(_psd net.fxarena.openfx.ReadPSD 2 general -s icc=1 -s iccOutSelected=NoSuchProfile -s "filename=${SAMPLES}/sample.psd")
+# The missing case: the render cleared the message, then warned.
+render(readpsd_icc_missing ${_psd})
+last_message(persistentMessage "^Output color profile .NoSuchProfile. is not installed: not applied$" _warned)
+last_message(clearPersistentMessage "" _cleared)
+last_message(persistentMessage "^LCMS support missing" _nolcms)
+if(NOT _w STREQUAL "")
+  if(_nolcms GREATER_EQUAL 0)
+    message("ok   readpsd_icc_missing: not checked, ImageMagick has no lcms")
+  elseif(_cleared GREATER_EQUAL 0 AND _warned GREATER _cleared)
+    message("ok   readpsd_icc_missing")
+  else()
+    message("FAIL readpsd_icc_missing: the render doesn't clear the message, then report the missing profile")
+    math(EXPR _failed "${_failed} + 1")
+  endif()
+endif()
+# The changed case: no warning after the render's clear.
+render(readpsd_icc_changed ${_psd} -s iccOut=0)
+last_message(persistentMessage "^Output color profile .NoSuchProfile. is not installed: not applied$" _warned)
+last_message(clearPersistentMessage "" _cleared)
+last_message(persistentMessage "^LCMS support missing" _nolcms)
+if(NOT _w STREQUAL "")
+  if(_nolcms GREATER_EQUAL 0)
+    message("ok   readpsd_icc_changed: not checked, ImageMagick has no lcms")
+  elseif(_warned GREATER _cleared)
+    message("FAIL readpsd_icc_changed: the render still reports the profile after another one is picked")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   readpsd_icc_changed")
+  endif()
+endif()

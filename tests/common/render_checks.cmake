@@ -149,6 +149,26 @@ macro(mean_of _component _var)
   endif()
 endmacro()
 
+# last_message(<kind> <regex> <var>): <var> is the index of the last message of the last render()'s
+# report of that kind ("persistentMessage", "clearPersistentMessage" or "message") whose text
+# matches regex, or -1 (also if the render failed)
+macro(last_message _kind _regex _var)
+  set(${_var} -1)
+  if(NOT _w STREQUAL "")
+    string(JSON _nmsg LENGTH "${_json}" messages)
+    if(_nmsg GREATER 0)
+      math(EXPR _imax "${_nmsg} - 1")
+      foreach(_i RANGE ${_imax})
+        string(JSON _k GET "${_json}" messages ${_i} kind)
+        string(JSON _t GET "${_json}" messages ${_i} text)
+        if(_k STREQUAL "${_kind}" AND _t MATCHES "${_regex}")
+          set(${_var} ${_i})
+        endif()
+      endforeach()
+    endif()
+  endif()
+endmacro()
+
 # the cases: render(), border_is_clear() and their own checks, from the case list(s) in CASES (by
 # default tests/regression/hostdemo/checks.cmake)
 if(NOT DEFINED CASES)
