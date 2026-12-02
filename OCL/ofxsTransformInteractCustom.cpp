@@ -30,6 +30,7 @@
 #include <limits>
 #include <algorithm>
 
+#include "ofxsCoords.h" // Coords::fround
 #include "ofxsMatrix2D.h"
 #include "ofxsTransform3x3.h"
 #include "ofxsOverlayDraw.h" // OverlayDraw (OpenGL or DrawSuite), OFXS_HAVE_KEY_MODIFIERS
@@ -730,23 +731,6 @@ rectFromCenterPoint(const OfxPointD& center,
     return ret;
 }
 
-// round to the closest int, 1/10 int, etc
-// this make parameter editing easier
-// pscale is args.pixelScale.x / args.renderScale.x;
-// pscale10 is the power of 10 below pscale
-static double
-fround(double val,
-       double pscale)
-{
-    if (pscale <= 0.) {
-        // log10() of a scale <= 0 is -inf or NaN, and 0 * floor(val / 0) is NaN: don't round
-        return val;
-    }
-    double pscale10 = std::pow( 10., std::floor( std::log10(pscale) ) );
-
-    return pscale10 * std::floor(val / pscale10 + 0.5);
-}
-
 // overridden functions from OFX::Interact to do things
 bool
 TransformInteractCustomHelper::penMotion(const OFX::PenArgs &args)
@@ -956,8 +940,8 @@ TransformInteractCustomHelper::penMotion(const OFX::PenArgs &args)
         if ( (dx != 0.) || (dy != 0.) ) {
             // round the copy that is set to the closest int, 1/10 int, etc: this makes parameter
             // editing easier
-            translateRounded.x = fround(translate.x, pscale.x);
-            translateRounded.y = fround(translate.y, pscale.y);
+            translateRounded.x = Coords::fround(translate.x, pscale.x);
+            translateRounded.y = Coords::fround(translate.y, pscale.y);
         }
         translateChanged = true;
     } else if (_mouseState == eDraggingCenter) {
@@ -998,8 +982,8 @@ TransformInteractCustomHelper::penMotion(const OFX::PenArgs &args)
         if (moved) {
             // round the copy that is set to the closest int, 1/10 int, etc: this makes parameter
             // editing easier
-            centerRounded.x = fround(center.x, pscale.x);
-            centerRounded.y = fround(center.y, pscale.y);
+            centerRounded.x = Coords::fround(center.x, pscale.x);
+            centerRounded.y = Coords::fround(center.y, pscale.y);
         }
         centerChanged = true;
         if (_translate) {
