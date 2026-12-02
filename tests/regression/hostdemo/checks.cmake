@@ -185,3 +185,17 @@ foreach(_mode RANGE 1 8)
   render(reflection_odd_mirror${_mode}_only ${_refl} -s mirror=${_mode} -s reflection=0)
   alpha_is_opaque(reflection_odd_mirror${_mode}_only)
 endforeach()
+
+# Reflection on a one-row input (#335): half the height is 0, and the offset ended at +1 whatever
+# its value (the second clamp undid the first's -1), so the reflection's crop height was -1. There
+# is no row for the reflection: the output must be opaque, with no offset, a positive one and a
+# negative one.
+string(REPEAT "${_del}${_del}${_del}?" 45 _pixels)
+file(WRITE "${WORK}/opaque15x1.pfm" "PF 15 1 -1.0 ${_pixels}")
+set(_refl net.fxarena.openfx.Reflection 4 filter -i Source=file:opaque15x1.pfm)
+render(reflection_row ${_refl})
+alpha_is_opaque(reflection_row)
+render(reflection_row_offset2 ${_refl} -s offset=2)
+alpha_is_opaque(reflection_row_offset2)
+render(reflection_row_offset-2 ${_refl} -s offset=-2)
+alpha_is_opaque(reflection_row_offset-2)

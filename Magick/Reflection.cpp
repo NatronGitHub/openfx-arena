@@ -22,6 +22,7 @@
 #include "ofxsMacros.h"
 #include "ofxsImageEffect.h"
 #include <stdint.h>
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 
@@ -275,21 +276,25 @@ void ReflectionPlugin::render(const OFX::RenderArguments &args)
         image0.flip();
         spacing = std::floor(spacing * args.renderScale.x + 0.5);
         offset = std::floor(offset * args.renderScale.x + 0.5);
-        if (offset>=mirrorHeight)
-            offset=mirrorHeight-1;
-        if (offset<0) {
-            if (-offset>=mirrorHeight)
-                offset = -mirrorHeight+1;
-        }
+        // |offset| < mirrorHeight, so that the reflection and the image each keep at least one row;
+        // a one-row input (mirrorHeight 0) has no reflection: offset 0 (#335: the two clamps ended
+        // at +1 whatever the offset, the second undoing the first's -1, which made the reflection's
+        // crop height -1)
+        const int maxOffset = std::max(0, mirrorHeight - 1);
+        offset = std::max(-maxOffset, std::min(offset, maxOffset));
         // the reflection fills the first reflectionHeight rows, the image (from its row imageY) the
         // others, and the reflection mirrors the image across the row between them: with an odd
         // height, srcHeight - reflectionHeight rows of image, not mirrorHeight + offset (#324)
         const int reflectionHeight = mirrorHeight - offset;
         const int imageY = offset < 0 ? mirrorHeight + offset : reflectionHeight;
-        image0.crop(Magick::Geometry(srcWidth,reflectionHeight,0,srcHeight-imageY-reflectionHeight));
-        image.crop(Magick::Geometry(srcWidth,srcHeight-reflectionHeight,0,imageY));
-        container.composite(image0,0,-spacing,Magick::OverCompositeOp);
-        container.composite(image,0,reflectionHeight,Magick::OverCompositeOp);
+        if (reflectionHeight > 0) { // a crop of height 0 is the whole image
+            image0.crop(Magick::Geometry(srcWidth,reflectionHeight,0,srcHeight-imageY-reflectionHeight));
+            image.crop(Magick::Geometry(srcWidth,srcHeight-reflectionHeight,0,imageY));
+            container.composite(image0,0,-spacing,Magick::OverCompositeOp);
+            container.composite(image,0,reflectionHeight,Magick::OverCompositeOp);
+        } else {
+            container=image;
+        }
     }
     else
         container=image;
