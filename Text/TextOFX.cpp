@@ -23,6 +23,7 @@
 #include "ofxsMacros.h"
 #include "ofxsImageEffect.h"
 #include "ofxNatron.h"
+#include "ofxsCoords.h" // Coords::fround
 #include "ofxsTransform3x3.h"
 #include "ofxsTransformInteract.h"
 
@@ -2228,19 +2229,6 @@ private:
         return shifted;
     }
 
-    // round to the power of 10 below the size of a screen pixel, as the helper does
-    static double fround(double val, double pscale)
-    {
-        // log10(0) = -inf would give pscale10 = 0 and 0 * floor(val / 0) = NaN: a host's pixel
-        // scale is > 0, but don't round otherwise
-        if (pscale <= 0.) {
-            return val;
-        }
-        const double pscale10 = std::pow( 10., std::floor( std::log10(pscale) ) );
-
-        return pscale10 * std::floor(val / pscale10 + 0.5);
-    }
-
     // Convert a Center in the helper's space during a drag to a relative position.
     OfxPointD toRelative(const OfxPointD& center, const OfxPointD& pixelScale) const
     {
@@ -2252,8 +2240,9 @@ private:
         canonical.x = center.x + _dragShift.x;
         canonical.y = center.y + _dragShift.y;
         OfxPointD ret = convertPosition(canonical, _dragFrame, true);
-        ret.x = fround( ret.x, pixelScale.x / (_dragFrame.x2 - _dragFrame.x1) );
-        ret.y = fround( ret.y, pixelScale.y / (_dragFrame.y2 - _dragFrame.y1) );
+        // rounded as the helper rounds, at the screen pixel size in the relative frame
+        ret.x = Coords::fround( ret.x, pixelScale.x / (_dragFrame.x2 - _dragFrame.x1) );
+        ret.y = Coords::fround( ret.y, pixelScale.y / (_dragFrame.y2 - _dragFrame.y1) );
 
         return ret;
     }
