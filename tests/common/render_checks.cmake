@@ -1,7 +1,7 @@
 # Render plug-ins with openfx's hostDemo and check what they drew, where a successful render
 # (tests/common/hostdemo.cmake) doesn't show the bug: from hostDemo's --report (the output size,
-# crc32 and the mean of each component) and the alpha of the output image (a PFM). The cases,
-# each with its issue, are in tests/regression/hostdemo/checks.cmake.
+# crc32, the mean of each component, and the clip preferences) and the alpha of the output image
+# (a PFM). The cases, each with its issue, are in tests/regression/hostdemo/checks.cmake.
 #
 #   cmake -DHOSTDEMO=<hostDemo> -DPLUGIN_PATH=<dir with Arena.ofx.bundle> -DOCIO=<config.ocio>
 #         -DWORK=<dir> -DSAMPLES=<dir> [-DCACHE=<dir>] [-DCASES=<files>] -P render_checks.cmake
@@ -29,9 +29,9 @@ test_cache("${CACHE}")
 
 set(_failed 0)
 # render(<name> <identifier> <major> <context> [hostDemo arguments...]): renders t=0 (the first
-# view) to <WORK>/<name>, and sets _w, _h, _crc, _mean (the list of the mean of each component)
-# and _alpha (the alpha PFM); _w is empty if the render failed. A macro parses its arguments again:
-# they must have no backslash (pass CMake paths, not native() ones)
+# view) to <WORK>/<name>, and sets _w, _h, _crc, _mean (the list of the mean of each component),
+# _alpha (the alpha PFM) and _json (the report); _w is empty if the render failed. A macro parses
+# its arguments again: they must have no backslash (pass CMake paths, not native() ones)
 macro(render _name _id _major _ctx)
   set(_prefix "${WORK}/${_name}")
   native(_nprefix "${_prefix}")
@@ -62,23 +62,32 @@ macro(render _name _id _major _ctx)
   endif()
 endmacro()
 
+# read_alpha(<name>): _hex, the alpha of the last render() as hex digits (8 per pixel, row by row,
+# bottom to top), or empty if it is not a _w x _h alpha PFM (a FAIL)
+macro(read_alpha _name)
+  set(_hex "")
+  # a "Pf" PFM: the header, then w*h little-endian floats, row by row
+  set(_header "Pf\n${_w} ${_h}\n-1.0\n")
+  string(LENGTH "${_header}" _hl)
+  file(READ "${_alpha}" _head LIMIT ${_hl})
+  file(READ "${_alpha}" _hex HEX OFFSET ${_hl})
+  string(LENGTH "${_hex}" _n)
+  math(EXPR _expected "${_w} * ${_h} * 8")
+  if(NOT _head STREQUAL _header OR NOT _n EQUAL _expected OR _n EQUAL 0)
+    message("FAIL ${_name}: ${_alpha} is not a ${_w}x${_h} alpha PFM")
+    math(EXPR _failed "${_failed} + 1")
+    set(_hex "")
+  endif()
+endmacro()
+
 # border_is_clear(<name>): the alpha of the last render() is 0 on the first and last rows and
 # columns of its output image, i.e. everything it drew is inside the image
 macro(border_is_clear _name)
   if(NOT _w STREQUAL "")
-    # a "Pf" PFM: the header, then w*h little-endian floats, row by row; 0. is 4 zero bytes
-    set(_header "Pf\n${_w} ${_h}\n-1.0\n")
-    string(LENGTH "${_header}" _hl)
-    file(READ "${_alpha}" _head LIMIT ${_hl})
-    file(READ "${_alpha}" _hex HEX OFFSET ${_hl})
-    string(LENGTH "${_hex}" _n)
-    math(EXPR _row "${_w} * 8") # hex digits per row
-    math(EXPR _expected "${_h} * ${_row}")
-    if(NOT _head STREQUAL _header OR NOT _n EQUAL _expected OR _n EQUAL 0)
-      message("FAIL ${_name}: ${_alpha} is not a ${_w}x${_h} alpha PFM")
-      math(EXPR _failed "${_failed} + 1")
-    else()
-      # the first and last rows, then the first and last pixels of each row
+    read_alpha(${_name})
+    if(NOT _hex STREQUAL "")
+      # the first and last rows, then the first and last pixels of each row (0. is 4 zero bytes)
+      math(EXPR _row "${_w} * 8") # hex digits per row
       math(EXPR _o "${_n} - ${_row}")
       string(SUBSTRING "${_hex}" 0 ${_row} _edges)
       string(SUBSTRING "${_hex}" ${_o} ${_row} _piece)
@@ -99,6 +108,44 @@ macro(border_is_clear _name)
         message("ok   ${_name}: ${_w}x${_h}, the border is clear")
       endif()
     endif()
+  endif()
+endmacro()
+
+# alpha_is_opaque(<name>): the alpha of the last render() is 1 everywhere (1. is 0000803f), i.e.
+# it left no pixel transparent
+macro(alpha_is_opaque _name)
+  if(NOT _w STREQUAL "")
+    read_alpha(${_name})
+    if(NOT _hex STREQUAL "")
+      if(NOT _hex MATCHES "^(0000803f)*$")
+        message("FAIL ${_name}: the ${_w}x${_h} image is not opaque everywhere")
+        math(EXPR _failed "${_failed} + 1")
+      else()
+        message("ok   ${_name}: ${_w}x${_h}, opaque")
+      endif()
+    endif()
+  endif()
+endmacro()
+
+# output_is_premultiplied(<name>): the last render() labels its output premultiplied
+macro(output_is_premultiplied _name)
+  if(NOT _w STREQUAL "")
+    string(JSON _premult GET "${_json}" clipPreferences outputPremultiplication)
+    if(NOT _premult STREQUAL "OfxImageAlphaPremultiplied")
+      message("FAIL ${_name}: the output is labelled ${_premult}")
+      math(EXPR _failed "${_failed} + 1")
+    else()
+      message("ok   ${_name}: the output is labelled premultiplied")
+    endif()
+  endif()
+endmacro()
+
+# mean_of(<component> <var>): <var> is the mean of the component (0 to 3, RGBA) of the last
+# render(), or empty if it failed
+macro(mean_of _component _var)
+  set(${_var} "")
+  if(NOT _w STREQUAL "")
+    list(GET _mean ${_component} ${_var})
   endif()
 endmacro()
 

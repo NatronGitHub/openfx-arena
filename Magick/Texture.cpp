@@ -31,7 +31,7 @@
 #define kPluginGrouping "Extra/Draw"
 #define kPluginIdentifier "net.fxarena.openfx.Texture"
 #define kPluginVersionMajor 3
-#define kPluginVersionMinor 8
+#define kPluginVersionMinor 9
 
 #define kSupportsTiles 0
 #define kSupportsMultiResolution 1 // the RoD may not be the project extent (Width, Height): render() takes the output image at any size and offset
@@ -342,8 +342,8 @@ bool TexturePlugin::getRegionOfDefinition(const OFX::RegionOfDefinitionArguments
     }
 
     int width,height;
-    width_->getValue(width);
-    height_->getValue(height);
+    width_->getValueAtTime(args.time, width);
+    height_->getValueAtTime(args.time, height);
 
     if (width>0 && height>0) {
         rod.x1 = rod.y1 = 0;

@@ -39,7 +39,7 @@
 #define kParamVPixelDefault 12
 
 class MagickPluginHelperBase
-    : public OFX::ImageEffect
+    : public MagickFilterEffect
 {
 public:
 

@@ -114,7 +114,7 @@ SwirlPluginFactory<majorVersion>::createInstance(OfxImageEffectHandle handle, Co
 static SwirlPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // version 2, kept so that existing projects render as before
-static SwirlPluginFactory<2> p2(kPluginIdentifier, 9);
+static SwirlPluginFactory<2> p2(kPluginIdentifier, 10);
 mRegisterPluginFactoryInstance(p2)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

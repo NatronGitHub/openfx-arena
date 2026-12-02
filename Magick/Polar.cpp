@@ -68,7 +68,7 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-class PolarPlugin : public OFX::ImageEffect
+class PolarPlugin : public MagickFilterEffect
 {
 public:
     PolarPlugin(OfxImageEffectHandle handle, bool unpremultSrc);
@@ -87,7 +87,7 @@ private:
 };
 
 PolarPlugin::PolarPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
-: OFX::ImageEffect(handle)
+: MagickFilterEffect(handle)
 , unpremultSrc_(unpremultSrc)
 , dstClip_(NULL)
 , srcClip_(NULL)
@@ -463,7 +463,7 @@ ImageEffect* PolarPluginFactory<majorVersion>::createInstance(OfxImageEffectHand
 static PolarPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // version 4, kept so that existing projects render as before
-static PolarPluginFactory<4> p4(kPluginIdentifier, 3);
+static PolarPluginFactory<4> p4(kPluginIdentifier, 4);
 mRegisterPluginFactoryInstance(p4)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

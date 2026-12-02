@@ -53,7 +53,7 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-class CharcoalPlugin : public OFX::ImageEffect
+class CharcoalPlugin : public MagickFilterEffect
 {
 public:
     CharcoalPlugin(OfxImageEffectHandle handle, bool unpremultSrc);
@@ -69,7 +69,7 @@ private:
 };
 
 CharcoalPlugin::CharcoalPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
-: OFX::ImageEffect(handle)
+: MagickFilterEffect(handle)
 , unpremultSrc_(unpremultSrc)
 , dstClip_(NULL)
 , srcClip_(NULL)
@@ -315,7 +315,7 @@ ImageEffect* CharcoalPluginFactory<majorVersion>::createInstance(OfxImageEffectH
 static CharcoalPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // version 2, kept so that existing projects render as before
-static CharcoalPluginFactory<2> p2(kPluginIdentifier, 2);
+static CharcoalPluginFactory<2> p2(kPluginIdentifier, 3);
 mRegisterPluginFactoryInstance(p2)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

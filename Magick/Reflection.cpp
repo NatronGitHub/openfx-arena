@@ -68,7 +68,7 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-class ReflectionPlugin : public OFX::ImageEffect
+class ReflectionPlugin : public MagickFilterEffect
 {
 public:
     ReflectionPlugin(OfxImageEffectHandle handle, bool unpremultSrc);
@@ -87,7 +87,7 @@ private:
 };
 
 ReflectionPlugin::ReflectionPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
-: OFX::ImageEffect(handle)
+: MagickFilterEffect(handle)
 , unpremultSrc_(unpremultSrc)
 , dstClip_(NULL)
 , srcClip_(NULL)
@@ -195,10 +195,6 @@ void ReflectionPlugin::render(const OFX::RenderArguments &args)
     int mirrorHeight = srcHeight/2;
     Magick::Image image;
     Magick::Image image0;
-    Magick::Image image1;
-    Magick::Image image2;
-    Magick::Image image3;
-    Magick::Image image4;
 
     // read source image
     Magick::Image container(Magick::Geometry(srcWidth,srcHeight),Magick::Color("rgba(0,0,0,0)"));
@@ -223,83 +219,41 @@ void ReflectionPlugin::render(const OFX::RenderArguments &args)
 
     // proc mirror
     Magick::Image mirrorContainer(Magick::Geometry(srcWidth,srcHeight),Magick::Color("rgba(0,0,0,0)"));
+    if (mirror>0&&mirror<9) {
+        // Modes 1 to 8 keep one half (in ImageMagick's coordinates: the first or the last columns
+        // or rows, or none for no mirror along that axis) and mirror it onto the other half. Each
+        // quadrant (the columns before or from mirrorWidth, the rows before or from mirrorHeight)
+        // is cut from the source, flopped if the kept columns are on the other side, flipped if
+        // the kept rows are: with an odd size, the middle row or column belongs to the kept half,
+        // and the quadrants cover the whole image (the last row or column was left out, #324)
+        enum KeptHalf { eKeptNone, eKeptFirst, eKeptLast };
+        static constexpr KeptHalf keptColumns[8] = { eKeptNone, eKeptNone, eKeptLast, eKeptFirst,
+                                                     eKeptFirst, eKeptLast, eKeptFirst, eKeptLast }; // North to SouthEast
+        static constexpr KeptHalf keptRows[8] = { eKeptLast, eKeptFirst, eKeptNone, eKeptNone,
+                                                  eKeptLast, eKeptLast, eKeptFirst, eKeptFirst };
+        // the quadrant 0 (first) or 1 (last) is mirrored if the other half is kept
+        static constexpr KeptHalf otherHalf[2] = { eKeptLast, eKeptFirst };
+        const KeptHalf kept[2] = { keptColumns[mirror - 1], keptRows[mirror - 1] };
+        const int start[2][2] = { { 0, mirrorWidth }, { 0, mirrorHeight } };
+        const int size[2][2] = { { mirrorWidth, srcWidth - mirrorWidth }, { mirrorHeight, srcHeight - mirrorHeight } };
+        for (int x = 0; x < 2; ++x) {
+            for (int y = 0; y < 2; ++y) {
+                if (size[0][x] == 0 || size[1][y] == 0) {
+                    continue; // an empty quadrant (a crop of size 0 is the whole image)
+                }
+                Magick::Image quadrant = image;
+                if (kept[0] == otherHalf[x]) {
+                    quadrant.flop();
+                }
+                if (kept[1] == otherHalf[y]) {
+                    quadrant.flip();
+                }
+                quadrant.crop(Magick::Geometry(size[0][x], size[1][y], start[0][x], start[1][y]));
+                mirrorContainer.composite(quadrant, start[0][x], start[1][y], Magick::OverCompositeOp);
+            }
+        }
+    }
     switch(mirror) {
-    case 1: // North
-        image1 = image;
-        image1.flip();
-        image.crop(Magick::Geometry(srcWidth,mirrorHeight,0,mirrorHeight));
-        image1.crop(Magick::Geometry(srcWidth,mirrorHeight,0,0));
-        mirrorContainer.composite(image,0,mirrorHeight,Magick::OverCompositeOp);
-        mirrorContainer.composite(image1,0,0,Magick::OverCompositeOp);
-        break;
-    case 2: // South
-        image1 = image;
-        image.flip();
-        image.crop(Magick::Geometry(srcWidth,mirrorHeight,0,mirrorHeight));
-        image1.crop(Magick::Geometry(srcWidth,mirrorHeight,0,0));
-        mirrorContainer.composite(image,0,mirrorHeight,Magick::OverCompositeOp);
-        mirrorContainer.composite(image1,0,0,Magick::OverCompositeOp);
-        break;
-    case 3: // East
-        image1 = image;
-        image1.flop();
-        image.crop(Magick::Geometry(mirrorWidth,srcHeight,mirrorWidth,0));
-        image1.crop(Magick::Geometry(mirrorWidth,srcHeight,0,0));
-        mirrorContainer.composite(image,mirrorWidth,0,Magick::OverCompositeOp);
-        mirrorContainer.composite(image1,0,0,Magick::OverCompositeOp);
-        break;
-    case 4: // West
-        image1 = image;
-        image.flop();
-        image.crop(Magick::Geometry(mirrorWidth,srcHeight,mirrorWidth,0));
-        image1.crop(Magick::Geometry(mirrorWidth,srcHeight,0,0));
-        mirrorContainer.composite(image,mirrorWidth,0,Magick::OverCompositeOp);
-        mirrorContainer.composite(image1,0,0,Magick::OverCompositeOp);
-        break;
-    case 5: // NorthWest
-        image1 = image;
-        image1.crop(Magick::Geometry(mirrorWidth,mirrorHeight,0,mirrorHeight));
-        image2 = image1;
-        image2.flop();
-        image3 = image2;
-        image3.flip();
-        image4 = image3;
-        image4.flop();
-        break;
-    case 6: // NorthEast
-        image1 = image;
-        image1.crop(Magick::Geometry(mirrorWidth,mirrorHeight,mirrorWidth,mirrorHeight));
-        image1.flop();
-        image2 = image1;
-        image2.flop();
-        image3 = image2;
-        image3.flip();
-        image4 = image3;
-        image4.flop();
-        break;
-    case 7: // SouthWest
-        image1 = image;
-        image1.crop(Magick::Geometry(mirrorWidth,mirrorHeight,0,0));
-        image1.flip();
-        image2 = image1;
-        image2.flop();
-        image3 = image2;
-        image3.flip();
-        image4 = image3;
-        image4.flop();
-        break;
-    case 8: // SouthEast
-        image1 = image;
-        image1.crop(Magick::Geometry(mirrorWidth,mirrorHeight,mirrorWidth,0));
-        image1.flop();
-        image1.flip();
-        image2 = image1;
-        image2.flop();
-        image3 = image2;
-        image3.flip();
-        image4 = image3;
-        image4.flop();
-        break;
     case 9: // flip
         image.flip();
         break;
@@ -311,14 +265,8 @@ void ReflectionPlugin::render(const OFX::RenderArguments &args)
         image.flop();
         break;
     default:
-        // none
+        // none, or done above
         break;
-    }
-    if (mirror>4&&mirror<9) {
-        mirrorContainer.composite(image1,0,mirrorHeight,Magick::OverCompositeOp);
-        mirrorContainer.composite(image2,mirrorWidth,mirrorHeight,Magick::OverCompositeOp);
-        mirrorContainer.composite(image3,mirrorWidth,0,Magick::OverCompositeOp);
-        mirrorContainer.composite(image4,0,0,Magick::OverCompositeOp);
     }
     if (mirror>0&&mirror<9)
         image=mirrorContainer;
@@ -332,15 +280,16 @@ void ReflectionPlugin::render(const OFX::RenderArguments &args)
         if (offset<0) {
             if (-offset>=mirrorHeight)
                 offset = -mirrorHeight+1;
-            image0.crop(Magick::Geometry(srcWidth,mirrorHeight-offset,0,0));
-            image.crop(Magick::Geometry(srcWidth,mirrorHeight+offset,0,mirrorHeight+offset));
         }
-        else {
-            image0.crop(Magick::Geometry(srcWidth,mirrorHeight-offset,0,2*offset));
-            image.crop(Magick::Geometry(srcWidth,mirrorHeight+offset,0,mirrorHeight-offset));
-        }
+        // the reflection fills the first reflectionHeight rows, the image (from its row imageY) the
+        // others, and the reflection mirrors the image across the row between them: with an odd
+        // height, srcHeight - reflectionHeight rows of image, not mirrorHeight + offset (#324)
+        const int reflectionHeight = mirrorHeight - offset;
+        const int imageY = offset < 0 ? mirrorHeight + offset : reflectionHeight;
+        image0.crop(Magick::Geometry(srcWidth,reflectionHeight,0,srcHeight-imageY-reflectionHeight));
+        image.crop(Magick::Geometry(srcWidth,srcHeight-reflectionHeight,0,imageY));
         container.composite(image0,0,-spacing,Magick::OverCompositeOp);
-        container.composite(image,0,mirrorHeight-offset,Magick::OverCompositeOp);
+        container.composite(image,0,reflectionHeight,Magick::OverCompositeOp);
     }
     else
         container=image;
@@ -500,7 +449,7 @@ ImageEffect* ReflectionPluginFactory<majorVersion>::createInstance(OfxImageEffec
 static ReflectionPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // version 3, kept so that existing projects render as before
-static ReflectionPluginFactory<3> p3(kPluginIdentifier, 2);
+static ReflectionPluginFactory<3> p3(kPluginIdentifier, 3);
 mRegisterPluginFactoryInstance(p3)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

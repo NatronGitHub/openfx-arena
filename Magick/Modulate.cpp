@@ -61,7 +61,7 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-class ModulatePlugin : public OFX::ImageEffect
+class ModulatePlugin : public MagickFilterEffect
 {
 public:
     ModulatePlugin(OfxImageEffectHandle handle, bool unpremultSrc);
@@ -78,7 +78,7 @@ private:
 };
 
 ModulatePlugin::ModulatePlugin(OfxImageEffectHandle handle, bool unpremultSrc)
-: OFX::ImageEffect(handle)
+: MagickFilterEffect(handle)
 , unpremultSrc_(unpremultSrc)
 , dstClip_(NULL)
 , srcClip_(NULL)
@@ -319,7 +319,7 @@ ImageEffect* ModulatePluginFactory<majorVersion>::createInstance(OfxImageEffectH
 static ModulatePluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // version 1, kept so that existing projects render as before
-static ModulatePluginFactory<1> p1(kPluginIdentifier, 2);
+static ModulatePluginFactory<1> p1(kPluginIdentifier, 3);
 mRegisterPluginFactoryInstance(p1)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

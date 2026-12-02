@@ -76,7 +76,7 @@ OFXS_NAMESPACE_ANONYMOUS_ENTER
 
 static bool gHostIsNatron = false;
 
-class PolaroidPlugin : public OFX::ImageEffect
+class PolaroidPlugin : public MagickFilterEffect
 {
 public:
     PolaroidPlugin(OfxImageEffectHandle handle, bool unpremultSrc);
@@ -97,7 +97,7 @@ private:
 };
 
 PolaroidPlugin::PolaroidPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
-: OFX::ImageEffect(handle)
+: MagickFilterEffect(handle)
 , unpremultSrc_(unpremultSrc)
 , dstClip_(NULL)
 , srcClip_(NULL)
@@ -524,7 +524,7 @@ ImageEffect* PolaroidPluginFactory<majorVersion>::createInstance(OfxImageEffectH
 static PolaroidPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // version 1, kept so that existing projects render as before
-static PolaroidPluginFactory<1> p1(kPluginIdentifier, 4);
+static PolaroidPluginFactory<1> p1(kPluginIdentifier, 5);
 mRegisterPluginFactoryInstance(p1)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

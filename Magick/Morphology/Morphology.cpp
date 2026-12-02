@@ -1,5 +1,13 @@
 #include "MagickPlugin.h"
 
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <locale>
+#include <sstream>
+#include <string>
+#include <vector>
+
 using namespace OFX;
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
@@ -30,8 +38,151 @@ OFXS_NAMESPACE_ANONYMOUS_ENTER
 
 #define kParamKernel "kernel"
 #define kParamKernelLabel "kernel"
-#define kParamKernelHint "Kernel used for Morphology. https://imagemagick.org/Usage/morphology/#basic"
+#define kParamKernelHint "Kernel used for Morphology, see https://imagemagick.org/Usage/morphology/#basic.\nIn previews below full size (proxy, viewer zoom), the sizes of the named kernels (the radius in Octagon:3, the radius and sigma in Gaussian:0x2) are scaled so that the preview matches the final render. User-defined matrices, and named kernels given without sizes (their default size), are not scaled."
 #define kParamKernelDefault "Octagon:3"
+
+// The leading arguments of the ImageMagick named kernel name (as in "name:args",
+// https://imagemagick.org/Usage/morphology/#kernel) that are sizes in pixels: first the radii (or
+// width and height), then the sigmas. The scale and angle arguments that follow are not sizes. No
+// sizes for the other kernels (the fixed 3x3 ones, unknown names), which keep their arguments.
+// fractional: ImageMagick uses the radii as they are (Disk, Ring and Peaks compare the squared
+// distance with them); the other kernels truncate them to an integer.
+struct KernelSizes
+{
+    int radii;
+    int sigmas;
+    bool fractional;
+};
+
+KernelSizes
+kernelSizeArgs(std::string name, const std::string& args)
+{
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (name == "square" || name == "diamond" || name == "octagon" || name == "plus" || name == "cross" ||
+        name == "chebyshev" || name == "manhattan" || name == "octagonal" || name == "euclidean" ||
+        name == "binomial") {
+        return {1, 0, false}; // radius[,scale]
+    }
+    if (name == "disk") {
+        return {1, 0, true}; // radius[,scale]
+    }
+    if (name == "gaussian" || name == "log" || name == "blur" || name == "comet") {
+        return {1, 1, false}; // radius,sigma[,angle] (Comet's radius is its length)
+    }
+    if (name == "dog") {
+        return {1, 2, false}; // radius,sigma1[,sigma2]
+    }
+    if (name == "ring" || name == "peaks") {
+        return {2, 0, true}; // radius1,radius2[,scale], in either order
+    }
+    if (name == "rectangle") {
+        // widthxheight; with an origin (+x+y), which must stay inside, leave it as it is
+        return {args.find_first_of("+-") == std::string::npos ? 2 : 0, 0, false};
+    }
+    return {0, 0, false};
+}
+
+// One kernel of scaleKernel(): the sizes of a named kernel multiplied by scale.
+std::string
+scaleKernelItem(const std::string& item, double scale)
+{
+    // the name: what precedes the ':', without spaces around it
+    const std::string::size_type colon = item.find(':');
+    if (colon == std::string::npos) {
+        return item;
+    }
+    const char* const spaces = " \t\r\n";
+    const std::string::size_type first = item.find_first_not_of(spaces);
+    if (first >= colon) {
+        return item;
+    }
+    const std::string::size_type last = item.find_last_not_of(spaces, colon - 1);
+    const KernelSizes sizes = kernelSizeArgs(item.substr(first, last + 1 - first), item.substr(colon + 1));
+
+    // the size arguments: digits, with at most one '.' (not strtod, which reads "0x1" as hex)
+    struct Number
+    {
+        std::string::size_type begin, end;
+        double value;
+    };
+    std::vector<Number> numbers;
+    const auto isDigit = [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; };
+    std::string::size_type i = colon + 1;
+    while (i < item.size() && static_cast<int>(numbers.size()) < sizes.radii + sizes.sigmas) {
+        if (!isDigit(item[i]) && !(item[i] == '.' && i + 1 < item.size() && isDigit(item[i + 1]))) {
+            ++i;
+            continue;
+        }
+        std::string::size_type j = i;
+        bool dot = false;
+        while (j < item.size() && (isDigit(item[j]) || (item[j] == '.' && !dot))) {
+            dot = dot || item[j] == '.';
+            ++j;
+        }
+        std::istringstream in(item.substr(i, j - i));
+        in.imbue(std::locale::classic());
+        Number number = {i, j, 0.};
+        in >> number.value;
+        numbers.push_back(number);
+        i = j;
+    }
+    if (numbers.empty()) {
+        return item;
+    }
+    const int radii = std::min(sizes.radii, static_cast<int>(numbers.size()));
+    // the largest radius (the outer one of Ring and Peaks)
+    int largest = 0;
+    for (int k = 1; k < radii; ++k) {
+        if (numbers[k].value > numbers[largest].value) {
+            largest = k;
+        }
+    }
+
+    std::string scaled = item.substr(0, numbers[0].begin);
+    for (std::size_t k = 0; k < numbers.size(); ++k) {
+        const double value = numbers[k].value;
+        double v = value * scale; // a sigma, or the inner radius of Ring and Peaks: not clamped
+        if (static_cast<int>(k) < radii) {
+            if (!sizes.fractional) {
+                v = std::floor(v + 0.5); // rounded, not truncated by ImageMagick
+            }
+            if (!sizes.fractional || static_cast<int>(k) == largest) {
+                v = value < 1. ? value : std::max(1., v);
+            }
+        }
+        std::ostringstream out;
+        out.imbue(std::locale::classic());
+        out << v;
+        scaled += out.str();
+        scaled += item.substr(numbers[k].end, (k + 1 < numbers.size() ? numbers[k + 1].begin : item.size()) - numbers[k].end);
+    }
+    return scaled;
+}
+
+// kernel (a list separated by ';') at the render scale scale (#322): the sizes of its named
+// kernels are multiplied by scale, so that a preview matches the final render. ImageMagick
+// replaces a radius below 1 by its default (3 for Rectangle, about 4.3 for Disk, one computed
+// from the sigma for Gaussian), so a radius of at least 1 stays at least 1, and a radius below 1
+// (0 is "auto") is unchanged; the radii that ImageMagick truncates are rounded to the nearest
+// integer, so that a Square stays centred. Ring and Peaks keep at least 1 for their outer radius
+// only (their inner radius may be below 1, and equal radii make an empty ring). A sigma is not
+// clamped. The rest is unchanged.
+std::string
+scaleKernel(const std::string& kernel, double scale)
+{
+    std::string scaled;
+    std::string::size_type start = 0;
+    std::string::size_type end;
+    do {
+        end = std::min(kernel.find(';', start), kernel.size());
+        if (start > 0) {
+            scaled += ';';
+        }
+        scaled += scaleKernelItem(kernel.substr(start, end - start), scale);
+        start = end + 1;
+    } while (end < kernel.size());
+    return scaled;
+}
 
 class MorphologyPlugin
     : public MagickPluginHelper<kSupportsRenderScale>
@@ -57,6 +208,9 @@ public:
         _iterations->getValueAtTime(args.time, iterations);
         _method->getValueAtTime(args.time, methodValue);
         _kernel->getValueAtTime(args.time, kernel);
+        if (args.renderScale.x != 1.) {
+            kernel = scaleKernel(kernel, args.renderScale.x);
+        }
 
         MagickCore::MorphologyMethod method = MagickCore::UndefinedMorphology;
         switch (methodValue) {
@@ -287,7 +441,7 @@ ImageEffect* MorphologyPluginFactory<majorVersion>::createInstance(OfxImageEffec
 static MorphologyPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // version 1, kept so that existing projects render as before
-static MorphologyPluginFactory<1> p1(kPluginIdentifier, 0);
+static MorphologyPluginFactory<1> p1(kPluginIdentifier, 1);
 mRegisterPluginFactoryInstance(p1)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

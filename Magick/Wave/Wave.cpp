@@ -146,7 +146,7 @@ WavePluginFactory<majorVersion>::createInstance(OfxImageEffectHandle handle, Con
 static WavePluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // Version 2 is kept unchanged so that existing projects render as before.
-static WavePluginFactory<2> p2(kPluginIdentifier, 9);
+static WavePluginFactory<2> p2(kPluginIdentifier, 10);
 mRegisterPluginFactoryInstance(p2)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

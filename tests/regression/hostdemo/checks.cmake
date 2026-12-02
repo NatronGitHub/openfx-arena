@@ -1,5 +1,5 @@
 # The cases of regression_render_checks (tests/common/render_checks.cmake, which defines render()
-# and border_is_clear()): past bugs that rendered without an error, so that the renders of
+# and the checks): past bugs that rendered without an error, so that the renders of
 # tests/regression/hostdemo/arena.txt can't show them. Each case names its issue.
 
 # TextOFX 7, Auto size with a stroke: the RoD has a margin of one stroke width around the text,
@@ -62,3 +62,126 @@ if(NOT _w STREQUAL "")
     message("ok   readcdr_dpi0: 8x12")
   endif()
 endif()
+
+# The ImageMagick filters: their output is premultiplied (composited over black), and must be
+# labelled so whatever the input: it took the label of an unpremultiplied input (hostDemo's
+# inputs are unpremultiplied), so that the nodes that follow (a colour node's (Un)premult, a
+# writer) took it as unpremultiplied (#321). Swirl renders through MagickPluginHelper,
+# Reflection by itself.
+render(premult_swirl net.fxarena.openfx.Swirl 3 filter -i Source=rod:0,0,64,48)
+output_is_premultiplied(premult_swirl)
+render(premult_reflection net.fxarena.openfx.Reflection 4 filter -i Source=rod:0,0,64,48)
+output_is_premultiplied(premult_reflection)
+
+# Morphology at render scale 1/2: the kernel size was not scaled (#322), so a Dilate with
+# Octagon:4 grew the white squares of a checkerboard as much as Octagon:8 at scale 1. At 1/2, the
+# proportion of white (the red mean) must be about that of Octagon:4 at scale 1: between those of
+# Octagon:2 and Octagon:6.
+set(_morph net.fxarena.openfx.Morphology 2 filter -i "Source=checker:32#rgb")
+render(morphology_octagon2 ${_morph} -s kernel=Octagon:2)
+mean_of(0 _low)
+render(morphology_octagon6 ${_morph} -s kernel=Octagon:6)
+mean_of(0 _high)
+render(morphology_octagon4_half ${_morph} -s kernel=Octagon:4 --scale 0.5)
+if(NOT _w STREQUAL "" AND NOT _low STREQUAL "" AND NOT _high STREQUAL "")
+  list(GET _mean 0 _red)
+  if(NOT _red GREATER _low OR NOT _red LESS _high)
+    message("FAIL morphology_octagon4_half: red mean ${_red}, expected between ${_low} (Octagon:2) and ${_high} (Octagon:6) at scale 1")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   morphology_octagon4_half: red mean ${_red}, between ${_low} and ${_high}")
+  endif()
+endif()
+
+# A radius that ImageMagick truncates is rounded (#322): at 1/2, Square:3 (1.5) renders as
+# Square:4 (2), a centred 5x5 square, not a 4x4 one, which dilates by one pixel more on one side.
+render(morphology_square4_half ${_morph} -s kernel=Square:4 --scale 0.5)
+set(_crc4 "")
+if(NOT _w STREQUAL "")
+  set(_crc4 "${_crc}")
+endif()
+render(morphology_square3_half ${_morph} -s kernel=Square:3 --scale 0.5)
+if(NOT _w STREQUAL "" AND NOT _crc4 STREQUAL "")
+  if(NOT _crc STREQUAL _crc4)
+    message("FAIL morphology_square3_half: crc32 ${_crc}, Square:4 gives ${_crc4}: the radius 1.5 is not rounded to 2")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   morphology_square3_half: same image as Square:4")
+  endif()
+endif()
+
+# Ring keeps an inner radius below 1 (#322): at 1/2, Ring:1,2 is Ring:0.5,1, the 4 neighbours;
+# clamped to Ring:1,1, the ring was empty and the Dilate black.
+render(morphology_ring12_half ${_morph} -s kernel=Ring:1,2 --scale 0.5)
+mean_of(0 _red)
+if(NOT _red STREQUAL "")
+  if(NOT _red GREATER 0)
+    message("FAIL morphology_ring12_half: black (red mean ${_red}): the ring is empty")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   morphology_ring12_half: red mean ${_red}")
+  endif()
+endif()
+
+# The same for a convolution: the sigma of Gaussian was not scaled either (#322). With the default
+# Transparent virtual pixels, the blur makes the border of the opaque checkerboard transparent, so
+# the alpha mean decreases as the sigma grows: at 1/2, Gaussian:0x4 (the radius 0 is "auto") must
+# be between Gaussian:0x6 and Gaussian:0x2 at scale 1.
+set(_conv ${_morph} -s method=0)
+render(gaussian_sigma2 ${_conv} -s kernel=Gaussian:0x2)
+mean_of(3 _high)
+render(gaussian_sigma6 ${_conv} -s kernel=Gaussian:0x6)
+mean_of(3 _low)
+render(gaussian_sigma4_half ${_conv} -s kernel=Gaussian:0x4 --scale 0.5)
+if(NOT _w STREQUAL "" AND NOT _low STREQUAL "" AND NOT _high STREQUAL "")
+  list(GET _mean 3 _alpha_mean)
+  if(NOT _alpha_mean GREATER _low OR NOT _alpha_mean LESS _high)
+    message("FAIL gaussian_sigma4_half: alpha mean ${_alpha_mean}, expected between ${_low} (Gaussian:0x6) and ${_high} (Gaussian:0x2) at scale 1")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   gaussian_sigma4_half: alpha mean ${_alpha_mean}, between ${_low} and ${_high}")
+  endif()
+endif()
+
+# Oilpaint at render scale 1/4: the scaled radius was rounded, so radius 1 gave 0, which
+# ImageMagick reads as "auto", a wider kernel: the preview was smoother than at radius 4 (#323).
+# The scaled radius is at least 1: radius 1 and radius 4 (1 at this scale) give the same image.
+set(_oil net.fxarena.openfx.Oilpaint 3 filter -i "Source=checker:10#rgb" --scale 0.25)
+render(oilpaint_radius4_quarter ${_oil} -s radius=4)
+set(_crc4 "")
+if(NOT _w STREQUAL "")
+  set(_crc4 "${_crc}")
+endif()
+render(oilpaint_radius1_quarter ${_oil} -s radius=1)
+if(NOT _w STREQUAL "" AND NOT _crc4 STREQUAL "")
+  if(NOT _crc STREQUAL _crc4)
+    message("FAIL oilpaint_radius1_quarter: crc32 ${_crc}, radius 4 gives ${_crc4}: the radius is not 1")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   oilpaint_radius1_quarter: same image as radius 4")
+  endif()
+endif()
+
+# Reflection on an odd size: the mirror and reflection modes split the image in two halves of
+# size/2, and left the last row or column transparent (#324). The input is an opaque 15x15 PF
+# file (RGB: alpha 1), written here: its value 0.998 (0x3f7f7f7f) has no zero or newline byte,
+# and its header has spaces, so that file(WRITE) writes it unchanged on every platform. The
+# output must be opaque with the default parameters (Reflection on, Mirror None), with a
+# Reflection offset, and in each Mirror mode that splits the image (1 North to 8 SouthEast), with
+# and without Reflection.
+string(ASCII 127 _del)
+string(REPEAT "${_del}${_del}${_del}?" 675 _pixels)
+file(WRITE "${WORK}/opaque15.pfm" "PF 15 15 -1.0 ${_pixels}")
+set(_refl net.fxarena.openfx.Reflection 4 filter -i Source=file:opaque15.pfm)
+render(reflection_odd ${_refl})
+alpha_is_opaque(reflection_odd)
+render(reflection_odd_offset2 ${_refl} -s offset=2)
+alpha_is_opaque(reflection_odd_offset2)
+render(reflection_odd_offset-2 ${_refl} -s offset=-2)
+alpha_is_opaque(reflection_odd_offset-2)
+foreach(_mode RANGE 1 8)
+  render(reflection_odd_mirror${_mode} ${_refl} -s mirror=${_mode})
+  alpha_is_opaque(reflection_odd_mirror${_mode})
+  render(reflection_odd_mirror${_mode}_only ${_refl} -s mirror=${_mode} -s reflection=0)
+  alpha_is_opaque(reflection_odd_mirror${_mode}_only)
+endforeach()
