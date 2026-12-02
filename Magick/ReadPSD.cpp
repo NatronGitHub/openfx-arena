@@ -198,7 +198,11 @@ void _setupChoice(OFX::ChoiceParam *visible, OFX::StringParam *hidden) {
     int cID;
     int cCount = visible->getNOptions();
     visible->getValue(cID);
-    visible->getOption(cID, cCombo);
+    // the menus list the profiles of this machine: a project saved elsewhere may have an index past
+    // the end (Natron keeps it when the option is missing); the hidden name then picks the option
+    if (cID >= 0 && cID < cCount) {
+        visible->getOption(cID, cCombo);
+    }
     if (!cString.empty()) {
         if (cCombo != cString) {
             for(int x = 0; x < cCount; x++) {
