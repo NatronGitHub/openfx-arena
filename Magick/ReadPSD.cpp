@@ -45,7 +45,7 @@
 #define kPluginGrouping "Image/Readers"
 #define kPluginIdentifier "net.fxarena.openfx.ReadPSD"
 #define kPluginVersionMajor 2
-// 2.8 (#74, fixed in place: the old behaviours were bugs, and the XCF menu crashed):
+// 2.8 (#74 and #319, fixed in place: the old behaviours were bugs, and the XCF menu crashed):
 // - XCF, hosts other than Natron: the layer menu maps to the right layers (it was off by one, and the
 //   top layer crashed), and Default is the layers merged (it was the bottom layer)
 // - XCF, every host (Natron too): the output size is the canvas from the file header (it was the
@@ -53,6 +53,8 @@
 // - PSD and XCF, every host, with ImageMagick 6: layers at negative offsets are placed correctly (they
 //   landed at e.g. +20,+10 instead of -20,-10; ImageMagick 7 already placed them correctly)
 // - XCF: the merged Default skips hidden layers and uses the layers' blend modes
+// - XCF, Natron: the menu starts with Default, the layers merged (it was the bottom layer); a picked
+//   layer is kept (Natron restores it by name)
 #define kPluginVersionMinor 8
 #define kPluginEvaluation 92
 
@@ -173,16 +175,16 @@ readXCFCanvas(const std::string& filename, int* width, int* height)
 static const int kNoFrame = -1;     // the choice is past the last layer
 static const int kMergedLayers = -2; // the layers merged, for files without a composite (XCF)
 
-// The frame that an "Image layer" choice stands for. In Natron, genLayerMenu() lists the frames themselves
-// (for a PSD, "Default" is frame 0, the composite). Other hosts have the fixed menu Default, Layer 1..9:
-// for a PSD, that matches the frames too, but an XCF has no composite frame, so Default is the layers
-// merged, and Layer N is frame N-1 (it was frame N: off by one, and past the end for the top layer).
+// The frame that an "Image layer" choice stands for. The menu is Default, then the layers: in Natron,
+// genLayerMenu() lists the layers of the file; other hosts have the fixed menu Default, Layer 1..9. For a
+// PSD, that matches the frames (Default is frame 0, the composite), but an XCF has no composite frame,
+// so Default is the layers merged, and the Nth layer is frame N-1.
 static int
 frameForLayerChoice(const std::vector<Magick::Image>& frames,
                     int choice)
 {
     const int nFrames = (int)frames.size();
-    if ( gHostIsNatron || hasComposite(frames) ) {
+    if ( hasComposite(frames) ) {
         return (choice >= 0 && choice < nFrames) ? choice : kNoFrame;
     }
     if (choice == 0) {
@@ -568,9 +570,11 @@ void ReadPSDPlugin::genLayerMenu(const std::vector<Magick::Image>& frames)
 {
     if (gHostIsNatron) {
         _imageLayer->resetOptions();
+        // Default first, also for an XCF (its layers merged), as on the other hosts. Natron restores a
+        // saved choice by its option name, so a project that picked a layer keeps it.
+        _imageLayer->appendOption("Default");
         int startLayer = 0;
         if (hasComposite(frames)) {
-            _imageLayer->appendOption("Default");
             startLayer++; // first layer in a PSD is a comp
         }
         for (int i = startLayer; i < (int)frames.size(); i++) {
