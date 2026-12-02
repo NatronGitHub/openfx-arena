@@ -1,5 +1,6 @@
-# The regression cases of reader_window (tests/common/reader_window.cmake, which defines check()),
-# the ctest test regression_reader_window: the Krita and OpenRaster placement bugs of #108 (PR #113).
+# The regression cases of reader_window (tests/common/reader_window.cmake, which defines check() and
+# check_load_error()), the ctest test regression_reader_window: the Krita and OpenRaster placement
+# bugs of #108 (PR #113), and a PSD that can't be read in a loaded project (#316).
 # check(<identifier> <major> <sample> [name=value...] [reader_window options])
 # a PNG smaller than the image size in the XML: anchored at the top-left corner, black around it
 # (#108; it used to fail). --placement checks where it lands: sample_xy's image, 64x48, at
@@ -9,3 +10,7 @@ check(fr.inria.openfx.ReadKrita 2 sample_big.kra --placement "${SAMPLES}/sample_
 check(fr.inria.openfx.OpenRaster 2 sample_big.ora --placement "${SAMPLES}/sample_xy.ora" 0 12)
 check(fr.inria.openfx.OpenRaster 2 sample_offset.ora --placement "${SAMPLES}/sample_xy.ora" 10 7)
 check(fr.inria.openfx.OpenRaster 2 sample_offset.ora filePremult=1 --placement "${SAMPLES}/sample_xy.ora" 10 7)
+# a saved project whose PSD can't be read: the read error escaped from the create instance action,
+# and Natron dropped the node (#316). The instance must be created, and the RoD or the render report
+# the error. bad_corrupt.psd is from make_samples.cpp
+check_load_error(net.fxarena.openfx.ReadPSD 2 bad_corrupt.psd --expect-error "Unable to read image")

@@ -38,6 +38,7 @@
 #include <cstring>
 #include <fstream>
 #include <limits>
+#include <memory>
 #include <vector>
 
 #define kPluginName "ReadPSD"
@@ -389,7 +390,7 @@ private:
     virtual bool guessParamsFromFilename(const std::string& filename, std::string *colorspace, OFX::PreMultiplicationEnum *filePremult, OFX::PixelComponentEnum *components, int *componentCount) OVERRIDE FINAL;
     virtual void changedFilename(const OFX::InstanceChangedArgs &args) OVERRIDE FINAL;
     void genLayerMenu(const std::vector<Magick::Image>& frames);
-    void readFrames(const std::string& filename);
+    bool readFrames(const std::string& filename);
     void getFrames(std::vector<Magick::Image>* frames, std::string* filename = NULL, int* xcfWidth = NULL, int* xcfHeight = NULL);
     // _psd and _filename are written on the instanceChanged path (readFrames()) while renders read them:
     // they are only accessed under _psdMutex, and the render actions work on a copy (Magick::Image is
@@ -473,13 +474,17 @@ void ReadPSDPlugin::restoreStateFromParams()
     int startingTime = getStartingTime();
     std::string filename;
     OfxStatus st = getFilenameAtTime(startingTime, &filename);
-    // always, so that clearing the file also clears its layers
+    // always, so that clearing the file also clears its layers. A read error only sets the message:
+    // this is also called from createInstance, which must not fail on a file that can't be read, or
+    // the host loses the node (changedFilename() throws instead)
     readFrames(st == kOfxStatOK ? filename : std::string());
 }
 
 // Read all the frames of the file into _psd, and rebuild the layer menu. A layer choice past the last
 // layer doesn't unload the file: the user may still pick another layer.
-void ReadPSDPlugin::readFrames(const std::string& filename)
+// Returns false if ImageMagick could not read the file (the error message is set). A file that it
+// read without an image (no frame, or 0x0) only sets the message: a filename change to it doesn't fail.
+bool ReadPSDPlugin::readFrames(const std::string& filename)
 {
     MagickThreads threads;
     std::vector<Magick::Image> frames;
@@ -513,25 +518,22 @@ void ReadPSDPlugin::readFrames(const std::string& filename)
         _xcfWidth = xcfWidth;
         _xcfHeight = xcfHeight;
     }
-    if (readError) {
-        setPersistentMessage(OFX::Message::eMessageError, "", "Unable to read image");
-        OFX::throwSuiteStatusException(kOfxStatErrFormat);
-    }
     std::vector<Magick::Image> current;
     getFrames(&current);
     genLayerMenu(current);
     if (filename.empty()) {
-        return;
+        return true;
     }
     if (!ok) {
         setPersistentMessage(OFX::Message::eMessageError, "", "Unable to read image");
-        return;
+        return !readError;
     }
     int layer = 0;
     _imageLayer->getValue(layer);
     if (frameForLayerChoice(current, layer) == kNoFrame) {
         setPersistentMessage(OFX::Message::eMessageError, "", "Layer not found in image");
     }
+    return true;
 }
 
 // a copy of _psd, and the file it was read from and its XCF canvas size
@@ -997,7 +999,9 @@ bool ReadPSDPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
         return false;
     }
 
-    readFrames(filename);
+    if (!readFrames(filename)) {
+        OFX::throwSuiteStatusException(kOfxStatErrFormat);
+    }
 
     *components = OFX::ePixelComponentRGBA;
     *filePremult = OFX::eImageUnPreMultiplied;
@@ -1017,7 +1021,9 @@ void ReadPSDPlugin::changedFilename(const OFX::InstanceChangedArgs &args)
         OFX::throwSuiteStatusException(kOfxStatErrFormat);
     }
 
-    readFrames(filename);
+    if (!readFrames(filename)) {
+        OFX::throwSuiteStatusException(kOfxStatErrFormat);
+    }
 }
 
 using namespace OFX;
@@ -1307,9 +1313,10 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
 ImageEffect* ReadPSDPluginFactory::createInstance(OfxImageEffectHandle handle,
                                      ContextEnum /*context*/)
 {
-    ReadPSDPlugin* ret =  new ReadPSDPlugin(handle, _extensions);
+    // owned here until it is returned: the Support library only deletes an instance that it got
+    auto ret = std::make_unique<ReadPSDPlugin>(handle, _extensions);
     ret->restoreStateFromParams();
-    return ret;
+    return ret.release();
 }
 
 static ReadPSDPluginFactory p(kPluginIdentifier, kPluginVersionMajor, kPluginVersionMinor);
