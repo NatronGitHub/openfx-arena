@@ -192,6 +192,16 @@ frameForLayerChoice(const std::vector<Magick::Image>& frames,
     return (choice >= 1 && choice <= nFrames) ? choice - 1 : kNoFrame;
 }
 
+// In Natron, the ICC menus are cascading: each profile is listed as "x/<profile>", x its first
+// character. "None" has no prefix, and must stay "None".
+static void
+stripCascadePrefix(std::string& option)
+{
+    if (option.length() > 2 && option[1] == '/') {
+        option.erase(0, 2);
+    }
+}
+
 void _setupChoice(OFX::ChoiceParam *visible, OFX::StringParam *hidden) {
     std::string cString, cCombo;
     hidden->getValue(cString);
@@ -740,11 +750,11 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
     if (color && _hasLCMS) {
         // cascade menu
         if (gHostIsNatron) {
-            iccProfileIn.erase(0,2);
-            iccProfileOut.erase(0,2);
-            iccProfileRGB.erase(0,2);
-            iccProfileCMYK.erase(0,2);
-            iccProfileGRAY.erase(0,2);
+            stripCascadePrefix(iccProfileIn);
+            stripCascadePrefix(iccProfileOut);
+            stripCascadePrefix(iccProfileRGB);
+            stripCascadePrefix(iccProfileCMYK);
+            stripCascadePrefix(iccProfileGRAY);
         }
         // blackpoint
 #ifndef LEGACYIM
