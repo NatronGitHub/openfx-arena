@@ -36,6 +36,7 @@
 #endif
 #include <ofxNatron.h>
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <fstream>
 #include <memory>
@@ -273,35 +274,84 @@ stripCascadePrefix(std::string& option)
     }
 }
 
-void _setupChoice(OFX::ChoiceParam *visible, OFX::StringParam *hidden) {
-    std::string cString, cCombo;
-    hidden->getValue(cString);
-    int cID;
-    int cCount = visible->getNOptions();
-    visible->getValue(cID);
-    // the menus list the profiles of this machine: a project saved elsewhere may have an index past
-    // the end (Natron keeps it when the option is missing); the hidden name then picks the option.
-    // A name that this machine's menu doesn't have is kept, and decodePlane() reports it (#331)
-    if (cID >= 0 && cID < cCount) {
-        visible->getOption(cID, cCombo);
+// An ICC menu, its hidden profile name, which is what decodePlane() uses, and the number of options
+// that describe() gave it (None and this machine's profiles). A name that they don't have gets an
+// extra option past them, so that the saved indexes of the others don't shift.
+struct ICCMenu {
+    OFX::ChoiceParam* menu;
+    OFX::StringParam* name;
+    int nOptions;
+};
+
+// Remove the extra option of a missing name, if the menu has one.
+static void
+removeMissingOption(const ICCMenu& icc)
+{
+    if (icc.menu->getNOptions() <= icc.nOptions) {
+        return;
     }
-    if (!cString.empty()) {
-        if (cCombo != cString) {
-            for(int x = 0; x < cCount; x++) {
-                std::string cFound;
-                visible->getOption(x, cFound);
-                if (!cFound.empty()) {
-                    if (cFound == cString) {
-                        visible->setValue(x);
-                        break;
-                    }
-                }
+    std::vector<std::string> options;
+    icc.menu->getOptions(&options);
+    options.resize(icc.nOptions);
+    icc.menu->resetOptions(options);
+}
+
+// Show the hidden profile name in the menu. The menus list the profiles of this machine: a project
+// saved elsewhere may have an index past the end (Natron keeps it when the option is missing), or, on
+// a host that restores a choice by its index, the index of another profile (#342). A name that this
+// machine doesn't have shows as an extra option, "<name> (not installed)", which renders as None
+// (decodePlane() reports the missing profile, #331): the user sees which profile is missing, and
+// picking None or a profile is a change, which sets the name. The name is kept until then, so the
+// project uses it again on a machine that has it. On a host that doesn't let an instance change its
+// options, the menu shows None.
+static void
+_setupChoice(const ICCMenu& icc)
+{
+    std::string name;
+    icc.name->getValue(name);
+    int index = 0;
+    icc.menu->getValue(index);
+    if (name.empty()) {
+        // a new instance: the name of the default option
+        removeMissingOption(icc);
+        if (index >= 0 && index < icc.nOptions) {
+            std::string option;
+            icc.menu->getOption(index, option);
+            icc.name->setValue(option);
+        }
+        return;
+    }
+    for (int x = 0; x < icc.nOptions; ++x) {
+        std::string option;
+        icc.menu->getOption(x, option);
+        if (option == name) {
+            if (x != index) {
+                icc.menu->setValue(x);
             }
+            removeMissingOption(icc);
+            return;
         }
     }
-    else {
-        if (!cCombo.empty())
-            hidden->setValue(cCombo);
+    std::string label = name;
+    if (gHostIsNatron) {
+        stripCascadePrefix(label); // at the top of the cascading menu
+    }
+    label += " (not installed)";
+    std::string extra;
+    if (icc.menu->getNOptions() > icc.nOptions) {
+        icc.menu->getOption(icc.nOptions, extra);
+    }
+    if (extra != label) {
+        removeMissingOption(icc);
+        try {
+            icc.menu->appendOption(label);
+        } catch (const std::exception&) {
+            // the host doesn't let an instance change its options
+        }
+    }
+    const int shown = icc.menu->getNOptions() > icc.nOptions ? icc.nOptions : 0; // the extra option, or None
+    if (shown != index) {
+        icc.menu->setValue(shown);
     }
 }
 
@@ -513,6 +563,7 @@ private:
     OFX::BooleanParam *_iccBlack;
     OFX::ChoiceParam *_imageLayer;
     OFX::BooleanParam *_offsetLayer;
+    std::array<ICCMenu, 5> _iccMenus;
 };
 
 ReadPSDPlugin::ReadPSDPlugin(OfxImageEffectHandle handle, const std::vector<std::string>& extensions)
@@ -529,6 +580,7 @@ false
 ,_changingFilename(false)
 ,_changeRead(false)
 ,_readError(false)
+,_iccMenus()
 {
     magickInitialize();
 
@@ -557,11 +609,15 @@ false
 
     assert(_iccIn && _iccOut && _doICC && _iccRGB && _iccCMYK && _iccGRAY && _iccRender && _iccBlack && _imageLayer && _offsetLayer && _iccInSelected && _iccOutSelected && _iccRGBSelected && _iccCMYKSelected && _iccGRAYSelected);
 
-    _setupChoice(_iccIn, _iccInSelected);
-    _setupChoice(_iccOut, _iccOutSelected);
-    _setupChoice(_iccRGB, _iccRGBSelected);
-    _setupChoice(_iccCMYK, _iccCMYKSelected);
-    _setupChoice(_iccGRAY, _iccGRAYSelected);
+    // the options from describe(), before _setupChoice() adds any
+    _iccMenus = { { { _iccIn, _iccInSelected, _iccIn->getNOptions() },
+                    { _iccOut, _iccOutSelected, _iccOut->getNOptions() },
+                    { _iccRGB, _iccRGBSelected, _iccRGB->getNOptions() },
+                    { _iccCMYK, _iccCMYKSelected, _iccCMYK->getNOptions() },
+                    { _iccGRAY, _iccGRAYSelected, _iccGRAY->getNOptions() } } };
+    for (const ICCMenu& icc : _iccMenus) {
+        _setupChoice(icc);
+    }
 }
 
 ReadPSDPlugin::~ReadPSDPlugin()
@@ -1001,42 +1057,34 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
 
 void ReadPSDPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std::string &paramName)
 {
-    if (paramName == kParamICCIn) {
-        std::string profile;
-        int proID;
-        _iccIn->getValueAtTime(args.time, proID);
-        _iccIn->getOption(proID,profile);
-        _iccInSelected->setValueAtTime(args.time, profile);
+    for (const ICCMenu& icc : _iccMenus) {
+        if (paramName == icc.menu->getName()) {
+            // a pick sets the name, but not a pick of the extra option of a missing name, which is not
+            // a profile name; nor the plug-in's own change, from _setupChoice(), which keeps a name that
+            // this machine doesn't have (#342)
+            if (args.reason != OFX::eChangePluginEdit) {
+                int index = 0;
+                icc.menu->getValueAtTime(args.time, index);
+                if (index >= 0 && index < icc.nOptions) {
+                    std::string profile;
+                    icc.menu->getOption(index, profile);
+                    icc.name->setValueAtTime(args.time, profile);
+                }
+                // removes the extra option once the name is installed (a host may not report the
+                // plug-in's change of the name)
+                _setupChoice(icc);
+            }
+            return;
+        }
+        if (paramName == icc.name->getName()) {
+            // a host or a script that sets the name, or the menu branch above, on a host that reports
+            // the plug-in's change of the name (Natron): _setupChoice() then runs twice per pick, and
+            // the second call does nothing
+            _setupChoice(icc);
+            return;
+        }
     }
-    else if (paramName == kParamICCOut) {
-        std::string profile;
-        int proID;
-        _iccOut->getValueAtTime(args.time, proID);
-        _iccOut->getOption(proID,profile);
-        _iccOutSelected->setValueAtTime(args.time, profile);
-    }
-    else if (paramName == kParamICCRGB) {
-        std::string profile;
-        int proID;
-        _iccRGB->getValueAtTime(args.time, proID);
-        _iccRGB->getOption(proID,profile);
-        _iccRGBSelected->setValueAtTime(args.time, profile);
-    }
-    else if (paramName == kParamICCCMYK) {
-        std::string profile;
-        int proID;
-        _iccCMYK->getValueAtTime(args.time, proID);
-        _iccCMYK->getOption(proID,profile);
-        _iccCMYKSelected->setValueAtTime(args.time, profile);
-    }
-    else if (paramName == kParamICCGRAY) {
-        std::string profile;
-        int proID;
-        _iccGRAY->getValueAtTime(args.time, proID);
-        _iccGRAY->getOption(proID,profile);
-        _iccGRAYSelected->setValueAtTime(args.time, profile);
-    }
-    else if (paramName == kParamImageLayer) {
+    if (paramName == kParamImageLayer) {
         // the file stays loaded when a choice past the last layer is picked: report it, or clear it
         std::vector<Magick::Image> frames;
         getFrames(&frames);
