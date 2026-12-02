@@ -3,7 +3,7 @@
 // ReadPSD, BMP for ReadMisc), libzip (OpenRaster and Krita documents around the PNG), and
 // a hand-written one-page PDF for ReadPDF, and an identity Hald CLUT (512x512) for
 // HaldCLUT, which would otherwise download one. The sample_xy files are for tests/common/reader_window.cmake,
-// the bad_ files for tests/common/reader_malformed.cmake.
+// the bad_ files for tests/common/reader_malformed.cmake (and bad_corrupt.psd and sample_half.psd for reader_window.cmake).
 #include <Magick++.h>
 #include <zip.h>
 
@@ -213,6 +213,9 @@ int main(int argc, char** argv)
         image.write(dir + "/sample.png");
         image.write(dir + "/sample.psd");
         image.write(dir + "/sample.bmp");
+        // another size, for the sequence case of tests/common/reader_window.cmake (#320)
+        image.resize(Magick::Geometry(kWidth / 2, kHeight / 2));
+        image.write(dir + "/sample_half.psd");
         Magick::Image hald;
         hald.read("hald:8");
         hald.depth(8);
@@ -382,6 +385,7 @@ int main(int argc, char** argv)
         !writeFile(dir + "/bad_corrupt.kra", corrupt) || !writeFile(dir + "/bad_corrupt.ora", corrupt) ||
         !writeFile(dir + "/bad_corrupt.cdr", corrupt) ||
         !writeFile(dir + "/bad_corrupt.bmp", "BM this is not a BMP file") ||
+        !writeFile(dir + "/bad_corrupt.psd", "8BPS this is not a PSD file") ||
         !writeFile(dir + "/bad_empty.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"0\" height=\"0\"></svg>\n") ||
         !writeFile(dir + "/bad_huge.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1e12\" height=\"1e12\"></svg>\n") ||
         !writeZip(dir + "/bad_pngbomb.kra", kraBomb)) {

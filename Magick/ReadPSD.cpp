@@ -35,16 +35,18 @@
 #define lstat stat // MinGW has no lstat()
 #endif
 #include <ofxNatron.h>
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <limits>
+#include <memory>
 #include <vector>
 
 #define kPluginName "ReadPSD"
 #define kPluginGrouping "Image/Readers"
 #define kPluginIdentifier "net.fxarena.openfx.ReadPSD"
 #define kPluginVersionMajor 2
-// 2.8 (#74, fixed in place: the old behaviours were bugs, and the XCF menu crashed):
+// 2.8 (#74 and #319, fixed in place: the old behaviours were bugs, and the XCF menu crashed):
 // - XCF, hosts other than Natron: the layer menu maps to the right layers (it was off by one, and the
 //   top layer crashed), and Default is the layers merged (it was the bottom layer)
 // - XCF, every host (Natron too): the output size is the canvas from the file header (it was the
@@ -52,6 +54,8 @@
 // - PSD and XCF, every host, with ImageMagick 6: layers at negative offsets are placed correctly (they
 //   landed at e.g. +20,+10 instead of -20,-10; ImageMagick 7 already placed them correctly)
 // - XCF: the merged Default skips hidden layers and uses the layers' blend modes
+// - XCF, Natron: the menu starts with Default, the layers merged (it was the bottom layer); a picked
+//   layer is kept (Natron restores it by name)
 #define kPluginVersionMinor 8
 #define kPluginEvaluation 92
 
@@ -168,20 +172,88 @@ readXCFCanvas(const std::string& filename, int* width, int* height)
     return true;
 }
 
+// The size of a file's image, from its frames: the XCF canvas if known (an XCF's frames are only its
+// layers), else the largest frame (for a PSD, the composite). 0x0 without frames.
+static void
+imageSize(const std::vector<Magick::Image>& frames, int xcfWidth, int xcfHeight, int* width, int* height)
+{
+    if (xcfWidth > 0 && xcfHeight > 0) {
+        *width = xcfWidth;
+        *height = xcfHeight;
+        return;
+    }
+    *width = *height = 0;
+    for (size_t i = 0; i < frames.size(); ++i) {
+        *width = std::max(*width, (int)frames[i].columns());
+        *height = std::max(*height, (int)frames[i].rows());
+    }
+}
+
+// Read all the frames of a file. Returns false if ImageMagick could not read it (frames may then hold
+// some of them).
+static bool
+readImageFrames(const std::string& filename, std::vector<Magick::Image>* frames)
+{
+    try {
+        Magick::readImages(frames, filename);
+    }
+    catch(const Magick::Warning &) {
+        // Magick++ throws warnings after the frames were read: not a read error
+    }
+    catch(const Magick::Error &) {
+        return false;
+    }
+    return true;
+}
+
+// Ping all the frames of a file, as readImageFrames() reads them: the same frames, with their sizes
+// and offsets, but no pixels and (PSD layers) no labels. ImageMagick's PSD coder then skips the
+// pixels; its XCF coder (IM6 and IM7) still decodes the layers (see getFrameBounds()). Magick++ 6 has no pingImages(), and
+// Magick::Image::ping() keeps the first frame only: this is MagickCore's PingImage(), which IM6 and
+// IM7 declare alike, and which handles the filename as Magick::readImages() does (ReadImage()).
+// Returns false if ImageMagick could not read the file (frames may then hold some of them).
+static bool
+pingImageFrames(const std::string& filename, std::vector<Magick::Image>* frames)
+{
+    struct ImageInfoDeleter {
+        void operator()(MagickCore::ImageInfo* p) const { MagickCore::DestroyImageInfo(p); }
+    };
+    struct ExceptionInfoDeleter {
+        void operator()(MagickCore::ExceptionInfo* p) const { MagickCore::DestroyExceptionInfo(p); }
+    };
+    struct ImageListDeleter {
+        void operator()(MagickCore::Image* p) const { MagickCore::DestroyImageList(p); }
+    };
+    std::unique_ptr<MagickCore::ImageInfo, ImageInfoDeleter> info(MagickCore::CloneImageInfo(nullptr));
+    std::unique_ptr<MagickCore::ExceptionInfo, ExceptionInfoDeleter> exception(MagickCore::AcquireExceptionInfo());
+    MagickCore::CopyMagickString(info->filename, filename.c_str(), sizeof(info->filename));
+    std::unique_ptr<MagickCore::Image, ImageListDeleter> list(MagickCore::PingImage(info.get(), exception.get()));
+    // each frame, taken off the list, is then owned by its Magick::Image
+    while (list) {
+        MagickCore::Image* rest = list.release();
+        std::unique_ptr<MagickCore::Image, ImageListDeleter> first(MagickCore::RemoveFirstImageFromList(&rest));
+        list.reset(rest);
+        frames->emplace_back(first.get());
+        first.release();
+    }
+    // as Magick++: a warning is not a read error
+    return exception->severity < MagickCore::ErrorException;
+}
+
 // frameForLayerChoice() results that are not a frame index
 static const int kNoFrame = -1;     // the choice is past the last layer
 static const int kMergedLayers = -2; // the layers merged, for files without a composite (XCF)
 
-// The frame that an "Image layer" choice stands for. In Natron, genLayerMenu() lists the frames themselves
-// (for a PSD, "Default" is frame 0, the composite). Other hosts have the fixed menu Default, Layer 1..9:
-// for a PSD, that matches the frames too, but an XCF has no composite frame, so Default is the layers
-// merged, and Layer N is frame N-1 (it was frame N: off by one, and past the end for the top layer).
+// The frame that an "Image layer" choice stands for. The menu is Default, then the layers: in Natron,
+// genLayerMenu() lists the layers of the file; other hosts have the fixed menu Default, Layer 1..9. For a
+// PSD, that matches the frames (Default is frame 0, the composite), but an XCF has no composite frame,
+// so Default is the layers merged, and the Nth layer is frame N-1.
 static int
 frameForLayerChoice(const std::vector<Magick::Image>& frames,
                     int choice)
 {
     const int nFrames = (int)frames.size();
-    if ( gHostIsNatron || hasComposite(frames) ) {
+    if ( hasComposite(frames) ) {
         return (choice >= 0 && choice < nFrames) ? choice : kNoFrame;
     }
     if (choice == 0) {
@@ -191,13 +263,27 @@ frameForLayerChoice(const std::vector<Magick::Image>& frames,
     return (choice >= 1 && choice <= nFrames) ? choice - 1 : kNoFrame;
 }
 
+// In Natron, the ICC menus are cascading: each profile is listed as "x/<profile>", x its first
+// character. "None" has no prefix, and must stay "None".
+static void
+stripCascadePrefix(std::string& option)
+{
+    if (option.length() > 2 && option[1] == '/') {
+        option.erase(0, 2);
+    }
+}
+
 void _setupChoice(OFX::ChoiceParam *visible, OFX::StringParam *hidden) {
     std::string cString, cCombo;
     hidden->getValue(cString);
     int cID;
     int cCount = visible->getNOptions();
     visible->getValue(cID);
-    visible->getOption(cID, cCombo);
+    // the menus list the profiles of this machine: a project saved elsewhere may have an index past
+    // the end (Natron keeps it when the option is missing); the hidden name then picks the option
+    if (cID >= 0 && cID < cCount) {
+        visible->getOption(cID, cCombo);
+    }
     if (!cString.empty()) {
         if (cCombo != cString) {
             for(int x = 0; x < cCount; x++) {
@@ -389,13 +475,13 @@ private:
     virtual bool guessParamsFromFilename(const std::string& filename, std::string *colorspace, OFX::PreMultiplicationEnum *filePremult, OFX::PixelComponentEnum *components, int *componentCount) OVERRIDE FINAL;
     virtual void changedFilename(const OFX::InstanceChangedArgs &args) OVERRIDE FINAL;
     void genLayerMenu(const std::vector<Magick::Image>& frames);
-    void readFrames(const std::string& filename);
+    bool readFrames(const std::string& filename);
     void getFrames(std::vector<Magick::Image>* frames, std::string* filename = NULL, int* xcfWidth = NULL, int* xcfHeight = NULL);
     // _psd and _filename are written on the instanceChanged path (readFrames()) while renders read them:
     // they are only accessed under _psdMutex, and the render actions work on a copy (Magick::Image is
     // reference counted, so copying the vector is cheap)
     std::mutex _psdMutex;
-    std::string _filename; // the file that _psd was read from, empty if none
+    std::string _filename; // the file that _psd was read from (_psd is empty if it failed), empty if none
     int _xcfWidth, _xcfHeight; // its canvas size if it is an XCF file (read from its header), else 0
     bool _hasLCMS;
     std::vector<Magick::Image> _psd;
@@ -473,28 +559,21 @@ void ReadPSDPlugin::restoreStateFromParams()
     int startingTime = getStartingTime();
     std::string filename;
     OfxStatus st = getFilenameAtTime(startingTime, &filename);
-    // always, so that clearing the file also clears its layers
+    // always, so that clearing the file also clears its layers. A read error only sets the message:
+    // this is also called from createInstance, which must not fail on a file that can't be read, or
+    // the host loses the node (changedFilename() throws instead)
     readFrames(st == kOfxStatOK ? filename : std::string());
 }
 
 // Read all the frames of the file into _psd, and rebuild the layer menu. A layer choice past the last
 // layer doesn't unload the file: the user may still pick another layer.
-void ReadPSDPlugin::readFrames(const std::string& filename)
+// Returns false if ImageMagick could not read the file (the error message is set). A file that it
+// read without an image (no frame, or 0x0) only sets the message: a filename change to it doesn't fail.
+bool ReadPSDPlugin::readFrames(const std::string& filename)
 {
     MagickThreads threads;
     std::vector<Magick::Image> frames;
-    bool readError = false;
-    if (!filename.empty()) {
-        try {
-            Magick::readImages(&frames, filename);
-        }
-        catch(const Magick::Warning &) {
-            // Magick++ throws warnings after the frames were read: not a read error
-        }
-        catch(const Magick::Error &) {
-            readError = true;
-        }
-    }
+    const bool readError = !filename.empty() && !readImageFrames(filename, &frames);
     const bool ok = !readError && !frames.empty() && frames[0].columns() > 0 && frames[0].rows() > 0;
     // read the XCF canvas once, with the frames, so that it matches them even if the file changes later
     int xcfWidth = 0, xcfHeight = 0;
@@ -505,33 +584,31 @@ void ReadPSDPlugin::readFrames(const std::string& filename)
         std::lock_guard<std::mutex> lock(_psdMutex);
         if (ok) {
             _psd.swap(frames);
-            _filename = filename;
         } else {
             _psd.clear();
-            _filename.clear();
         }
+        // also a file that failed: getFrameBounds() and decodePlane() then report the failure
+        // without reading it again
+        _filename = filename;
         _xcfWidth = xcfWidth;
         _xcfHeight = xcfHeight;
-    }
-    if (readError) {
-        setPersistentMessage(OFX::Message::eMessageError, "", "Unable to read image");
-        OFX::throwSuiteStatusException(kOfxStatErrFormat);
     }
     std::vector<Magick::Image> current;
     getFrames(&current);
     genLayerMenu(current);
     if (filename.empty()) {
-        return;
+        return true;
     }
     if (!ok) {
         setPersistentMessage(OFX::Message::eMessageError, "", "Unable to read image");
-        return;
+        return !readError;
     }
     int layer = 0;
     _imageLayer->getValue(layer);
     if (frameForLayerChoice(current, layer) == kNoFrame) {
         setPersistentMessage(OFX::Message::eMessageError, "", "Layer not found in image");
     }
+    return true;
 }
 
 // a copy of _psd, and the file it was read from and its XCF canvas size
@@ -552,9 +629,11 @@ void ReadPSDPlugin::genLayerMenu(const std::vector<Magick::Image>& frames)
 {
     if (gHostIsNatron) {
         _imageLayer->resetOptions();
+        // Default first, also for an XCF (its layers merged), as on the other hosts. Natron restores a
+        // saved choice by its option name, so a project that picked a layer keeps it.
+        _imageLayer->appendOption("Default");
         int startLayer = 0;
         if (hasComposite(frames)) {
-            _imageLayer->appendOption("Default");
             startLayer++; // first layer in a PSD is a comp
         }
         for (int i = startLayer; i < (int)frames.size(); i++) {
@@ -619,19 +698,6 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
     int offsetX = 0;
     int offsetY = 0;
     int layer = 0;
-    // The container below must have the size of the frame, (0,0,maxWidth,maxHeight) as returned by
-    // getFrameBounds(), so that after flip() its pixel (x,y) is the OFX pixel (x,y).
-    // bounds is the bounds of pixelData, which may differ from the frame (and need not start at 0,0).
-    OfxRectI frame = bounds;
-    {
-        OfxRectI format;
-        double par = 1.;
-        std::string error;
-        int tileWidth = 0, tileHeight = 0;
-        getFrameBounds(filename, time, 0, &frame, &format, &par, &error, &tileWidth, &tileHeight);
-    }
-    int width = frame.x2;
-    int height = frame.y2;
     bool color = false;
     int iccRender = 0;
     bool iccBlack = false;
@@ -657,19 +723,29 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
     // frame's file
     std::vector<Magick::Image> frames;
     std::string framesFilename;
-    getFrames(&frames, &framesFilename);
+    int xcfWidth = 0, xcfHeight = 0;
+    getFrames(&frames, &framesFilename, &xcfWidth, &xcfHeight);
     if (framesFilename != filename) {
         frames.clear();
-        try {
-            Magick::readImages(&frames, filename);
+        xcfWidth = xcfHeight = 0;
+        if (!readImageFrames(filename, &frames)) {
+            frames.clear();
+        } else if ( !frames.empty() && !hasComposite(frames) ) {
+            readXCFCanvas(filename, &xcfWidth, &xcfHeight); // leaves 0 if the header can't be read
         }
-        catch(const Magick::Warning &) {
-            // the frames were read
-        }
-        catch(const Magick::Error &) {
-            setPersistentMessage(OFX::Message::eMessageError, "", "Unable to read image");
-            OFX::throwSuiteStatusException(kOfxStatErrFormat);
-        }
+    }
+    if ( frames.empty() ) {
+        setPersistentMessage(OFX::Message::eMessageError, "", "Unable to read image");
+        OFX::throwSuiteStatusException(kOfxStatErrFormat);
+    }
+    // The container below must have the size of the frame, (0,0,width,height) as getFrameBounds()
+    // returns it, so that after flip() its pixel (x,y) is the OFX pixel (x,y). bounds is the bounds of
+    // pixelData, which may differ from the frame (and need not start at 0,0).
+    int width = 0, height = 0;
+    imageSize(frames, xcfWidth, xcfHeight, &width, &height);
+    if (width <= 0 || height <= 0) {
+        width = bounds.x2;
+        height = bounds.y2;
     }
 
     // Get multiplane layer
@@ -693,7 +769,7 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
     }
     else { // no multiplane
         // the layer menu may list more layers than the file has (fixed menu
-        // on non-Natron hosts), and frames is empty if the file failed to load
+        // on non-Natron hosts)
         layer = frameForLayerChoice(frames, imageLayer);
         if (layer == kNoFrame) {
             setPersistentMessage(OFX::Message::eMessageError, "", "Layer not found in image");
@@ -705,7 +781,7 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
         }
     }
 
-    // Get image (frames may be empty in the multiplane case, if the file failed to load)
+    // Get image
     if ( layer != kMergedLayers && (layer < 0 || layer >= (int)frames.size()) ) {
         setPersistentMessage(OFX::Message::eMessageError, "", "Layer not found in image");
         OFX::throwSuiteStatusException(kOfxStatFailed);
@@ -734,11 +810,11 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
     if (color && _hasLCMS) {
         // cascade menu
         if (gHostIsNatron) {
-            iccProfileIn.erase(0,2);
-            iccProfileOut.erase(0,2);
-            iccProfileRGB.erase(0,2);
-            iccProfileCMYK.erase(0,2);
-            iccProfileGRAY.erase(0,2);
+            stripCascadePrefix(iccProfileIn);
+            stripCascadePrefix(iccProfileOut);
+            stripCascadePrefix(iccProfileRGB);
+            stripCascadePrefix(iccProfileCMYK);
+            stripCascadePrefix(iccProfileGRAY);
         }
         // blackpoint
 #ifndef LEGACYIM
@@ -927,7 +1003,7 @@ void ReadPSDPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std
     }
 }
 
-bool ReadPSDPlugin::getFrameBounds(const std::string& /*filename*/,
+bool ReadPSDPlugin::getFrameBounds(const std::string& filename,
                               OfxTime /*time*/,
                                    int /*view*/,
                               OfxRectI *bounds,
@@ -944,21 +1020,29 @@ bool ReadPSDPlugin::getFrameBounds(const std::string& /*filename*/,
     int maxHeight = 0;
     _imageLayer->getValue(layer);
     std::vector<Magick::Image> frames;
+    std::string framesFilename;
     int xcfWidth = 0, xcfHeight = 0;
-    getFrames(&frames, NULL, &xcfWidth, &xcfHeight);
-    if (frameForLayerChoice(frames, layer) != kNoFrame) {
-        // XCF: the canvas. PSD (or an XCF whose header couldn't be read): the largest frame, i.e. the composite
-        if (xcfWidth > 0 && xcfHeight > 0) {
-            maxWidth = xcfWidth;
-            maxHeight = xcfHeight;
-        } else {
-            for (int i = 0; i < (int)frames.size(); i++) {
-                if ((int)frames[i].columns()>maxWidth)
-                    maxWidth = (int)frames[i].columns();
-                if ((int)frames[i].rows()>maxHeight)
-                    maxHeight = (int)frames[i].rows();
+    getFrames(&frames, &framesFilename, &xcfWidth, &xcfHeight);
+    bool xcfHeaderOnly = false;
+    if (framesFilename != filename) {
+        // another file of the sequence than the starting one (_psd), which may have another size:
+        // measure it (decodePlane() reads it). An XCF: its canvas, from its header. ImageMagick's XCF
+        // coder decodes all the layers even on a ping (it skips them only on a ping limited to some
+        // scenes, which then returns the canvas alone); a layer past the last is reported by
+        // decodePlane(). Else a ping: the PSD coder skips the pixels.
+        frames.clear();
+        xcfWidth = xcfHeight = 0;
+        xcfHeaderOnly = readXCFCanvas(filename, &xcfWidth, &xcfHeight);
+        if (!xcfHeaderOnly) {
+            MagickThreads threads;
+            if (!pingImageFrames(filename, &frames)) {
+                frames.clear();
             }
         }
+    }
+    if ( xcfHeaderOnly || frameForLayerChoice(frames, layer) != kNoFrame ) {
+        // XCF: the canvas. PSD (or an XCF whose header couldn't be read): the largest frame, i.e. the composite
+        imageSize(frames, xcfWidth, xcfHeight, &maxWidth, &maxHeight);
     }
     if (maxWidth>0 && maxHeight>0) {
         bounds->x1 = 0;
@@ -997,7 +1081,9 @@ bool ReadPSDPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
         return false;
     }
 
-    readFrames(filename);
+    if (!readFrames(filename)) {
+        OFX::throwSuiteStatusException(kOfxStatErrFormat);
+    }
 
     *components = OFX::ePixelComponentRGBA;
     *filePremult = OFX::eImageUnPreMultiplied;
@@ -1017,7 +1103,9 @@ void ReadPSDPlugin::changedFilename(const OFX::InstanceChangedArgs &args)
         OFX::throwSuiteStatusException(kOfxStatErrFormat);
     }
 
-    readFrames(filename);
+    if (!readFrames(filename)) {
+        OFX::throwSuiteStatusException(kOfxStatErrFormat);
+    }
 }
 
 using namespace OFX;
@@ -1307,9 +1395,10 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
 ImageEffect* ReadPSDPluginFactory::createInstance(OfxImageEffectHandle handle,
                                      ContextEnum /*context*/)
 {
-    ReadPSDPlugin* ret =  new ReadPSDPlugin(handle, _extensions);
+    // owned here until it is returned: the Support library only deletes an instance that it got
+    auto ret = std::make_unique<ReadPSDPlugin>(handle, _extensions);
     ret->restoreStateFromParams();
-    return ret;
+    return ret.release();
 }
 
 static ReadPSDPluginFactory p(kPluginIdentifier, kPluginVersionMajor, kPluginVersionMinor);

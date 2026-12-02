@@ -2,8 +2,9 @@
  * reader_window: render a reader with render windows smaller than its image (#105), or partly
  * or entirely outside of it (#108).
  *
- *   reader_window <identifier> <major> [name=value...] [--scale s] [--window x1,y1,x2,y2]...
- *                 [--placement file dx dy]
+ *   reader_window <identifier> <major> [name=value...] [--before name=value]... [--after name=value]...
+ *                 [--scale s] [--window x1,y1,x2,y2]... [--placement file dx dy] [--rod x1,y1,x2,y2]
+ *                 [--expect-error text]
  *
  * A small OFX host built on openfx's HostSupport and hostDemo's host classes (hostDemo itself
  * can't do this: its --window renders the whole RoD for a plug-in without tiles, as the readers
@@ -33,6 +34,13 @@
  * parameter is set to file, which must give the same image as the reference shifted by (-dx,-dy)
  * pixels: each pixel (x,y) of the reference must be the pixel (x-dx,y-dy) of file's full render,
  * or transparent black (0) where that is outside of file's RoD. At scale 1 only.
+ * --before sets a parameter before the create instance action, without an instance changed action,
+ * as a host does when it loads a project. --expect-error checks a file that can't be read instead
+ * (#316): the create instance action must succeed, then the RoD or the full render must fail with
+ * an error message that contains text; nothing else is checked.
+ * --after sets a parameter after the create instance action and the other parameters, also without
+ * an instance changed action: a reader then sees, as for a filename that varies with time (a
+ * sequence), another file than the one it loaded (#320). --rod checks the RoD.
  * The output depth is float. OFX_PLUGIN_PATH must contain the bundle (no standard paths, no
  * plug-in cache) and OCIO must be set, as for hostDemo. Exit status: 0 if every check passes.
  */
@@ -86,9 +94,9 @@ parseInts(const std::string& s, std::vector<int>& v)
     return true;
 }
 
-// set a parameter from "name=value", then send the instance changed actions
+// set a parameter from "name=value", without the instance changed actions
 bool
-setParam(OFX::Host::ImageEffect::Instance* instance, const std::string& assignment)
+setParamValue(OFX::Host::ImageEffect::Instance* instance, const std::string& assignment)
 {
     const std::string::size_type eq = assignment.find('=');
     if (eq == std::string::npos || eq == 0) {
@@ -121,6 +129,17 @@ setParam(OFX::Host::ImageEffect::Instance* instance, const std::string& assignme
         std::fprintf(stderr, "Error: could not set %s (status %d)\n", assignment.c_str(), (int)st);
         return false;
     }
+    return true;
+}
+
+// set a parameter from "name=value", then send the instance changed actions
+bool
+setParam(OFX::Host::ImageEffect::Instance* instance, const std::string& assignment)
+{
+    if (!setParamValue(instance, assignment)) {
+        return false;
+    }
+    const std::string name = assignment.substr(0, assignment.find('='));
     OfxPointD scale;
     scale.x = scale.y = 1.;
     instance->beginInstanceChangedAction(kOfxChangeUserEdited);
@@ -264,12 +283,16 @@ int
 main(int argc, char** argv)
 {
     if (argc < 3) {
-        std::fprintf(stderr, "Usage: %s <identifier> <major> [name=value...] [--scale s] [--window x1,y1,x2,y2]... [--placement file dx dy]\n", argv[0]);
+        std::fprintf(stderr, "Usage: %s <identifier> <major> [name=value...] [--before name=value]... [--after name=value]... [--scale s] [--window x1,y1,x2,y2]... [--placement file dx dy] [--rod x1,y1,x2,y2] [--expect-error text]\n", argv[0]);
         return 2;
     }
     const std::string pluginId = argv[1];
     const int pluginMajor = std::atoi(argv[2]);
     std::vector<std::string> assignments;
+    std::vector<std::string> beforeAssignments;
+    std::vector<std::string> afterAssignments;
+    std::string expectError;
+    std::vector<int> expectRoD;
     std::vector<OfxRectI> windows;
     OfxPointD renderScale;
     renderScale.x = renderScale.y = 1.;
@@ -288,6 +311,17 @@ main(int argc, char** argv)
             placementDx = d[0];
             placementDy = d[1];
             i += 2;
+        } else if (arg == "--before" && i + 1 < argc) {
+            beforeAssignments.push_back(argv[++i]);
+        } else if (arg == "--after" && i + 1 < argc) {
+            afterAssignments.push_back(argv[++i]);
+        } else if (arg == "--rod" && i + 1 < argc) {
+            if (!parseInts(argv[++i], expectRoD) || expectRoD.size() != 4) {
+                std::fprintf(stderr, "Error: --rod x1,y1,x2,y2\n");
+                return 2;
+            }
+        } else if (arg == "--expect-error" && i + 1 < argc) {
+            expectError = argv[++i];
         } else if (arg == "--scale" && i + 1 < argc) {
             char* end = NULL;
             const double s = std::strtod(argv[++i], &end);
@@ -351,11 +385,17 @@ main(int argc, char** argv)
             return 1;
         }
         myInstance->setDefaultDepth(kOfxBitDepthFloat); // float output: bit-exact comparisons
+        for (size_t k = 0; k < beforeAssignments.size(); ++k) {
+            if (!setParamValue(instance.get(), beforeAssignments[k])) {
+                return 1;
+            }
+        }
         OfxStatus stat = instance->createInstanceAction();
         if (stat != kOfxStatOK && stat != kOfxStatReplyDefault) {
             std::fprintf(stderr, "Error: create instance action failed (status %d)\n", (int)stat);
             return 1;
         }
+        const size_t createdMessages = myInstance->getMessages().size();
         if (!instance->getClipPreferences()) {
             std::fprintf(stderr, "Error: get clip preferences action failed\n");
             return 1;
@@ -369,6 +409,11 @@ main(int argc, char** argv)
             std::fprintf(stderr, "Error: get clip preferences action failed\n");
             return 1;
         }
+        for (size_t k = 0; k < afterAssignments.size(); ++k) {
+            if (!setParamValue(instance.get(), afterAssignments[k])) {
+                return 1;
+            }
+        }
         MyHost::MyClipInstance* outputClip = dynamic_cast<MyHost::MyClipInstance*>(instance->getClip(kOfxImageEffectOutputClipName));
         if (!outputClip) {
             std::fprintf(stderr, "Error: no output clip\n");
@@ -380,7 +425,36 @@ main(int argc, char** argv)
         }
         instance->timeLineGotoTime(0.);
         OfxRectI rod;
+        if (!expectError.empty()) {
+            // the RoD, or else the full render, must fail with that error message
+            bool failed = !getRoD(instance.get(), renderScale, &rod);
+            if (!failed) {
+                stat = beginRender(instance.get(), renderScale);
+                failed = stat != kOfxStatOK && stat != kOfxStatReplyDefault;
+                if (!failed) {
+                    failed = !render(myInstance, outputClip, renderScale, rod, rod);
+                    outputClip->releaseOutputImage();
+                    endRender(instance.get(), renderScale);
+                }
+            }
+            bool reported = false;
+            const std::vector<MyHost::MessageRecord>& messages = myInstance->getMessages();
+            for (size_t k = createdMessages; k < messages.size(); ++k) {
+                reported = reported || (messages[k].type == kOfxMessageError && messages[k].text.find(expectError) != std::string::npos);
+            }
+            const bool ok = failed && reported;
+            std::printf("\n%s %s: %s \"%s\"\n", ok ? "ok  " : "FAIL", what.c_str(),
+                        !failed ? "succeeded, expected an error with" : reported ? "failed with" : "failed without",
+                        expectError.c_str());
+            return ok ? 0 : 1;
+        }
         if (!getRoD(instance.get(), renderScale, &rod)) {
+            return 1;
+        }
+        if ( !expectRoD.empty() &&
+             (rod.x1 != expectRoD[0] || rod.y1 != expectRoD[1] || rod.x2 != expectRoD[2] || rod.y2 != expectRoD[3]) ) {
+            std::printf("FAIL %s: the RoD is (%d,%d,%d,%d), expected (%d,%d,%d,%d)\n", what.c_str(), rod.x1, rod.y1, rod.x2, rod.y2,
+                        expectRoD[0], expectRoD[1], expectRoD[2], expectRoD[3]);
             return 1;
         }
         const int w = rod.x2 - rod.x1;
