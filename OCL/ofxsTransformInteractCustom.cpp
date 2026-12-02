@@ -1217,9 +1217,14 @@ TransformInteractCustomHelper::penDown(const OFX::PenArgs &args)
         _mouseState = eDraggingBottomPoint;
         didSomething = true;
     } else if ( isOnEllipseBorder(transformedPos, targetRadius, targetCenter) ) {
+        if (_mouseState != eDraggingCircle) {
+            // a new drag (a penDown during the drag, e.g. from a tablet, keeps its start, as
+            // SupportExt's TransformInteractHelper: re-anchoring would forget a Scale clamped
+            // at its range limit)
+            _circleDragScale = scale;
+            _circleDragDist = getCircleDragDist(transformedPos, targetCenter, scale);
+        }
         _mouseState = eDraggingCircle;
-        _circleDragScale = scale;
-        _circleDragDist = getCircleDragDist(transformedPos, targetCenter, scale);
         didSomething = true;
     } else if ( isOnRotationBar(rotationPos, targetRadius.x, targetCenter, pscale, pressToleranceY) ) {
         if (_mouseState != eDraggingRotationBar) {
