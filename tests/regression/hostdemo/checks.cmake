@@ -123,6 +123,47 @@ if(NOT _red STREQUAL "")
   endif()
 endif()
 
+# The same for the distance per pixel of the Distance method (#334): at 1/2, a pixel is two pixels
+# of the final render, so Euclidean:4x5% (5% of the range per pixel) gave half the distances of
+# the final render, a darker image. At 1/2, the red mean must be between those of
+# Euclidean:4x4% and Euclidean:4x6% at scale 1.
+set(_dist ${_morph} -s method=6)
+render(distance_scale4 ${_dist} -s kernel=Euclidean:4x4%)
+mean_of(0 _low)
+render(distance_scale6 ${_dist} -s kernel=Euclidean:4x6%)
+mean_of(0 _high)
+render(distance_scale5_half ${_dist} -s kernel=Euclidean:4x5% --scale 0.5)
+if(NOT _w STREQUAL "" AND NOT _low STREQUAL "" AND NOT _high STREQUAL "")
+  list(GET _mean 0 _red)
+  if(NOT _red GREATER _low OR NOT _red LESS _high)
+    message("FAIL distance_scale5_half: red mean ${_red}, expected between ${_low} (Euclidean:4x4%) and ${_high} (Euclidean:4x6%) at scale 1")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   distance_scale5_half: red mean ${_red}, between ${_low} and ${_high}")
+  endif()
+endif()
+
+# Without a radius, with '%', ImageMagick takes the scale as the radius too (ParseGeometry()):
+# Euclidean:x5% is Euclidean:5x5%, so both must give the same image at 1/2 (before #334,
+# Euclidean:x5% became Euclidean:x3%, a 3% scale, while Euclidean:5x5% kept its 5%). The test uses
+# IterativeDistance, whose reach is the radius times the iterations: with Distance's two-pass
+# chamfer, the radius doesn't change the image.
+set(_idist ${_morph} -s method=21)
+render(distance_noradius_half ${_idist} -s kernel=Euclidean:x5% --scale 0.5)
+set(_crc5 "")
+if(NOT _w STREQUAL "")
+  set(_crc5 "${_crc}")
+endif()
+render(distance_radius5_half ${_idist} -s kernel=Euclidean:5x5% --scale 0.5)
+if(NOT _w STREQUAL "" AND NOT _crc5 STREQUAL "")
+  if(NOT _crc STREQUAL _crc5)
+    message("FAIL distance_radius5_half: crc32 ${_crc}, Euclidean:x5% gives ${_crc5}: the scale is not the radius")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   distance_radius5_half: same image as Euclidean:x5%")
+  endif()
+endif()
+
 # The same for a convolution: the sigma of Gaussian was not scaled either (#322). With the default
 # Transparent virtual pixels, the blur makes the border of the opaque checkerboard transparent, so
 # the alpha mean decreases as the sigma grows: at 1/2, Gaussian:0x4 (the radius 0 is "auto") must
