@@ -38,7 +38,6 @@
 #include <algorithm>
 #include <cstring>
 #include <fstream>
-#include <limits>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -310,8 +309,9 @@ void _setupChoice(OFX::ChoiceParam *visible, OFX::StringParam *hidden) {
 // render, so the scan is cached (descriptions only, no lcms handles), shared by all instances and
 // redone when a scanned directory's mtime changes or one appears or disappears: that catches
 // profiles added, removed or renamed, but not a profile rewritten in place.
+// A description is listed once per colorspace, the first file found (#341): the menus show it once,
+// and a lookup by description finds one file.
 struct ProFile {
-    std::size_t dir; // index of its directory: a filtered lookup takes the first match of each directory
     std::string path;
     std::string name;
     std::string desc;
@@ -411,8 +411,12 @@ _scanProFiles()
                             iccColorspace = 3;
                     }
                     cmsCloseProfile(lcmsProfile);
-                    if (!profileDesc.str().empty()) {
-                        proFiles.push_back({ i, path.str(), proFile, profileDesc.str(), iccColorspace });
+                    const std::string desc = profileDesc.str();
+                    const bool listed = std::any_of(proFiles.begin(), proFiles.end(), [&](const ProFile& p) {
+                        return p.desc == desc && p.colorspace == iccColorspace;
+                    });
+                    if (!desc.empty() && !listed) {
+                        proFiles.push_back({ path.str(), proFile, desc, iccColorspace });
                     }
             }
         }
@@ -427,14 +431,14 @@ void _getProFiles(std::vector<std::string> &files, bool desc, std::string filter
     std::lock_guard<std::mutex> lock(gProFilesMutex);
     if (_proDirsChanged())
         _scanProFiles();
-    std::size_t matchedDir = std::numeric_limits<std::size_t>::max();
     for (const ProFile& p : gProFiles) {
-        if (p.dir == matchedDir || !(colorspace == p.colorspace || colorspace > 3))
+        if (!(colorspace == p.colorspace || colorspace > 3))
             continue;
         if (!filter.empty()) {
             if (p.desc == filter) {
+                // colorspace 4 (any) can list a description once per colorspace: take the first
                 files.push_back(p.path);
-                matchedDir = p.dir;
+                return;
             }
         }
         else {
@@ -903,7 +907,7 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
             std::vector<std::string> profileDef;
             if (!defaultName.empty())
                 _getProFiles(profileDef, false, defaultName, defaultColorspace);
-            if (profileDef.size()==1)
+            if (!profileDef.empty())
                 defaultProfile=profileDef[0];
             // the default profile is only used with an input or an output profile
             if (useIn || useOut)
@@ -914,7 +918,7 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
             std::vector<std::string> profile;
             _getProFiles(profile, false, iccProfileIn,4);
             noteMissing(profile, iccProfileIn, kParamICCInLabel);
-            if (profile.size()==1) {
+            if (!profile.empty()) {
                 if (!profile[0].empty()) {
                     if (!defaultProfile.empty()) { // apply default profile if not exist
                         Magick::Blob iccBlobDef;
@@ -944,7 +948,7 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
             std::vector<std::string> profile;
             _getProFiles(profile, false, iccProfileOut,1);
             noteMissing(profile, iccProfileOut, kParamICCOutLabel);
-            if (profile.size()==1) {
+            if (!profile.empty()) {
                 if (!profile[0].empty()) {
                     if (!defaultProfile.empty() && (iccProfileIn.find("None") != std::string::npos)) { // apply default profile if not exist
                         Magick::Blob iccBlobDef;
