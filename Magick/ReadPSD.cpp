@@ -485,6 +485,13 @@ private:
     int _xcfWidth, _xcfHeight; // its canvas size if it is an XCF file (read from its header), else 0
     bool _hasLCMS;
     std::vector<Magick::Image> _psd;
+    // A filename change reads the file once (#332): GenericReader's changedFilename() calls
+    // restoreStateFromParams() and guessParamsFromFilename(), then changedFilename() goes on, and each
+    // calls readFrames(). While changedFilename() runs, readFrames() reuses the read of the first call.
+    // Used on the main thread only (instance creation and instanceChanged), never by renders: no lock.
+    bool _changingFilename; // changedFilename() is running
+    bool _changeRead;       // readFrames() read _filename during this changedFilename()
+    bool _readError;        // ImageMagick could not read _filename
     OFX::ChoiceParam *_iccIn;
     OFX::StringParam *_iccInSelected;
     OFX::ChoiceParam *_iccOut;
@@ -513,6 +520,9 @@ false
 ,_xcfWidth(0)
 ,_xcfHeight(0)
 ,_hasLCMS(false)
+,_changingFilename(false)
+,_changeRead(false)
+,_readError(false)
 {
     magickInitialize();
 
@@ -571,37 +581,44 @@ void ReadPSDPlugin::restoreStateFromParams()
 // read without an image (no frame, or 0x0) only sets the message: a filename change to it doesn't fail.
 bool ReadPSDPlugin::readFrames(const std::string& filename)
 {
-    MagickThreads threads;
-    std::vector<Magick::Image> frames;
-    const bool readError = !filename.empty() && !readImageFrames(filename, &frames);
-    const bool ok = !readError && !frames.empty() && frames[0].columns() > 0 && frames[0].rows() > 0;
-    // read the XCF canvas once, with the frames, so that it matches them even if the file changes later
-    int xcfWidth = 0, xcfHeight = 0;
-    if ( ok && !hasComposite(frames) && !readXCFCanvas(filename, &xcfWidth, &xcfHeight) ) {
-        xcfWidth = xcfHeight = 0;
-    }
-    {
-        std::lock_guard<std::mutex> lock(_psdMutex);
-        if (ok) {
-            _psd.swap(frames);
-        } else {
-            _psd.clear();
-        }
-        // also a file that failed: getFrameBounds() and decodePlane() then report the failure
-        // without reading it again
-        _filename = filename;
-        _xcfWidth = xcfWidth;
-        _xcfHeight = xcfHeight;
-    }
     std::vector<Magick::Image> current;
-    getFrames(&current);
+    std::string loaded;
+    getFrames(&current, &loaded);
+    if ( !(_changeRead && filename == loaded) ) {
+        MagickThreads threads;
+        std::vector<Magick::Image> frames;
+        const bool readError = !filename.empty() && !readImageFrames(filename, &frames);
+        const bool ok = !readError && !frames.empty() && frames[0].columns() > 0 && frames[0].rows() > 0;
+        // read the XCF canvas once, with the frames, so that it matches them even if the file changes later
+        int xcfWidth = 0, xcfHeight = 0;
+        if ( ok && !hasComposite(frames) && !readXCFCanvas(filename, &xcfWidth, &xcfHeight) ) {
+            xcfWidth = xcfHeight = 0;
+        }
+        {
+            std::lock_guard<std::mutex> lock(_psdMutex);
+            if (ok) {
+                _psd.swap(frames);
+            } else {
+                _psd.clear();
+            }
+            // also a file that failed: getFrameBounds() and decodePlane() then report the failure
+            // without reading it again
+            _filename = filename;
+            _xcfWidth = xcfWidth;
+            _xcfHeight = xcfHeight;
+        }
+        _readError = readError;
+        _changeRead = _changingFilename;
+        getFrames(&current);
+    }
     genLayerMenu(current);
     if (filename.empty()) {
         return true;
     }
-    if (!ok) {
+    // _psd holds the frames only if the file has an image
+    if ( current.empty() ) {
         setPersistentMessage(OFX::Message::eMessageError, "", "Unable to read image");
-        return !readError;
+        return !_readError;
     }
     int layer = 0;
     _imageLayer->getValue(layer);
@@ -1093,6 +1110,14 @@ bool ReadPSDPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
 
 void ReadPSDPlugin::changedFilename(const OFX::InstanceChangedArgs &args)
 {
+    // the file is read once during this change (see _changingFilename), also if a read error throws
+    struct ChangingFilename {
+        bool& changing;
+        bool& read;
+        ChangingFilename(bool& c, bool& r) : changing(c), read(r) { changing = true; read = false; }
+        ~ChangingFilename() { changing = false; read = false; }
+    } changing(_changingFilename, _changeRead);
+
     GenericReaderPlugin::changedFilename(args);
 
     int startingTime = getStartingTime();
