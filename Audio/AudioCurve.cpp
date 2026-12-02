@@ -254,65 +254,53 @@ void AudioCurvePlugin::generateCurves()
                                         nullptr,
                                         nullptr);
     const SoxGuard guard = { audio };
-    if (audio) {
-        size_t blocks;
-        size_t block_size;
-        static const double block_period = 0.025;
-        double start_secs = startFrame<=1?0:startFrame/fps;
-        uint64_t seek;
-        double period = endFrame/fps;
-
-        // check the channel count (only stereo is supported) and rate before
-        // using them: seek % channels would divide by zero if channels == 0
-        bool seekOk = false;
-        if (audio->signal.channels == 2 && audio->signal.rate >= 1 && audio->signal.rate <= 1e6) { // keeps seek and block_size in range
-            seek = start_secs * audio->signal.rate * audio->signal.channels + .5;
-            seek -= seek % audio->signal.channels;
-            seekOk = sox_seek(audio,
-                              seek,
-                              SOX_SEEK_SET) == SOX_SUCCESS;
-        }
-        if (seekOk) {
-            block_size = block_period * audio->signal.rate * audio->signal.channels + .5;
-            block_size -= block_size % audio->signal.channels;
-            std::vector<sox_sample_t> buf(block_size);
-            int lastFrame = -1;
-
-            // period is the absolute end time, while blocks are counted from
-            // start_secs: stop at the end time, not period seconds after the
-            // start (#51). A short read (end of file) is still processed.
-            for (blocks = 0; start_secs + blocks * block_period < period; ++blocks)
-            {
-                size_t nread = sox_read(audio, buf.data(), block_size);
-                nread -= nread % audio->signal.channels; // whole sample frames only
-                if (nread == 0) {
-                    break;
-                }
+    // only stereo is supported; check the rate before using it
+    if (audio && audio->signal.channels == 2 && audio->signal.rate >= 1 && audio->signal.rate <= 1e6) { // keeps the sample positions in range
+        const double rate = audio->signal.rate;
+        const unsigned channels = audio->signal.channels;
+        // frame f covers [(f-1)/fps, f/fps): its first sample frame, counted from the start of the file
+        // (f is a double so that frame + 1 can't overflow int when End Frame is INT_MAX)
+        auto frameBegin = [rate, fps](double f) { return static_cast<uint64_t>(std::floor((f - 1) * rate / fps + 0.5)); };
+        uint64_t begin = frameBegin(std::max(startFrame, 1));
+        // no seek from the start, so that non-seekable formats work from frame 1
+        if (begin == 0 || sox_seek(audio, begin * channels, SOX_SEEK_SET) == SOX_SUCCESS) {
+            std::vector<sox_sample_t> buf(4096 * channels); // read 4096 sample frames at a time
+            // one key per frame, from all the samples of the frame (#326)
+            for (int frame = std::max(startFrame, 1); frame <= endFrame; ++frame) {
+                const uint64_t end = frameBegin(frame + 1.);
+                uint64_t remaining = (end - begin) * channels;
+                begin = end;
+                bool eof = false;
+                bool gotSamples = false;
                 double left = 0.0;
                 double right = 0.0;
-                size_t i;
-                for (i = 0; i < nread; ++i) {
-                    SOX_SAMPLE_LOCALS;
-                    double sample = SOX_SAMPLE_TO_FLOAT_64BIT(buf[i],);
-                    // the block's peak: max |sample| with zero, else the signed sample of largest magnitude
-                    double& peak = (i & 1) ? right : left;
-                    if (fabs(sample) > fabs(peak)) { peak = zero ? fabs(sample) : sample; }
+                while (remaining > 0) {
+                    size_t nread = sox_read(audio, buf.data(), static_cast<size_t>(std::min<uint64_t>(remaining, buf.size())));
+                    nread -= nread % channels; // whole sample frames only
+                    if (nread == 0) {
+                        eof = true;
+                        break;
+                    }
+                    gotSamples = true;
+                    remaining -= nread;
+                    for (size_t i = 0; i < nread; ++i) {
+                        SOX_SAMPLE_LOCALS;
+                        double sample = SOX_SAMPLE_TO_FLOAT_64BIT(buf[i],);
+                        // the frame's peak: max |sample| with zero, else the signed sample of largest magnitude
+                        double& peak = (i & 1) ? right : left;
+                        if (fabs(sample) > fabs(peak)) { peak = zero ? fabs(sample) : sample; }
+                    }
+                }
+                if (eof && !gotSamples) {
+                    break; // end of file: no samples left for this frame
                 }
 
                 if (fabs(left)>maxX) { maxX = fabs(left); }
                 if (fabs(right)>maxY) { maxY = fabs(right); }
-
-                int frame = 0;
-                double secs = start_secs + blocks * block_period;
-                frame = (secs*fps)+1;
-
-                if (frame>lastFrame) {
-                    result.push_back({frame, left, right});
-                    if (!success) { success = true; }
-                }
-                lastFrame = frame;
-                if (nread < block_size) {
-                    break; // end of file
+                result.push_back({frame, left, right});
+                success = true;
+                if (eof) {
+                    break; // end of file within this frame
                 }
             }
         }
