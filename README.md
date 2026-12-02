@@ -112,6 +112,27 @@ A test of a contract (every plug-in loads and renders, the readers' render windo
 The drivers that run the cases (``hostdemo.cmake``, ``reader_window.cmake``, ``reader_malformed.cmake``, ...) and the sample generator ``make_samples.cpp`` are in ``tests/common/``; the header of each driver describes its format and options.
 A new test needs the label of its directory, set with ``set_tests_properties(<test> PROPERTIES LABELS functional)`` (or ``regression``) in ``CMakeLists.txt``, and the configure fails on a test without one: CI runs ``ctest -L functional`` and ``ctest -L regression`` as two steps, and both must pass.
 
+### Natron's testing bundles
+
+Natron's CI can test Natron with the ``Arena.ofx`` bundles of openfx-arena's [``natron_testing``](https://github.com/NatronGitHub/openfx-arena/releases/tag/natron_testing) pre-release, as it does with openfx-io's and openfx-misc's. They are built by [``natron-testing.yml``](.github/workflows/natron-testing.yml) every Saturday and on demand (not for pull requests), with Natron's prebuilt SDKs, as Natron's own packages are ([NatronGitHub/Natron#2156](https://github.com/NatronGitHub/Natron/issues/2156)). Only runs of master publish, and only the bundles whose tests passed:
+
+| Stable asset | Platform | Built with |
+|--------------|----------|------------|
+| ``openfx-arena-build-rocky9-testing.zip`` | Linux x86_64 | Natron's Linux SDK, in a ``rockylinux/rockylinux:9`` container |
+| ``openfx-arena-build-rocky9_aarch64-testing.zip`` | Linux aarch64 | the same |
+| ``openfx-arena-build-windows_ucrt64-testing.zip`` | Windows x86-64 | MSYS2 UCRT64 and Natron's package repository |
+| ``openfx-arena-build-macos-testing.zip`` | macOS arm64, 14.0 and later | Natron's macOS SDK |
+| ``openfx-arena-build-macos_x86_64-testing.zip`` | macOS x86_64, 14.0 and later | the same |
+
+Each build is also published as ``openfx-arena-master-<OS>-<arch>-<YYYYMMDD>-<sha>.zip``, with its tests log and build key, for 30 days (the two newest of each platform are kept). Each zip holds ``Arena.ofx.bundle``, with the libraries it needs and their licences in ``Contents/Resources/Licenses`` (``LIBRARIES.txt`` gives the package of each library), and a ``README.txt``.
+
+The workflow depends on these names and paths of Natron's, which it checks (a missing Linux or macOS SDK skips that build, with a notice):
+- Linux: the newest ``natron-sdk-linux-<arch>-<hash>.tar.zst`` of the [``linux-sdk``](https://github.com/NatronGitHub/Natron/releases/tag/linux-sdk) release, unpacked to ``/opt/Natron-sdk``, with ``natron-sdk-setup.sh``, ``natron-sdk-env.sh``, ``natron-sdk.txt`` and ImageMagick 7 Q32 HDRI in ``magick7``; ``SYSTEM_LIBS_RE`` in ``tools/jenkins/build-Linux-installer.sh`` (the libraries left to the system); and the licence texts of ``tools/license/components``, shipped for the SDK's libraries;
+- Windows: ``natron_package_repo-<version>.zip`` of the [``windows-mingw-package-repo``](https://github.com/NatronGitHub/Natron/releases/tag/windows-mingw-package-repo) release, at the version of ``tools/MINGW-packages/windows_pacman_repo_version.txt``, installed by ``install_natron_pacman_repo.sh``, and its ``natron_imagemagick`` package;
+- macOS: the newest ``natron-sdk-macos-<arch>-<key>.tar.zst`` of the [``macos-sdk``](https://github.com/NatronGitHub/Natron/releases/tag/macos-sdk) release, restored into ``/opt/local`` by ``macos_sdk.sh``, with ImageMagick 7 in ``/opt/local/lib/ImageMagick7``.
+
+Natron's scripts (``sdk_release.sh``, ``macos_sdk.sh``, ``install_natron_pacman_repo.sh``, the reusable ``weekly_release.yml`` that publishes) are used at one Natron commit: when Natron changes one of the above, bump ``NATRON_CI``, the ``uses:`` line of the ``publish`` job and its ``script_ref`` together.
+
 ## License
 
 openfx-arena is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 (or later) as published by the Free Software Foundation.
