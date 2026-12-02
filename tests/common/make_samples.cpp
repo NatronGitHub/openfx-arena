@@ -3,7 +3,7 @@
 // ReadPSD, BMP for ReadMisc), libzip (OpenRaster and Krita documents around the PNG), and
 // a hand-written one-page PDF for ReadPDF, and an identity Hald CLUT (512x512) for
 // HaldCLUT, which would otherwise download one. The sample_xy files are for tests/common/reader_window.cmake,
-// the bad_ files for tests/common/reader_malformed.cmake (and bad_corrupt.psd for reader_window.cmake).
+// the bad_ files for tests/common/reader_malformed.cmake (and bad_corrupt.psd and sample_half.psd for reader_window.cmake).
 #include <Magick++.h>
 #include <zip.h>
 
@@ -213,6 +213,9 @@ int main(int argc, char** argv)
         image.write(dir + "/sample.png");
         image.write(dir + "/sample.psd");
         image.write(dir + "/sample.bmp");
+        // another size, for the sequence case of tests/common/reader_window.cmake (#320)
+        image.resize(Magick::Geometry(kWidth / 2, kHeight / 2));
+        image.write(dir + "/sample_half.psd");
         Magick::Image hald;
         hald.read("hald:8");
         hald.depth(8);
