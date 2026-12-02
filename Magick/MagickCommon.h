@@ -9,6 +9,7 @@
 #undef IsNaN
 #endif
 #include "ofxsImageEffect.h"
+#include "ofxsMacros.h"
 #include "ofxsMultiThread.h"
 
 // The openmp param of the ImageMagick plug-ins: secret and ignored (#261, #266), kept so that old
@@ -103,6 +104,28 @@ private:
     }
 
     const bool _counted;
+};
+
+// The base of the ImageMagick filters (MagickPluginHelperBase and the filters that render by
+// themselves): their output is premultiplied, since they composite ImageMagick's straight colour
+// over black and copy its alpha back, whatever the source's premultiplication. Say so in the clip
+// preferences (#321): by default the output takes the label of the inputs ("unpremultiplied if
+// any of the inputs are unpremultiplied", OFX 1.5.1, ofxClipPreferences.rst), so that the nodes
+// that follow (the (Un)premult checkbox of a colour node, a writer) took it as unpremultiplied.
+// A filter that overrides getClipPreferences must call MagickFilterEffect::getClipPreferences.
+class MagickFilterEffect
+    : public OFX::ImageEffect
+{
+public:
+    explicit MagickFilterEffect(OfxImageEffectHandle handle)
+        : OFX::ImageEffect(handle)
+    {
+    }
+
+    virtual void getClipPreferences(OFX::ClipPreferencesSetter &clipPreferences) OVERRIDE
+    {
+        clipPreferences.setOutputPremultiplication(OFX::eImagePreMultiplied);
+    }
 };
 
 #endif // MagickCommon_h

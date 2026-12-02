@@ -22,7 +22,7 @@
 using namespace OFX;
 
 MagickPluginHelperBase::MagickPluginHelperBase(OfxImageEffectHandle handle)
-    : ImageEffect(handle)
+    : MagickFilterEffect(handle)
     , _dstClip(NULL)
     , _srcClip(NULL)
     , _matte(NULL)

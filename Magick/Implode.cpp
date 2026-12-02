@@ -58,7 +58,7 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-class ImplodePlugin : public OFX::ImageEffect
+class ImplodePlugin : public MagickFilterEffect
 {
 public:
     ImplodePlugin(OfxImageEffectHandle handle, bool unpremultSrc);
@@ -75,7 +75,7 @@ private:
 };
 
 ImplodePlugin::ImplodePlugin(OfxImageEffectHandle handle, bool unpremultSrc)
-: OFX::ImageEffect(handle)
+: MagickFilterEffect(handle)
 , unpremultSrc_(unpremultSrc)
 , dstClip_(NULL)
 , srcClip_(NULL)
@@ -323,7 +323,7 @@ ImageEffect* ImplodePluginFactory<majorVersion>::createInstance(OfxImageEffectHa
 static ImplodePluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // version 2, kept so that existing projects render as before
-static ImplodePluginFactory<2> p2(kPluginIdentifier, 3);
+static ImplodePluginFactory<2> p2(kPluginIdentifier, 4);
 mRegisterPluginFactoryInstance(p2)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

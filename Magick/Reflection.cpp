@@ -68,7 +68,7 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-class ReflectionPlugin : public OFX::ImageEffect
+class ReflectionPlugin : public MagickFilterEffect
 {
 public:
     ReflectionPlugin(OfxImageEffectHandle handle, bool unpremultSrc);
@@ -87,7 +87,7 @@ private:
 };
 
 ReflectionPlugin::ReflectionPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
-: OFX::ImageEffect(handle)
+: MagickFilterEffect(handle)
 , unpremultSrc_(unpremultSrc)
 , dstClip_(NULL)
 , srcClip_(NULL)
@@ -500,7 +500,7 @@ ImageEffect* ReflectionPluginFactory<majorVersion>::createInstance(OfxImageEffec
 static ReflectionPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // version 3, kept so that existing projects render as before
-static ReflectionPluginFactory<3> p3(kPluginIdentifier, 2);
+static ReflectionPluginFactory<3> p3(kPluginIdentifier, 3);
 mRegisterPluginFactoryInstance(p3)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

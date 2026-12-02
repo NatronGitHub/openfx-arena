@@ -68,7 +68,7 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-class EdgesPlugin : public OFX::ImageEffect
+class EdgesPlugin : public MagickFilterEffect
 {
 public:
     EdgesPlugin(OfxImageEffectHandle handle, bool unpremultSrc);
@@ -87,7 +87,7 @@ private:
 };
 
 EdgesPlugin::EdgesPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
-: OFX::ImageEffect(handle)
+: MagickFilterEffect(handle)
 , unpremultSrc_(unpremultSrc)
 , dstClip_(NULL)
 , srcClip_(NULL)
@@ -498,7 +498,7 @@ ImageEffect* EdgesPluginFactory<majorVersion>::createInstance(OfxImageEffectHand
 static EdgesPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // version 2, kept so that existing projects render as before
-static EdgesPluginFactory<2> p2(kPluginIdentifier, 0);
+static EdgesPluginFactory<2> p2(kPluginIdentifier, 1);
 mRegisterPluginFactoryInstance(p2)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

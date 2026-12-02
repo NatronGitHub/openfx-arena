@@ -1,7 +1,7 @@
 # Render plug-ins with openfx's hostDemo and check what they drew, where a successful render
 # (tests/common/hostdemo.cmake) doesn't show the bug: from hostDemo's --report (the output size,
-# crc32 and the mean of each component) and the alpha of the output image (a PFM). The cases,
-# each with its issue, are in tests/regression/hostdemo/checks.cmake.
+# crc32, the mean of each component, and the clip preferences) and the alpha of the output image
+# (a PFM). The cases, each with its issue, are in tests/regression/hostdemo/checks.cmake.
 #
 #   cmake -DHOSTDEMO=<hostDemo> -DPLUGIN_PATH=<dir with Arena.ofx.bundle> -DOCIO=<config.ocio>
 #         -DWORK=<dir> -DSAMPLES=<dir> [-DCACHE=<dir>] [-DCASES=<files>] -P render_checks.cmake
@@ -29,9 +29,9 @@ test_cache("${CACHE}")
 
 set(_failed 0)
 # render(<name> <identifier> <major> <context> [hostDemo arguments...]): renders t=0 (the first
-# view) to <WORK>/<name>, and sets _w, _h, _crc, _mean (the list of the mean of each component)
-# and _alpha (the alpha PFM); _w is empty if the render failed. A macro parses its arguments again:
-# they must have no backslash (pass CMake paths, not native() ones)
+# view) to <WORK>/<name>, and sets _w, _h, _crc, _mean (the list of the mean of each component),
+# _alpha (the alpha PFM) and _json (the report); _w is empty if the render failed. A macro parses
+# its arguments again: they must have no backslash (pass CMake paths, not native() ones)
 macro(render _name _id _major _ctx)
   set(_prefix "${WORK}/${_name}")
   native(_nprefix "${_prefix}")
@@ -98,6 +98,19 @@ macro(border_is_clear _name)
       else()
         message("ok   ${_name}: ${_w}x${_h}, the border is clear")
       endif()
+    endif()
+  endif()
+endmacro()
+
+# output_is_premultiplied(<name>): the last render() labels its output premultiplied
+macro(output_is_premultiplied _name)
+  if(NOT _w STREQUAL "")
+    string(JSON _premult GET "${_json}" clipPreferences outputPremultiplication)
+    if(NOT _premult STREQUAL "OfxImageAlphaPremultiplied")
+      message("FAIL ${_name}: the output is labelled ${_premult}")
+      math(EXPR _failed "${_failed} + 1")
+    else()
+      message("ok   ${_name}: the output is labelled premultiplied")
     endif()
   endif()
 endmacro()

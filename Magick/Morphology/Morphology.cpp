@@ -287,7 +287,7 @@ ImageEffect* MorphologyPluginFactory<majorVersion>::createInstance(OfxImageEffec
 static MorphologyPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // version 1, kept so that existing projects render as before
-static MorphologyPluginFactory<1> p1(kPluginIdentifier, 0);
+static MorphologyPluginFactory<1> p1(kPluginIdentifier, 1);
 mRegisterPluginFactoryInstance(p1)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

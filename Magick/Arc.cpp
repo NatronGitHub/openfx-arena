@@ -78,7 +78,7 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-class ArcPlugin : public OFX::ImageEffect
+class ArcPlugin : public MagickFilterEffect
 {
 public:
     ArcPlugin(OfxImageEffectHandle handle, bool unpremultSrc);
@@ -99,7 +99,7 @@ private:
 };
 
 ArcPlugin::ArcPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
-: OFX::ImageEffect(handle)
+: MagickFilterEffect(handle)
 , unpremultSrc_(unpremultSrc)
 , dstClip_(NULL)
 , srcClip_(NULL)
@@ -495,7 +495,7 @@ ImageEffect* ArcPluginFactory<majorVersion>::createInstance(OfxImageEffectHandle
 static ArcPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // version 4, kept so that existing projects render as before
-static ArcPluginFactory<4> p4(kPluginIdentifier, 2);
+static ArcPluginFactory<4> p4(kPluginIdentifier, 3);
 mRegisterPluginFactoryInstance(p4)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

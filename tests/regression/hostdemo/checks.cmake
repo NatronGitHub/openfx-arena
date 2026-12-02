@@ -1,5 +1,5 @@
 # The cases of regression_render_checks (tests/common/render_checks.cmake, which defines render()
-# and border_is_clear()): past bugs that rendered without an error, so that the renders of
+# and the checks): past bugs that rendered without an error, so that the renders of
 # tests/regression/hostdemo/arena.txt can't show them. Each case names its issue.
 
 # TextOFX 7, Auto size with a stroke: the RoD has a margin of one stroke width around the text,
@@ -62,3 +62,13 @@ if(NOT _w STREQUAL "")
     message("ok   readcdr_dpi0: 8x12")
   endif()
 endif()
+
+# The ImageMagick filters: their output is premultiplied (composited over black), and must be
+# labelled so whatever the input: it took the label of an unpremultiplied input (hostDemo's
+# inputs are unpremultiplied), so that the nodes that follow (a colour node's (Un)premult, a
+# writer) took it as unpremultiplied (#321). Swirl renders through MagickPluginHelper,
+# Reflection by itself.
+render(premult_swirl net.fxarena.openfx.Swirl 3 filter -i Source=rod:0,0,64,48)
+output_is_premultiplied(premult_swirl)
+render(premult_reflection net.fxarena.openfx.Reflection 4 filter -i Source=rod:0,0,64,48)
+output_is_premultiplied(premult_reflection)

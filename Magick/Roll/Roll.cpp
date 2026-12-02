@@ -136,7 +136,7 @@ RollPluginFactory<majorVersion>::createInstance(OfxImageEffectHandle handle, Con
 static RollPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // version 2, kept so that existing projects render as before
-static RollPluginFactory<2> p2(kPluginIdentifier, 9);
+static RollPluginFactory<2> p2(kPluginIdentifier, 10);
 mRegisterPluginFactoryInstance(p2)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

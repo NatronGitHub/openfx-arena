@@ -70,7 +70,7 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-class TilePlugin : public OFX::ImageEffect
+class TilePlugin : public MagickFilterEffect
 {
 public:
     TilePlugin(OfxImageEffectHandle handle, bool unpremultSrc);
@@ -90,7 +90,7 @@ private:
 };
 
 TilePlugin::TilePlugin(OfxImageEffectHandle handle, bool unpremultSrc)
-: OFX::ImageEffect(handle)
+: MagickFilterEffect(handle)
 , unpremultSrc_(unpremultSrc)
 , dstClip_(NULL)
 , srcClip_(NULL)
@@ -465,7 +465,7 @@ ImageEffect* TilePluginFactory<majorVersion>::createInstance(OfxImageEffectHandl
 static TilePluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // version 3, kept so that existing projects render as before
-static TilePluginFactory<3> p3(kPluginIdentifier, 2);
+static TilePluginFactory<3> p3(kPluginIdentifier, 3);
 mRegisterPluginFactoryInstance(p3)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

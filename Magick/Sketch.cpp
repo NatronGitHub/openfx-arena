@@ -57,7 +57,7 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-class SketchPlugin : public OFX::ImageEffect
+class SketchPlugin : public MagickFilterEffect
 {
 public:
     SketchPlugin(OfxImageEffectHandle handle, bool unpremultSrc);
@@ -74,7 +74,7 @@ private:
 };
 
 SketchPlugin::SketchPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
-: OFX::ImageEffect(handle)
+: MagickFilterEffect(handle)
 , unpremultSrc_(unpremultSrc)
 , dstClip_(NULL)
 , srcClip_(NULL)
@@ -319,7 +319,7 @@ ImageEffect* SketchPluginFactory<majorVersion>::createInstance(OfxImageEffectHan
 static SketchPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // version 2, kept so that existing projects render as before
-static SketchPluginFactory<2> p2(kPluginIdentifier, 2);
+static SketchPluginFactory<2> p2(kPluginIdentifier, 3);
 mRegisterPluginFactoryInstance(p2)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

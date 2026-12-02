@@ -453,6 +453,8 @@ public:
     /* override the time domain action, only for the general context */
     virtual bool getTimeDomain(OfxRangeD &range) OVERRIDE FINAL;
 
+    virtual void getClipPreferences(OFX::ClipPreferencesSetter &clipPreferences) OVERRIDE FINAL;
+
     std::string textFromFile(std::string filename);
     void loadSRT();
     void resetCenter(double time);
@@ -1975,6 +1977,16 @@ bool TextFXPlugin::getRegionOfDefinition(const OFX::RegionOfDefinitionArguments 
     }
 
     return true;
+}
+
+// The output is premultiplied (cairo's ARGB32), but without clip preferences it takes the label of
+// the Source ("unpremultiplied if any of the inputs are unpremultiplied", OFX 1.5.1,
+// ofxClipPreferences.rst) (#321). Version 6 keeps that, for old projects.
+void TextFXPlugin::getClipPreferences(OFX::ClipPreferencesSetter &clipPreferences)
+{
+    if (_v7) {
+        clipPreferences.setOutputPremultiplication(OFX::eImagePreMultiplied);
+    }
 }
 
 bool TextFXPlugin::getTimeDomain(OfxRangeD &range)

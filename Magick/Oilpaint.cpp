@@ -48,7 +48,7 @@ using namespace OFX;
 
 OFXS_NAMESPACE_ANONYMOUS_ENTER
 
-class OilpaintPlugin : public OFX::ImageEffect
+class OilpaintPlugin : public MagickFilterEffect
 {
 public:
     OilpaintPlugin(OfxImageEffectHandle handle, bool unpremultSrc);
@@ -63,7 +63,7 @@ private:
 };
 
 OilpaintPlugin::OilpaintPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
-: OFX::ImageEffect(handle)
+: MagickFilterEffect(handle)
 , unpremultSrc_(unpremultSrc)
 , dstClip_(NULL)
 , srcClip_(NULL)
@@ -274,7 +274,7 @@ ImageEffect* OilpaintPluginFactory<majorVersion>::createInstance(OfxImageEffectH
 static OilpaintPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
 // version 2, kept so that existing projects render as before
-static OilpaintPluginFactory<2> p2(kPluginIdentifier, 1);
+static OilpaintPluginFactory<2> p2(kPluginIdentifier, 2);
 mRegisterPluginFactoryInstance(p2)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT
