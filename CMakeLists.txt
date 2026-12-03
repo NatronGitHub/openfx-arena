@@ -340,6 +340,20 @@ target_include_directories(Arena PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/lodepng")
 target_link_libraries(Arena PRIVATE openfx::Support ${ARENA_LIBRARIES})
 ofx_target_openmp(Arena)
+# On Linux, Arena keeps the OpenMP runtime loaded after it unloads (ofxsPinOpenMPRuntime()), which
+# only works if Arena itself is built with OpenMP: without it, the OpenMP runtime of an ImageMagick
+# built with OpenMP may unload with Arena while its worker threads still run, and a host that
+# unloads Arena after a multi-threaded render may crash (#329). Natron's builds use OpenMP. Linux
+# only, as the pinning of #328 (with MinGW, it would keep Arena.ofx itself loaded).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND ARENA_MAGICK_OPENMP AND NOT TARGET OpenMP::OpenMP_CXX)
+  if(OFX_USE_OPENMP)
+    set(_arena_openmp_fix "Install the compiler's OpenMP runtime (libgomp with gcc, libomp with clang) to avoid this.")
+  else()
+    set(_arena_openmp_fix "Build with OpenMP (-DOFX_USE_OPENMP=ON) to avoid this.")
+  endif()
+  message(WARNING "Arena is built without OpenMP but ImageMagick uses OpenMP: a host that unloads Arena.ofx after a multi-threaded render may crash. ${_arena_openmp_fix}")
+  unset(_arena_openmp_fix)
+endif()
 # ImageMagick's -lomp needs the directory of libomp: with Apple clang, ofx_target_openmp() puts
 # the libomp it links on the link path. Otherwise (OFX_USE_OPENMP=OFF, no libomp found, or
 # another compiler, e.g. MacPorts clang, which links libomp by full path): next to

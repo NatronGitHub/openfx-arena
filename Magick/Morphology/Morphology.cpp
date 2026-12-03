@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <iomanip>
 #include <locale>
 #include <sstream>
 #include <string>
@@ -38,10 +39,35 @@ OFXS_NAMESPACE_ANONYMOUS_ENTER
 
 #define kParamKernel "kernel"
 #define kParamKernelLabel "kernel"
-#define kParamKernelHint "Kernel used for Morphology, see https://imagemagick.org/Usage/morphology/#basic.\nIn previews below full size (proxy, viewer zoom), the sizes of the named kernels (the radius in Octagon:3, the radius and sigma in Gaussian:0x2) are scaled so that the preview matches the final render. User-defined matrices, and named kernels given without sizes (their default size), are not scaled."
+#define kParamKernelHint "Kernel used for Morphology, see https://imagemagick.org/Usage/morphology/#basic.\nIn previews below full size (proxy, viewer zoom), the sizes of the named kernels (the radius in Octagon:3, the radius and sigma in Gaussian:0x2) are scaled so that the preview matches the final render. With the Distance and IterativeDistance methods, the distance per pixel of the Chebyshev, Manhattan, Octagonal and Euclidean kernels (the 50% in Euclidean:4x50%, or the default 100 when no scale is given) is scaled too. User-defined matrices, and the other named kernels given without sizes (their default size), are not scaled."
 #define kParamKernelDefault "Octagon:3"
 
-// The leading arguments of the ImageMagick named kernel name (as in "name:args",
+const char* const kSpaces = " \t\r\n";
+
+// The name of a kernel of a kernel list: what precedes colon in item, without the spaces around
+// it, in lower case; empty if there is none.
+std::string
+kernelName(const std::string& item, std::string::size_type colon)
+{
+    const std::string::size_type first = item.find_first_not_of(kSpaces);
+    if (first >= colon) {
+        return std::string();
+    }
+    const std::string::size_type last = item.find_last_not_of(kSpaces, colon - 1);
+    std::string name = item.substr(first, last + 1 - first);
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return name;
+}
+
+// The distance kernels (name in lower case): their values are the distance to the centre times
+// their scale argument, the distance per pixel.
+bool
+isDistanceKernel(const std::string& name)
+{
+    return name == "chebyshev" || name == "manhattan" || name == "octagonal" || name == "euclidean";
+}
+
+// The leading arguments of the ImageMagick named kernel name (in lower case, as in "name:args",
 // https://imagemagick.org/Usage/morphology/#kernel) that are sizes in pixels: first the radii (or
 // width and height), then the sigmas. The scale and angle arguments that follow are not sizes. No
 // sizes for the other kernels (the fixed 3x3 ones, unknown names), which keep their arguments.
@@ -55,12 +81,10 @@ struct KernelSizes
 };
 
 KernelSizes
-kernelSizeArgs(std::string name, const std::string& args)
+kernelSizeArgs(const std::string& name, const std::string& args)
 {
-    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (name == "square" || name == "diamond" || name == "octagon" || name == "plus" || name == "cross" ||
-        name == "chebyshev" || name == "manhattan" || name == "octagonal" || name == "euclidean" ||
-        name == "binomial") {
+        isDistanceKernel(name) || name == "binomial") {
         return {1, 0, false}; // radius[,scale]
     }
     if (name == "disk") {
@@ -91,13 +115,11 @@ scaleKernelItem(const std::string& item, double scale)
     if (colon == std::string::npos) {
         return item;
     }
-    const char* const spaces = " \t\r\n";
-    const std::string::size_type first = item.find_first_not_of(spaces);
-    if (first >= colon) {
+    const std::string name = kernelName(item, colon);
+    if (name.empty()) {
         return item;
     }
-    const std::string::size_type last = item.find_last_not_of(spaces, colon - 1);
-    const KernelSizes sizes = kernelSizeArgs(item.substr(first, last + 1 - first), item.substr(colon + 1));
+    const KernelSizes sizes = kernelSizeArgs(name, item.substr(colon + 1));
 
     // the size arguments: digits, with at most one '.' (not strtod, which reads "0x1" as hex)
     struct Number
@@ -159,6 +181,78 @@ scaleKernelItem(const std::string& item, double scale)
     return scaled;
 }
 
+// ImageMagick's scale of the distance kernels when none is given (ParseKernelName())
+const double kDistanceKernelDefaultScale = 100.;
+
+// value as a decimal number, without an exponent: in a geometry, the '+' of "2e+06" also starts
+// an offset
+std::string
+decimal(double value)
+{
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::fixed << std::setprecision(6) << value;
+    std::string text = out.str();
+    text.erase(text.find_last_not_of('0') + 1);
+    if (!text.empty() && text.back() == '.') {
+        text.pop_back();
+    }
+    return text;
+}
+
+// One kernel of scaleKernel(), for the Distance and IterativeDistance methods (#334): the
+// distance per pixel of a distance kernel ("name[:radius][{x|,}arg[%|!]]") is that of the final
+// render (scale is the render scale, arg the kernel's scale argument), i.e. arg is:
+// - a value (ImageMagick's units, kDistanceKernelDefaultScale if it is not given), or with '%' a
+//   percentage of the range: divided by the render scale;
+// - with '!', the distance in pixels at which the range is reached (QuantumRange/(arg+1) per
+//   pixel): arg+1 is multiplied by the render scale.
+// The radius is left to scaleKernelItem(). Without a radius, the radius 0 (ImageMagick's default)
+// is inserted before arg, so that scaleKernelItem() doesn't take arg for the radius; with '%', arg
+// as written, since ParseGeometry() then takes arg as the radius too. The other kernels are
+// unchanged.
+std::string
+scaleDistanceKernelItem(const std::string& item, double scale)
+{
+    const std::string::size_type colon = std::min(item.find(':'), item.size());
+    if (!isDistanceKernel(kernelName(item, colon))) {
+        return item;
+    }
+    // as ImageMagick's ParseKernelName() and ParseGeometry() read the arguments: the spaces, ','
+    // and ':' after the name are skipped, the radius ends at a separator, and the flags apply
+    // wherever they are
+    const std::string args = colon < item.size() ? item.substr(colon + 1) : std::string();
+    const std::string::size_type begin = std::min(args.find_first_not_of(" \t\r\n,:"), args.size());
+    const std::string::size_type separator = std::min(args.find_first_of("xX,/:", begin), args.size());
+    std::string::size_type i = std::min(args.find_first_not_of(kSpaces, separator + 1), args.size());
+    std::string::size_type j = i;
+    while (j < args.size() && (std::isdigit(static_cast<unsigned char>(args[j])) || args[j] == '.')) {
+        ++j;
+    }
+    const bool percent = args.find('%') != std::string::npos;
+    std::string radius = args.substr(begin, separator - begin);
+    if (radius.find_first_not_of(kSpaces) == std::string::npos) {
+        radius = separator < args.size() && percent ? args.substr(i, j - i) : std::string("0");
+    }
+    double value = kDistanceKernelDefaultScale;
+    if (separator < args.size()) {
+        std::istringstream in(args.substr(i, j - i));
+        in.imbue(std::locale::classic());
+        if (!(in >> value)) {
+            return item; // not a number (e.g. an offset): leave it to ImageMagick
+        }
+    } else if (percent || args.find('!') != std::string::npos) {
+        return item; // a flag without a scale: ImageMagick ignores it, a scale added here would not
+    }
+    const std::string scaled = decimal(args.find('!') != std::string::npos ? std::max(0., (value + 1.) * scale - 1.)
+                                       : value / scale);
+    if (separator < args.size()) {
+        return item.substr(0, colon + 1) + args.substr(0, begin) + radius + args.substr(separator, i - separator) +
+               scaled + args.substr(j);
+    }
+    return item.substr(0, colon) + ':' + args.substr(0, begin) + radius + 'x' + scaled;
+}
+
 // kernel (a list separated by ';') at the render scale scale (#322): the sizes of its named
 // kernels are multiplied by scale, so that a preview matches the final render. ImageMagick
 // replaces a radius below 1 by its default (3 for Rectangle, about 4.3 for Disk, one computed
@@ -166,9 +260,10 @@ scaleKernelItem(const std::string& item, double scale)
 // (0 is "auto") is unchanged; the radii that ImageMagick truncates are rounded to the nearest
 // integer, so that a Square stays centred. Ring and Peaks keep at least 1 for their outer radius
 // only (their inner radius may be below 1, and equal radii make an empty ring). A sigma is not
-// clamped. The rest is unchanged.
+// clamped. With distance (the Distance and IterativeDistance methods), the distance per pixel of
+// the distance kernels is scaled too (scaleDistanceKernelItem()). The rest is unchanged.
 std::string
-scaleKernel(const std::string& kernel, double scale)
+scaleKernel(const std::string& kernel, double scale, bool distance)
 {
     std::string scaled;
     std::string::size_type start = 0;
@@ -178,7 +273,8 @@ scaleKernel(const std::string& kernel, double scale)
         if (start > 0) {
             scaled += ';';
         }
-        scaled += scaleKernelItem(kernel.substr(start, end - start), scale);
+        const std::string item = kernel.substr(start, end - start);
+        scaled += scaleKernelItem(distance ? scaleDistanceKernelItem(item, scale) : item, scale);
         start = end + 1;
     } while (end < kernel.size());
     return scaled;
@@ -208,10 +304,6 @@ public:
         _iterations->getValueAtTime(args.time, iterations);
         _method->getValueAtTime(args.time, methodValue);
         _kernel->getValueAtTime(args.time, kernel);
-        if (args.renderScale.x != 1.) {
-            kernel = scaleKernel(kernel, args.renderScale.x);
-        }
-
         MagickCore::MorphologyMethod method = MagickCore::UndefinedMorphology;
         switch (methodValue) {
         case 0:
@@ -282,6 +374,10 @@ public:
             break;
         default:
             method = MagickCore::UndefinedMorphology;
+        }
+        if (args.renderScale.x != 1.) {
+            kernel = scaleKernel(kernel, args.renderScale.x,
+                                 method == MagickCore::DistanceMorphology || method == MagickCore::IterativeDistanceMorphology);
         }
 #if MagickLibVersion >= 0x700
         // IM7 applies every method to alpha too (Distance made the output transparent). IM6 did
