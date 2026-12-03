@@ -31,12 +31,10 @@
 #define CMS_NO_REGISTER_KEYWORD
 #include <lcms2.h>
 #include <dirent.h>
-#ifdef _WIN32
-#define lstat stat // MinGW has no lstat()
-#endif
 #include <ofxNatron.h>
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <memory>
@@ -372,6 +370,20 @@ struct ProDir {
     bool exists;
     time_t mtime;
 };
+// MinGW has no lstat(): pathLstat() follows links there
+static int
+pathLstat(const char* path, struct stat* sb)
+{
+#ifdef _WIN32
+    return stat(path, sb);
+#else
+    return lstat(path, sb);
+#endif
+}
+// subfolder levels scanned below each profile folder: on Windows, pathLstat() follows junctions,
+// so a junction loop would otherwise make the scan endless
+static const unsigned int kProDirMaxDepth = 8;
+
 static std::mutex gProFilesMutex;
 static std::vector<ProDir> gProDirs; // empty: not scanned yet
 static std::vector<ProFile> gProFiles;
@@ -396,15 +408,31 @@ static void
 _scanProFiles()
 {
     std::vector<std::string> paths;
+#ifdef _WIN32
+    // the Windows directory, not "\\Windows", which is on the current drive
+    if (const char* root = std::getenv("SystemRoot")) {
+        paths.push_back(std::string(root) + "\\System32\\spool\\drivers\\color\\");
+    }
+#else
     paths.push_back("/usr/share/color/icc/");
-    paths.push_back("\\Windows\\system32\\spool\\drivers\\color\\");
+#endif
+#ifdef __APPLE__
+    // ColorSync's user, local and system profiles (the system ones include sRGB): a description
+    // found in two of these folders is taken from the first; their subfolders are scanned after all
+    // of them
+    if (const char* home = std::getenv("HOME")) {
+        paths.push_back(std::string(home) + "/Library/ColorSync/Profiles/");
+    }
     paths.push_back("/Library/ColorSync/Profiles/");
-    // TODO also add homedirs
+    paths.push_back("/System/Library/ColorSync/Profiles/");
+#endif
+    // TODO the Linux home directories (~/.local/share/icc, ~/.color/icc)
 
     // get subfolders
     // built in locals and swapped in at the end, so that an exception leaves the cache stale, not a
     // partial list marked up to date
     std::vector<ProDir> proDirs;
+    std::vector<unsigned int> depths(paths.size(), 0); // the subfolder level of each path
     for (unsigned int i = 0; i < paths.size(); i++) {
         // stat before the first read: a change during the scan then makes the next call rescan,
         // unless it happens within the same second as the stat (st_mtime is in seconds)
@@ -423,9 +451,12 @@ _scanProFiles()
                 std::string proFile = dirp->d_name;
                 path << paths[i] << proFile;
                 struct stat sb;
-                if (lstat(path.str().c_str(), &sb) == 0 && S_ISDIR(sb.st_mode)) { // don't follow links: cycles
-                    if (proFile !="." && proFile != "..")
+                // don't follow links (except on Windows): cycles
+                if (depths[i] < kProDirMaxDepth && pathLstat(path.str().c_str(), &sb) == 0 && S_ISDIR(sb.st_mode)) {
+                    if (proFile !="." && proFile != "..") {
                         paths.push_back(path.str()+"/");
+                        depths.push_back(depths[i] + 1);
+                    }
                 }
             }
         }
