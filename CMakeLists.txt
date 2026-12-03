@@ -111,6 +111,13 @@ endif()
 # MSVC checks it with #pragma detect_mismatch), so it is set for the whole tree, before
 # add_subdirectory(OpenFX).
 add_compile_definitions(OFXS_HAVE_DRAWSUITE=1)
+# MinGW: ImageMagick's magick-config.h (from Magick++.h) defines _FILE_OFFSET_BITS 64, but
+# <sys/types.h> may already have fixed off_t at 32 bits before it, and <sys/stat.h> then pairs a
+# 48-byte struct stat with stat() = stat64(), which writes 56 bytes into it. Set it in every
+# translation unit, before any header.
+if(MINGW)
+  add_compile_definitions(_FILE_OFFSET_BITS=64)
+endif()
 add_subdirectory(OpenFX EXCLUDE_FROM_ALL)
 
 

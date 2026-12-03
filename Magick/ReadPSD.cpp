@@ -31,15 +31,15 @@
 #define CMS_NO_REGISTER_KEYWORD
 #include <lcms2.h>
 #include <dirent.h>
-#ifdef _WIN32
-#define lstat stat // MinGW has no lstat()
-#endif
 #include <ofxNatron.h>
 #include <algorithm>
+#include <array>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
-#include <limits>
+#include <initializer_list>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #define kPluginName "ReadPSD"
@@ -76,28 +76,31 @@
 #define kParamICCInHint "ICC input profile\n\nIf profile colorspace differs from image colorspace then a colorspace convert will happen."
 #define kParamICCInSelected "iccInSelected"
 
+// the default output and RGB profile: the descriptions of sRGB, as colord, as macOS, Windows and
+// most others, and as ghostscript name it (the menus default to the first one found)
+#define kParamICCSRGBNames { "sRGB", "sRGB IEC61966-2.1", "Artifex Software sRGB ICC Profile" }
 #define kParamICCOut "iccOut"
 #define kParamICCOutLabel "Output color profile"
 #define kParamICCOutHint "ICC RGB output profile\n\nIf image is CMYK/GRAY a colorspace convert will happen."
-#define kParamICCOutDefault "sRGB"
+#define kParamICCOutDefault kParamICCSRGBNames
 #define kParamICCOutSelected "iccOutSelected"
 
 #define kParamICCRGB "iccRGB"
 #define kParamICCRGBLabel "Default RGB profile"
 #define kParamICCRGBHint "Default RGB profile\n\nUsed when a RGB image is missing an embedded color profile."
-#define kParamICCRGBDefault "sRGB"
+#define kParamICCRGBDefault kParamICCSRGBNames
 #define kParamICCRGBSelected "iccRGBSelected"
 
 #define kParamICCCMYK "iccCMYK"
 #define kParamICCCMYKLabel "Default CMYK profile"
 #define kParamICCCMYKHint "Default CMYK profile\n\nUsed when a CMYK image is missing an embedded color profile."
-#define kParamICCCMYKDefault "U.S. Web Coated"
+#define kParamICCCMYKDefault { "U.S. Web Coated (SWOP) v2" } // Adobe's
 #define kParamICCCMYKSelected "iccCMYKSelected"
 
 #define kParamICCGRAY "iccGRAY"
 #define kParamICCGRAYLabel "Default GRAY profile"
 #define kParamICCGRAYHint "Default GRAY profile\n\nUsed when a GRAY image is missing an embedded color profile."
-#define kParamICCGRAYDefault "Gray linear"
+#define kParamICCGRAYDefault { "Gray linear" }
 #define kParamICCGRAYSelected "iccGRAYSelected"
 
 #define kParamICCRender "renderingIntent"
@@ -273,34 +276,84 @@ stripCascadePrefix(std::string& option)
     }
 }
 
-void _setupChoice(OFX::ChoiceParam *visible, OFX::StringParam *hidden) {
-    std::string cString, cCombo;
-    hidden->getValue(cString);
-    int cID;
-    int cCount = visible->getNOptions();
-    visible->getValue(cID);
-    // the menus list the profiles of this machine: a project saved elsewhere may have an index past
-    // the end (Natron keeps it when the option is missing); the hidden name then picks the option
-    if (cID >= 0 && cID < cCount) {
-        visible->getOption(cID, cCombo);
+// An ICC menu, its hidden profile name, which is what decodePlane() uses, and the number of options
+// that describe() gave it (None and this machine's profiles). A name that they don't have gets an
+// extra option past them, so that the saved indexes of the others don't shift.
+struct ICCMenu {
+    OFX::ChoiceParam* menu;
+    OFX::StringParam* name;
+    int nOptions;
+};
+
+// Remove the extra option of a missing name, if the menu has one.
+static void
+removeMissingOption(const ICCMenu& icc)
+{
+    if (icc.menu->getNOptions() <= icc.nOptions) {
+        return;
     }
-    if (!cString.empty()) {
-        if (cCombo != cString) {
-            for(int x = 0; x < cCount; x++) {
-                std::string cFound;
-                visible->getOption(x, cFound);
-                if (!cFound.empty()) {
-                    if (cFound == cString) {
-                        visible->setValue(x);
-                        break;
-                    }
-                }
+    std::vector<std::string> options;
+    icc.menu->getOptions(&options);
+    options.resize(icc.nOptions);
+    icc.menu->resetOptions(options);
+}
+
+// Show the hidden profile name in the menu. The menus list the profiles of this machine: a project
+// saved elsewhere may have an index past the end (Natron keeps it when the option is missing), or, on
+// a host that restores a choice by its index, the index of another profile (#342). A name that this
+// machine doesn't have shows as an extra option, "<name> (not installed)", which renders as None
+// (decodePlane() reports the missing profile, #331): the user sees which profile is missing, and
+// picking None or a profile is a change, which sets the name. The name is kept until then, so the
+// project uses it again on a machine that has it. On a host that doesn't let an instance change its
+// options, the menu shows None.
+static void
+_setupChoice(const ICCMenu& icc)
+{
+    std::string name;
+    icc.name->getValue(name);
+    int index = 0;
+    icc.menu->getValue(index);
+    if (name.empty()) {
+        // a new instance: the name of the default option
+        removeMissingOption(icc);
+        if (index >= 0 && index < icc.nOptions) {
+            std::string option;
+            icc.menu->getOption(index, option);
+            icc.name->setValue(option);
+        }
+        return;
+    }
+    for (int x = 0; x < icc.nOptions; ++x) {
+        std::string option;
+        icc.menu->getOption(x, option);
+        if (option == name) {
+            if (x != index) {
+                icc.menu->setValue(x);
             }
+            removeMissingOption(icc);
+            return;
         }
     }
-    else {
-        if (!cCombo.empty())
-            hidden->setValue(cCombo);
+    std::string label = name;
+    if (gHostIsNatron) {
+        stripCascadePrefix(label); // at the top of the cascading menu
+    }
+    label += " (not installed)";
+    std::string extra;
+    if (icc.menu->getNOptions() > icc.nOptions) {
+        icc.menu->getOption(icc.nOptions, extra);
+    }
+    if (extra != label) {
+        removeMissingOption(icc);
+        try {
+            icc.menu->appendOption(label);
+        } catch (const std::exception&) {
+            // the host doesn't let an instance change its options
+        }
+    }
+    const int shown = icc.menu->getNOptions() > icc.nOptions ? icc.nOptions : 0; // the extra option, or None
+    if (shown != index) {
+        icc.menu->setValue(shown);
     }
 }
 
@@ -308,8 +361,9 @@ void _setupChoice(OFX::ChoiceParam *visible, OFX::StringParam *hidden) {
 // render, so the scan is cached (descriptions only, no lcms handles), shared by all instances and
 // redone when a scanned directory's mtime changes or one appears or disappears: that catches
 // profiles added, removed or renamed, but not a profile rewritten in place.
+// A description is listed once per colorspace, the first file found (#341): the menus show it once,
+// and a lookup by description finds one file.
 struct ProFile {
-    std::size_t dir; // index of its directory: a filtered lookup takes the first match of each directory
     std::string path;
     std::string name;
     std::string desc;
@@ -320,6 +374,20 @@ struct ProDir {
     bool exists;
     time_t mtime;
 };
+// MinGW has no lstat(): pathLstat() follows links there
+static int
+pathLstat(const char* path, struct stat* sb)
+{
+#ifdef _WIN32
+    return stat(path, sb);
+#else
+    return lstat(path, sb);
+#endif
+}
+// subfolder levels scanned below each profile folder: on Windows, pathLstat() follows junctions,
+// so a junction loop would otherwise make the scan endless
+static const unsigned int kProDirMaxDepth = 8;
+
 static std::mutex gProFilesMutex;
 static std::vector<ProDir> gProDirs; // empty: not scanned yet
 static std::vector<ProFile> gProFiles;
@@ -344,15 +412,31 @@ static void
 _scanProFiles()
 {
     std::vector<std::string> paths;
+#ifdef _WIN32
+    // the Windows directory, not "\\Windows", which is on the current drive
+    if (const char* root = std::getenv("SystemRoot")) {
+        paths.push_back(std::string(root) + "\\System32\\spool\\drivers\\color\\");
+    }
+#else
     paths.push_back("/usr/share/color/icc/");
-    paths.push_back("\\Windows\\system32\\spool\\drivers\\color\\");
+#endif
+#ifdef __APPLE__
+    // ColorSync's user, local and system profiles (the system ones include sRGB): a description
+    // found in two of these folders is taken from the first; their subfolders are scanned after all
+    // of them
+    if (const char* home = std::getenv("HOME")) {
+        paths.push_back(std::string(home) + "/Library/ColorSync/Profiles/");
+    }
     paths.push_back("/Library/ColorSync/Profiles/");
-    // TODO also add homedirs
+    paths.push_back("/System/Library/ColorSync/Profiles/");
+#endif
+    // TODO the Linux home directories (~/.local/share/icc, ~/.color/icc)
 
     // get subfolders
     // built in locals and swapped in at the end, so that an exception leaves the cache stale, not a
     // partial list marked up to date
     std::vector<ProDir> proDirs;
+    std::vector<unsigned int> depths(paths.size(), 0); // the subfolder level of each path
     for (unsigned int i = 0; i < paths.size(); i++) {
         // stat before the first read: a change during the scan then makes the next call rescan,
         // unless it happens within the same second as the stat (st_mtime is in seconds)
@@ -371,9 +455,12 @@ _scanProFiles()
                 std::string proFile = dirp->d_name;
                 path << paths[i] << proFile;
                 struct stat sb;
-                if (lstat(path.str().c_str(), &sb) == 0 && S_ISDIR(sb.st_mode)) { // don't follow links: cycles
-                    if (proFile !="." && proFile != "..")
+                // don't follow links (except on Windows): cycles
+                if (depths[i] < kProDirMaxDepth && pathLstat(path.str().c_str(), &sb) == 0 && S_ISDIR(sb.st_mode)) {
+                    if (proFile !="." && proFile != "..") {
                         paths.push_back(path.str()+"/");
+                        depths.push_back(depths[i] + 1);
+                    }
                 }
             }
         }
@@ -409,8 +496,12 @@ _scanProFiles()
                             iccColorspace = 3;
                     }
                     cmsCloseProfile(lcmsProfile);
-                    if (!profileDesc.str().empty()) {
-                        proFiles.push_back({ i, path.str(), proFile, profileDesc.str(), iccColorspace });
+                    const std::string desc = profileDesc.str();
+                    const bool listed = std::any_of(proFiles.begin(), proFiles.end(), [&](const ProFile& p) {
+                        return p.desc == desc && p.colorspace == iccColorspace;
+                    });
+                    if (!desc.empty() && !listed) {
+                        proFiles.push_back({ path.str(), proFile, desc, iccColorspace });
                     }
             }
         }
@@ -425,20 +516,33 @@ void _getProFiles(std::vector<std::string> &files, bool desc, std::string filter
     std::lock_guard<std::mutex> lock(gProFilesMutex);
     if (_proDirsChanged())
         _scanProFiles();
-    std::size_t matchedDir = std::numeric_limits<std::size_t>::max();
     for (const ProFile& p : gProFiles) {
-        if (p.dir == matchedDir || !(colorspace == p.colorspace || colorspace > 3))
+        if (!(colorspace == p.colorspace || colorspace > 3))
             continue;
         if (!filter.empty()) {
             if (p.desc == filter) {
+                // colorspace 4 (any) can list a description once per colorspace: take the first
                 files.push_back(p.path);
-                matchedDir = p.dir;
+                return;
             }
         }
         else {
             files.push_back(desc ? p.desc : p.name);
         }
     }
+}
+
+// The menu option of the first of the profiles (descriptions, in menu order after None) that is one
+// of the names, as a whole description, or 0 (None).
+static int
+_defaultProfileOption(const std::vector<std::string>& profiles, std::initializer_list<const char*> names)
+{
+    for (std::size_t i = 0; i < profiles.size(); ++i) {
+        if (std::find(names.begin(), names.end(), profiles[i]) != names.end()) {
+            return static_cast<int>(i) + 1;
+        }
+    }
+    return 0;
 }
 
 class ReadPSDPlugin : public GenericReaderPlugin
@@ -485,6 +589,13 @@ private:
     int _xcfWidth, _xcfHeight; // its canvas size if it is an XCF file (read from its header), else 0
     bool _hasLCMS;
     std::vector<Magick::Image> _psd;
+    // A filename change reads the file once (#332): GenericReader's changedFilename() calls
+    // restoreStateFromParams() and guessParamsFromFilename(), then changedFilename() goes on, and each
+    // calls readFrames(). While changedFilename() runs, readFrames() reuses the read of the first call.
+    // Used on the main thread only (instance creation and instanceChanged), never by renders: no lock.
+    bool _changingFilename; // changedFilename() is running
+    bool _changeRead;       // readFrames() read _filename during this changedFilename()
+    bool _readError;        // ImageMagick could not read _filename
     OFX::ChoiceParam *_iccIn;
     OFX::StringParam *_iccInSelected;
     OFX::ChoiceParam *_iccOut;
@@ -500,6 +611,7 @@ private:
     OFX::BooleanParam *_iccBlack;
     OFX::ChoiceParam *_imageLayer;
     OFX::BooleanParam *_offsetLayer;
+    std::array<ICCMenu, 5> _iccMenus;
 };
 
 ReadPSDPlugin::ReadPSDPlugin(OfxImageEffectHandle handle, const std::vector<std::string>& extensions)
@@ -513,6 +625,10 @@ false
 ,_xcfWidth(0)
 ,_xcfHeight(0)
 ,_hasLCMS(false)
+,_changingFilename(false)
+,_changeRead(false)
+,_readError(false)
+,_iccMenus()
 {
     magickInitialize();
 
@@ -541,11 +657,15 @@ false
 
     assert(_iccIn && _iccOut && _doICC && _iccRGB && _iccCMYK && _iccGRAY && _iccRender && _iccBlack && _imageLayer && _offsetLayer && _iccInSelected && _iccOutSelected && _iccRGBSelected && _iccCMYKSelected && _iccGRAYSelected);
 
-    _setupChoice(_iccIn, _iccInSelected);
-    _setupChoice(_iccOut, _iccOutSelected);
-    _setupChoice(_iccRGB, _iccRGBSelected);
-    _setupChoice(_iccCMYK, _iccCMYKSelected);
-    _setupChoice(_iccGRAY, _iccGRAYSelected);
+    // the options from describe(), before _setupChoice() adds any
+    _iccMenus = { { { _iccIn, _iccInSelected, _iccIn->getNOptions() },
+                    { _iccOut, _iccOutSelected, _iccOut->getNOptions() },
+                    { _iccRGB, _iccRGBSelected, _iccRGB->getNOptions() },
+                    { _iccCMYK, _iccCMYKSelected, _iccCMYK->getNOptions() },
+                    { _iccGRAY, _iccGRAYSelected, _iccGRAY->getNOptions() } } };
+    for (const ICCMenu& icc : _iccMenus) {
+        _setupChoice(icc);
+    }
 }
 
 ReadPSDPlugin::~ReadPSDPlugin()
@@ -571,37 +691,44 @@ void ReadPSDPlugin::restoreStateFromParams()
 // read without an image (no frame, or 0x0) only sets the message: a filename change to it doesn't fail.
 bool ReadPSDPlugin::readFrames(const std::string& filename)
 {
-    MagickThreads threads;
-    std::vector<Magick::Image> frames;
-    const bool readError = !filename.empty() && !readImageFrames(filename, &frames);
-    const bool ok = !readError && !frames.empty() && frames[0].columns() > 0 && frames[0].rows() > 0;
-    // read the XCF canvas once, with the frames, so that it matches them even if the file changes later
-    int xcfWidth = 0, xcfHeight = 0;
-    if ( ok && !hasComposite(frames) && !readXCFCanvas(filename, &xcfWidth, &xcfHeight) ) {
-        xcfWidth = xcfHeight = 0;
-    }
-    {
-        std::lock_guard<std::mutex> lock(_psdMutex);
-        if (ok) {
-            _psd.swap(frames);
-        } else {
-            _psd.clear();
-        }
-        // also a file that failed: getFrameBounds() and decodePlane() then report the failure
-        // without reading it again
-        _filename = filename;
-        _xcfWidth = xcfWidth;
-        _xcfHeight = xcfHeight;
-    }
     std::vector<Magick::Image> current;
-    getFrames(&current);
+    std::string loaded;
+    getFrames(&current, &loaded);
+    if ( !(_changeRead && filename == loaded) ) {
+        MagickThreads threads;
+        std::vector<Magick::Image> frames;
+        const bool readError = !filename.empty() && !readImageFrames(filename, &frames);
+        const bool ok = !readError && !frames.empty() && frames[0].columns() > 0 && frames[0].rows() > 0;
+        // read the XCF canvas once, with the frames, so that it matches them even if the file changes later
+        int xcfWidth = 0, xcfHeight = 0;
+        if ( ok && !hasComposite(frames) && !readXCFCanvas(filename, &xcfWidth, &xcfHeight) ) {
+            xcfWidth = xcfHeight = 0;
+        }
+        {
+            std::lock_guard<std::mutex> lock(_psdMutex);
+            if (ok) {
+                _psd.swap(frames);
+            } else {
+                _psd.clear();
+            }
+            // also a file that failed: getFrameBounds() and decodePlane() then report the failure
+            // without reading it again
+            _filename = filename;
+            _xcfWidth = xcfWidth;
+            _xcfHeight = xcfHeight;
+        }
+        _readError = readError;
+        _changeRead = _changingFilename;
+        getFrames(&current);
+    }
     genLayerMenu(current);
     if (filename.empty()) {
         return true;
     }
-    if (!ok) {
+    // _psd holds the frames only if the file has an image
+    if ( current.empty() ) {
         setPersistentMessage(OFX::Message::eMessageError, "", "Unable to read image");
-        return !readError;
+        return !_readError;
     }
     int layer = 0;
     _imageLayer->getValue(layer);
@@ -839,45 +966,65 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
             //
             break;
         }
+        // A saved profile that this machine doesn't have (a project saved on another machine) is not
+        // applied: say so, after GenericReader's render() cleared the message (#331)
+        std::vector<std::pair<std::string, std::string> > missing; // (profile name, param label)
+        auto noteMissing = [&missing](const std::vector<std::string>& found, const std::string& name,
+                                      const char* label) {
+            if ( found.empty() && !name.empty() && name != "None" ) {
+                missing.emplace_back(name, label);
+            }
+        };
+        const bool useIn = !iccProfileIn.empty() && iccProfileIn != "None";
+        const bool useOut = !iccProfileOut.empty() && iccProfileOut != "None";
+        // a missing input profile is not applied: the output then converts as with None
+        bool inApplied = false;
         // default profile
         std::string defaultProfile;
         if (image.iccColorProfile().length()==0) {
-            std::vector<std::string> profileDef;
+            // the default profile of the image's colorspace (1 RGB, 2 CMYK, 3 GRAY)
+            std::string defaultName;
+            const char* defaultLabel = "";
+            int defaultColorspace = 0;
             switch(image.colorSpace()) {
             case Magick::RGBColorspace:
-                if (!iccProfileRGB.empty())
-                    _getProFiles(profileDef, false, iccProfileRGB,1);
-                break;
             case Magick::sRGBColorspace:
-                if (!iccProfileRGB.empty())
-                    _getProFiles(profileDef, false, iccProfileRGB,1);
-                break;
 #ifndef LEGACYIM
             case Magick::scRGBColorspace:
-                if (!iccProfileRGB.empty())
-                    _getProFiles(profileDef, false, iccProfileRGB,1);
-                break;
 #endif
+                defaultName = iccProfileRGB;
+                defaultLabel = kParamICCRGBLabel;
+                defaultColorspace = 1;
+                break;
             case Magick::CMYKColorspace:
-                if (!iccProfileCMYK.empty())
-                    _getProFiles(profileDef, false, iccProfileCMYK,2);
+                defaultName = iccProfileCMYK;
+                defaultLabel = kParamICCCMYKLabel;
+                defaultColorspace = 2;
                 break;
             case Magick::GRAYColorspace:
-                if (!iccProfileGRAY.empty())
-                    _getProFiles(profileDef, false, iccProfileGRAY,3);
+                defaultName = iccProfileGRAY;
+                defaultLabel = kParamICCGRAYLabel;
+                defaultColorspace = 3;
                 break;
             default:
                 //
                 break;
             }
-            if (profileDef.size()==1)
+            std::vector<std::string> profileDef;
+            if (!defaultName.empty())
+                _getProFiles(profileDef, false, defaultName, defaultColorspace);
+            if (!profileDef.empty())
                 defaultProfile=profileDef[0];
+            // the default profile is only used with an input or an output profile
+            if (useIn || useOut)
+                noteMissing(profileDef, defaultName, defaultLabel);
         }
         // ICC input
-        if (!iccProfileIn.empty() && iccProfileIn.find("None") == std::string::npos) {
+        if (useIn) {
             std::vector<std::string> profile;
             _getProFiles(profile, false, iccProfileIn,4);
-            if (profile.size()==1) {
+            noteMissing(profile, iccProfileIn, kParamICCInLabel);
+            if (!profile.empty()) {
                 if (!profile[0].empty()) {
                     if (!defaultProfile.empty()) { // apply default profile if not exist
                         Magick::Blob iccBlobDef;
@@ -889,6 +1036,7 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
                     Magick::Blob iccBlob;
                     Magick::Image iccExtract(profile[0]);
                     iccExtract.write(&iccBlob);
+                    inApplied = true; // set before profile(): if it throws a Magick::Error, the render fails below
                     try { // catch final convert errors, like wrong profile compared to colorspace etc
                         image.profile("ICC",iccBlob);
                     }
@@ -903,12 +1051,13 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
             }
         }
         // ICC output
-        if (!iccProfileOut.empty() && iccProfileOut.find("None") == std::string::npos) {
+        if (useOut) {
             std::vector<std::string> profile;
             _getProFiles(profile, false, iccProfileOut,1);
-            if (profile.size()==1) {
+            noteMissing(profile, iccProfileOut, kParamICCOutLabel);
+            if (!profile.empty()) {
                 if (!profile[0].empty()) {
-                    if (!defaultProfile.empty() && (iccProfileIn.find("None") != std::string::npos)) { // apply default profile if not exist
+                    if (!defaultProfile.empty() && !inApplied) { // apply default profile if not exist
                         Magick::Blob iccBlobDef;
                         Magick::Image iccExtractDef(defaultProfile);
                         iccExtractDef.write(&iccBlobDef);
@@ -933,6 +1082,16 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
                 }
             }
         }
+        if (missing.size() == 1) {
+            setPersistentMessage(OFX::Message::eMessageWarning, "", missing[0].second + " \"" + missing[0].first +
+                                 "\" is not installed: not applied");
+        } else if ( !missing.empty() ) {
+            std::string text;
+            for (size_t i = 0; i < missing.size(); ++i) {
+                text += (i > 0 ? ", \"" : "\"") + missing[i].first + "\" (" + missing[i].second + ")";
+            }
+            setPersistentMessage(OFX::Message::eMessageWarning, "", text + " are not installed: not applied");
+        }
     }
     else if (color && !_hasLCMS) {
         setPersistentMessage(OFX::Message::eMessageError, "", "LCMS support missing in ImageMagick, unable to use color management");
@@ -949,42 +1108,34 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
 
 void ReadPSDPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std::string &paramName)
 {
-    if (paramName == kParamICCIn) {
-        std::string profile;
-        int proID;
-        _iccIn->getValueAtTime(args.time, proID);
-        _iccIn->getOption(proID,profile);
-        _iccInSelected->setValueAtTime(args.time, profile);
+    for (const ICCMenu& icc : _iccMenus) {
+        if (paramName == icc.menu->getName()) {
+            // a pick sets the name, but not a pick of the extra option of a missing name, which is not
+            // a profile name; nor the plug-in's own change, from _setupChoice(), which keeps a name that
+            // this machine doesn't have (#342)
+            if (args.reason != OFX::eChangePluginEdit) {
+                int index = 0;
+                icc.menu->getValueAtTime(args.time, index);
+                if (index >= 0 && index < icc.nOptions) {
+                    std::string profile;
+                    icc.menu->getOption(index, profile);
+                    icc.name->setValueAtTime(args.time, profile);
+                }
+                // removes the extra option once the name is installed (a host may not report the
+                // plug-in's change of the name)
+                _setupChoice(icc);
+            }
+            return;
+        }
+        if (paramName == icc.name->getName()) {
+            // a host or a script that sets the name, or the menu branch above, on a host that reports
+            // the plug-in's change of the name (Natron): _setupChoice() then runs twice per pick, and
+            // the second call does nothing
+            _setupChoice(icc);
+            return;
+        }
     }
-    else if (paramName == kParamICCOut) {
-        std::string profile;
-        int proID;
-        _iccOut->getValueAtTime(args.time, proID);
-        _iccOut->getOption(proID,profile);
-        _iccOutSelected->setValueAtTime(args.time, profile);
-    }
-    else if (paramName == kParamICCRGB) {
-        std::string profile;
-        int proID;
-        _iccRGB->getValueAtTime(args.time, proID);
-        _iccRGB->getOption(proID,profile);
-        _iccRGBSelected->setValueAtTime(args.time, profile);
-    }
-    else if (paramName == kParamICCCMYK) {
-        std::string profile;
-        int proID;
-        _iccCMYK->getValueAtTime(args.time, proID);
-        _iccCMYK->getOption(proID,profile);
-        _iccCMYKSelected->setValueAtTime(args.time, profile);
-    }
-    else if (paramName == kParamICCGRAY) {
-        std::string profile;
-        int proID;
-        _iccGRAY->getValueAtTime(args.time, proID);
-        _iccGRAY->getOption(proID,profile);
-        _iccGRAYSelected->setValueAtTime(args.time, profile);
-    }
-    else if (paramName == kParamImageLayer) {
+    if (paramName == kParamImageLayer) {
         // the file stays loaded when a choice past the last layer is picked: report it, or clear it
         std::vector<Magick::Image> frames;
         getFrames(&frames);
@@ -1093,6 +1244,14 @@ bool ReadPSDPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
 
 void ReadPSDPlugin::changedFilename(const OFX::InstanceChangedArgs &args)
 {
+    // the file is read once during this change (see _changingFilename), also if a read error throws
+    struct ChangingFilename {
+        bool& changing;
+        bool& read;
+        ChangingFilename(bool& c, bool& r) : changing(c), read(r) { changing = true; read = false; }
+        ~ChangingFilename() { changing = false; read = false; }
+    } changing(_changingFilename, _changeRead);
+
     GenericReaderPlugin::changedFilename(args);
 
     int startingTime = getStartingTime();
@@ -1175,7 +1334,6 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
         param->appendOption("None");
         std::vector<std::string> profilesRGB;
         _getProFiles(profilesRGB, true, "",1); // get RGB profiles
-        int defaultOpt = 0;
         for (unsigned int i = 0;i < profilesRGB.size();i++) {
             std::string proItem;
             std::string proName = profilesRGB[i];
@@ -1186,11 +1344,9 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
             else
                 proItem=proName;
             param->appendOption(proItem);
-            if (profilesRGB[i].find(kParamICCRGBDefault) != std::string::npos) // set default
-                defaultOpt=i;
         }
-        if (defaultOpt>0) {
-            defaultOpt++;
+        const int defaultOpt = _defaultProfileOption(profilesRGB, kParamICCRGBDefault);
+        if (defaultOpt > 0) {
             param->setDefault(defaultOpt);
         }
         page->addChild(*param);
@@ -1204,7 +1360,6 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
         param->appendOption("None");
         std::vector<std::string> profilesCMYK;
         _getProFiles(profilesCMYK, true, "",2); // get CMYK profiles
-        int defaultOpt = 0;
         for (unsigned int i = 0;i < profilesCMYK.size();i++) {
             std::string proItem;
             std::string proName = profilesCMYK[i];
@@ -1215,11 +1370,9 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
             else
                 proItem=proName;
             param->appendOption(proItem);
-            if (profilesCMYK[i].find(kParamICCCMYKDefault) != std::string::npos) // set default
-                defaultOpt=i;
         }
-        if (defaultOpt>0) {
-            defaultOpt++;
+        const int defaultOpt = _defaultProfileOption(profilesCMYK, kParamICCCMYKDefault);
+        if (defaultOpt > 0) {
             param->setDefault(defaultOpt);
         }
         page->addChild(*param);
@@ -1233,7 +1386,6 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
         param->appendOption("None");
         std::vector<std::string> profilesGRAY;
         _getProFiles(profilesGRAY, true, "",3); // get GRAY profiles
-        int defaultOpt = 0;
         for (unsigned int i = 0;i < profilesGRAY.size();i++) {
             std::string proItem;
             std::string proName = profilesGRAY[i];
@@ -1244,11 +1396,9 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
             else
                 proItem=proName;
             param->appendOption(proItem);
-            if (profilesGRAY[i].find(kParamICCGRAYDefault) != std::string::npos) // set default
-                defaultOpt=i;
         }
-        if (defaultOpt>0) {
-            defaultOpt++;
+        const int defaultOpt = _defaultProfileOption(profilesGRAY, kParamICCGRAYDefault);
+        if (defaultOpt > 0) {
             param->setDefault(defaultOpt);
         }
         page->addChild(*param);
@@ -1303,7 +1453,6 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
         param->appendOption("None");
         std::vector<std::string> profilesOut;
         _getProFiles(profilesOut, true, "",1); // get RGB profiles
-        int defaultOpt = 0;
         for (unsigned int i = 0;i < profilesOut.size();i++) {
             std::string proItem;
             std::string proName = profilesOut[i];
@@ -1314,11 +1463,9 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
             else
                 proItem=proName;
             param->appendOption(proItem);
-            if (profilesOut[i].find(kParamICCOutDefault) != std::string::npos) // set default
-                defaultOpt=i;
         }
-        if (defaultOpt>0) {
-            defaultOpt++;
+        const int defaultOpt = _defaultProfileOption(profilesOut, kParamICCOutDefault);
+        if (defaultOpt > 0) {
             param->setDefault(defaultOpt);
         }
         page->addChild(*param);

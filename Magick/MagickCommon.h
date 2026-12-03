@@ -5,6 +5,11 @@
 #include <cstdlib>
 #include <mutex>
 #include <Magick++.h>
+#ifdef __MINGW32__
+// CMakeLists.txt defines _FILE_OFFSET_BITS=64 for MinGW: a 32-bit off_t means a struct stat smaller
+// than what stat() fills
+static_assert(sizeof(off_t) == 8, "build with -D_FILE_OFFSET_BITS=64, as ImageMagick does");
+#endif
 #ifdef IsNaN
 #undef IsNaN
 #endif
