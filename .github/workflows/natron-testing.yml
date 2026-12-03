@@ -8,15 +8,16 @@ name: Natron testing bundles
 # repository) and macOS arm64 and x86_64 (Natron's macOS SDK in /opt/local). A missing Linux or
 # macOS SDK skips that platform and architecture, with a notice.
 #
-# Natron's scripts are used at one Natron (RB-2.6) commit, written in three places that are bumped
-# together: NATRON_CI below, and the publish job's "uses:" line and script_ref.
+# Natron's scripts are used at one Natron (RB-2.6) commit, written in five places that are bumped
+# together: NATRON_CI below, and the "uses:" lines and script_refs of the key and publish jobs.
 #
 # Weekly (Saturday 03:17 UTC, with extended.yml) and on demand, never on pull requests. No job is
 # pinned (NatronGitHub/Natron#2156): every job installs rolling packages (dnf in rockylinux:9,
 # MSYS2) or uses the runner's Xcode (macOS), so the weekly run always builds; the build key is
-# computed and recorded with the published bundles. Only a run of master publishes, and only the
-# bundles whose tests passed. A run on another branch builds and tests, and keeps the bundles as
-# workflow artifacts. GPL builds only: no COMMERCIAL builds in CI.
+# computed by Natron's read-only weekly_key.yml, which records it as the weekly-key artifact of
+# every run, and recorded with the published bundles. Only a run of master publishes, and only
+# the bundles whose tests passed. A run on another branch builds and tests, and keeps the bundles
+# as workflow artifacts. GPL builds only: no COMMERCIAL builds in CI.
 
 on:
   workflow_dispatch:
@@ -34,15 +35,15 @@ env:
   # NatronGitHub/Natron (RB-2.6) commit of sdk_release.sh, macos_sdk.sh,
   # install_natron_pacman_repo.sh (and the package repository version it pins),
   # build-Linux-installer.sh's SYSTEM_LIBS_RE and tools/license/components; bump it with the
-  # publish job's "uses:" line and script_ref
-  NATRON_CI: 1c41314e576606271eeeb536e3c6517a18573791
+  # "uses:" lines and script_refs of the key and publish jobs
+  NATRON_CI: 112f1f754ea1c86780b1b50e45bf74ea48f0ff3f
   # the plug-ins of Arena.ofx (with AudioCurve and ReadPDF): as ARENA_PLUGIN_COUNT in platforms.yml
   # and _n_Arena in CMakeLists.txt, which a new plug-in changes too
   ARENA_PLUGIN_COUNT: 43
 
 jobs:
   inputs:
-    name: SDKs and build key
+    name: SDKs and build key inputs
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -52,6 +53,7 @@ jobs:
       build_id: ${{ steps.sdk.outputs.build_id }}
       # the branch name, without "/", for the file names
       ref: ${{ steps.sdk.outputs.ref }}
+      # the inputs of the build key (NAME=VALUE lines), for the key job
       key_inputs: ${{ steps.sdk.outputs.key_inputs }}
     defaults:
       run:
@@ -103,15 +105,28 @@ jobs:
           # Windows: the package repository that Natron's build pins (install_natron_pacman_repo.sh
           # fails if it isn't published)
           echo "sdk.windows-ucrt64=natron_package_repo-$(cat natron-ci/tools/MINGW-packages/windows_pacman_repo_version.txt)" >> key.txt
-          # the build key (#2156): this commit, its submodules, the SDKs, this workflow and its scripts
+          # the inputs of the build key (#2156): this commit, its submodules, the SDKs, this
+          # workflow and its scripts (the key job computes and records the key)
           echo "workflow=$(cat .github/workflows/natron-testing.yml .github/workflows/natron_testing_*.sh | git hash-object --stdin)" >> key.txt
-          key=$(natron-ci/.github/workflows/sdk_release.sh key -i inputs.txt < key.txt)
-          { echo "### Build key $key"; echo; echo '```'; cat inputs.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           { echo "linux=$linux"; echo "macos=$macos"
             # <branch>-<OS>-<arch>-<build id>: the UTC date of the build and the commit
             echo "build_id=$(date -u +%Y%m%d)-$(git rev-parse --short=7 HEAD)"
             echo "ref=${GITHUB_REF_NAME//\//-}"
-            echo "key_inputs<<EOF_INPUTS"; cat inputs.txt; echo "EOF_INPUTS"; } | tee -a "$GITHUB_OUTPUT"
+            echo "key_inputs<<EOF_INPUTS"; cat key.txt; echo "EOF_INPUTS"; } | tee -a "$GITHUB_OUTPUT"
+
+  key:
+    needs: inputs
+    # read-only: the build key, recorded as the weekly-key artifact on every run. Its unchanged
+    # output is not used: every job here is rolling (see above), so no weekly run is skipped
+    uses: NatronGitHub/Natron/.github/workflows/weekly_key.yml@112f1f754ea1c86780b1b50e45bf74ea48f0ff3f
+    with:
+      script_ref: 112f1f754ea1c86780b1b50e45bf74ea48f0ff3f
+      tag: natron_testing
+      # the same as the publish job's
+      pattern: >-
+        openfx-arena-master-Linux-x86_64- openfx-arena-master-Linux-aarch64- openfx-arena-master-Windows-x86_64-
+        openfx-arena-master-macOS-arm64- openfx-arena-master-macOS-x86_64-
+      key_inputs: ${{ needs.inputs.outputs.key_inputs }}
 
   linux:
     needs: inputs
@@ -178,8 +193,6 @@ jobs:
             build/verify_plugin_loads install/OFX/Plugins/Arena.ofx.bundle/Contents/Linux-*/Arena.ofx' | tee load.txt
           grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}$" load.txt
       - name: Make the zip
-        env:
-          KEY_INPUTS: ${{ needs.inputs.outputs.key_inputs }}
         run: |
           cd install/OFX/Plugins
           printf '%s\n' "Linux $(uname -m) testing build (Rocky Linux 9, Natron's SDK $SDK), not a release." \
@@ -193,12 +206,12 @@ jobs:
       - name: Upload the bundle
         uses: actions/upload-artifact@v7
         with:
-          name: weekly-linux-${{ matrix.arch }}
+          name: pkg-linux-${{ matrix.arch }}
           path: out
           if-no-files-found: error
       - name: Upload the test logs (on failure)
         if: failure()
-        # (not weekly-*: never published)
+        # (not pkg-*: never published)
         uses: actions/upload-artifact@v7
         with:
           name: failed-linux-${{ matrix.arch }}
@@ -339,12 +352,12 @@ jobs:
       - name: Upload the bundle
         uses: actions/upload-artifact@v7
         with:
-          name: weekly-windows-x86_64
+          name: pkg-windows-x86_64
           path: out
           if-no-files-found: error
       - name: Upload the test logs (on failure)
         if: failure()
-        # (not weekly-*: never published)
+        # (not pkg-*: never published)
         uses: actions/upload-artifact@v7
         with:
           name: failed-windows-x86_64
@@ -479,12 +492,12 @@ jobs:
       - name: Upload the bundle
         uses: actions/upload-artifact@v7
         with:
-          name: weekly-macos-${{ matrix.arch }}
+          name: pkg-macos-${{ matrix.arch }}
           path: out
           if-no-files-found: error
       - name: Upload the test logs (on failure)
         if: failure()
-        # (not weekly-*: never published)
+        # (not pkg-*: never published)
         uses: actions/upload-artifact@v7
         with:
           name: failed-macos-${{ matrix.arch }}
@@ -494,22 +507,22 @@ jobs:
           if-no-files-found: ignore
 
   publish:
-    needs: [inputs, linux, windows, macos]
+    needs: [inputs, key, linux, windows, macos]
     # master only; the bundles whose tests passed (a job that failed or was skipped uploaded
     # nothing, and its assets on natron_testing stay as they are)
-    if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.inputs.result == 'success' }}
-    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@1c41314e576606271eeeb536e3c6517a18573791
+    if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.inputs.result == 'success' && needs.key.result == 'success' }}
+    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@112f1f754ea1c86780b1b50e45bf74ea48f0ff3f
     permissions:
       contents: write
     with:
-      action: publish
-      script_ref: 1c41314e576606271eeeb536e3c6517a18573791
+      script_ref: 112f1f754ea1c86780b1b50e45bf74ea48f0ff3f
       tag: natron_testing
       pattern: >-
         openfx-arena-master-Linux-x86_64- openfx-arena-master-Linux-aarch64- openfx-arena-master-Windows-x86_64-
         openfx-arena-master-macOS-arm64- openfx-arena-master-macOS-x86_64-
-      key_inputs: ${{ needs.inputs.outputs.key_inputs }}
-      artifacts: weekly-*
+      key_inputs: ${{ needs.key.outputs.inputs }}
+      # the bundles (never weekly-*: it would match weekly_key.yml's weekly-key artifact)
+      artifacts: pkg-*
       stable: >-
         openfx-arena-master-Linux-x86_64-=openfx-arena-build-rocky9-testing
         openfx-arena-master-Linux-aarch64-=openfx-arena-build-rocky9_aarch64-testing
