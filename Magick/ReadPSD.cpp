@@ -37,6 +37,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <initializer_list>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -75,28 +76,31 @@
 #define kParamICCInHint "ICC input profile\n\nIf profile colorspace differs from image colorspace then a colorspace convert will happen."
 #define kParamICCInSelected "iccInSelected"
 
+// the default output and RGB profile: the descriptions of sRGB, as colord, as macOS, Windows and
+// most others, and as ghostscript name it (the menus default to the first one found)
+#define kParamICCSRGBNames { "sRGB", "sRGB IEC61966-2.1", "Artifex Software sRGB ICC Profile" }
 #define kParamICCOut "iccOut"
 #define kParamICCOutLabel "Output color profile"
 #define kParamICCOutHint "ICC RGB output profile\n\nIf image is CMYK/GRAY a colorspace convert will happen."
-#define kParamICCOutDefault "sRGB"
+#define kParamICCOutDefault kParamICCSRGBNames
 #define kParamICCOutSelected "iccOutSelected"
 
 #define kParamICCRGB "iccRGB"
 #define kParamICCRGBLabel "Default RGB profile"
 #define kParamICCRGBHint "Default RGB profile\n\nUsed when a RGB image is missing an embedded color profile."
-#define kParamICCRGBDefault "sRGB"
+#define kParamICCRGBDefault kParamICCSRGBNames
 #define kParamICCRGBSelected "iccRGBSelected"
 
 #define kParamICCCMYK "iccCMYK"
 #define kParamICCCMYKLabel "Default CMYK profile"
 #define kParamICCCMYKHint "Default CMYK profile\n\nUsed when a CMYK image is missing an embedded color profile."
-#define kParamICCCMYKDefault "U.S. Web Coated"
+#define kParamICCCMYKDefault { "U.S. Web Coated (SWOP) v2" } // Adobe's
 #define kParamICCCMYKSelected "iccCMYKSelected"
 
 #define kParamICCGRAY "iccGRAY"
 #define kParamICCGRAYLabel "Default GRAY profile"
 #define kParamICCGRAYHint "Default GRAY profile\n\nUsed when a GRAY image is missing an embedded color profile."
-#define kParamICCGRAYDefault "Gray linear"
+#define kParamICCGRAYDefault { "Gray linear" }
 #define kParamICCGRAYSelected "iccGRAYSelected"
 
 #define kParamICCRender "renderingIntent"
@@ -526,6 +530,19 @@ void _getProFiles(std::vector<std::string> &files, bool desc, std::string filter
             files.push_back(desc ? p.desc : p.name);
         }
     }
+}
+
+// The menu option of the first of the profiles (descriptions, in menu order after None) that is one
+// of the names, as a whole description, or 0 (None).
+static int
+_defaultProfileOption(const std::vector<std::string>& profiles, std::initializer_list<const char*> names)
+{
+    for (std::size_t i = 0; i < profiles.size(); ++i) {
+        if (std::find(names.begin(), names.end(), profiles[i]) != names.end()) {
+            return static_cast<int>(i) + 1;
+        }
+    }
+    return 0;
 }
 
 class ReadPSDPlugin : public GenericReaderPlugin
@@ -1317,7 +1334,6 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
         param->appendOption("None");
         std::vector<std::string> profilesRGB;
         _getProFiles(profilesRGB, true, "",1); // get RGB profiles
-        int defaultOpt = 0;
         for (unsigned int i = 0;i < profilesRGB.size();i++) {
             std::string proItem;
             std::string proName = profilesRGB[i];
@@ -1328,11 +1344,9 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
             else
                 proItem=proName;
             param->appendOption(proItem);
-            if (profilesRGB[i].find(kParamICCRGBDefault) != std::string::npos) // set default
-                defaultOpt=i;
         }
-        if (defaultOpt>0) {
-            defaultOpt++;
+        const int defaultOpt = _defaultProfileOption(profilesRGB, kParamICCRGBDefault);
+        if (defaultOpt > 0) {
             param->setDefault(defaultOpt);
         }
         page->addChild(*param);
@@ -1346,7 +1360,6 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
         param->appendOption("None");
         std::vector<std::string> profilesCMYK;
         _getProFiles(profilesCMYK, true, "",2); // get CMYK profiles
-        int defaultOpt = 0;
         for (unsigned int i = 0;i < profilesCMYK.size();i++) {
             std::string proItem;
             std::string proName = profilesCMYK[i];
@@ -1357,11 +1370,9 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
             else
                 proItem=proName;
             param->appendOption(proItem);
-            if (profilesCMYK[i].find(kParamICCCMYKDefault) != std::string::npos) // set default
-                defaultOpt=i;
         }
-        if (defaultOpt>0) {
-            defaultOpt++;
+        const int defaultOpt = _defaultProfileOption(profilesCMYK, kParamICCCMYKDefault);
+        if (defaultOpt > 0) {
             param->setDefault(defaultOpt);
         }
         page->addChild(*param);
@@ -1375,7 +1386,6 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
         param->appendOption("None");
         std::vector<std::string> profilesGRAY;
         _getProFiles(profilesGRAY, true, "",3); // get GRAY profiles
-        int defaultOpt = 0;
         for (unsigned int i = 0;i < profilesGRAY.size();i++) {
             std::string proItem;
             std::string proName = profilesGRAY[i];
@@ -1386,11 +1396,9 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
             else
                 proItem=proName;
             param->appendOption(proItem);
-            if (profilesGRAY[i].find(kParamICCGRAYDefault) != std::string::npos) // set default
-                defaultOpt=i;
         }
-        if (defaultOpt>0) {
-            defaultOpt++;
+        const int defaultOpt = _defaultProfileOption(profilesGRAY, kParamICCGRAYDefault);
+        if (defaultOpt > 0) {
             param->setDefault(defaultOpt);
         }
         page->addChild(*param);
@@ -1445,7 +1453,6 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
         param->appendOption("None");
         std::vector<std::string> profilesOut;
         _getProFiles(profilesOut, true, "",1); // get RGB profiles
-        int defaultOpt = 0;
         for (unsigned int i = 0;i < profilesOut.size();i++) {
             std::string proItem;
             std::string proName = profilesOut[i];
@@ -1456,11 +1463,9 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
             else
                 proItem=proName;
             param->appendOption(proItem);
-            if (profilesOut[i].find(kParamICCOutDefault) != std::string::npos) // set default
-                defaultOpt=i;
         }
-        if (defaultOpt>0) {
-            defaultOpt++;
+        const int defaultOpt = _defaultProfileOption(profilesOut, kParamICCOutDefault);
+        if (defaultOpt > 0) {
             param->setDefault(defaultOpt);
         }
         page->addChild(*param);
