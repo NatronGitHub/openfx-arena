@@ -332,7 +332,7 @@ list(APPEND RESOURCES
 # $ORIGIN-relative entries (openfx's linuxCheckBundle.sh); the installers bundle OpenColorIO
 add_ofx_plugin(Arena INFO_PLIST Bundle/Info.plist SOURCES ${SOURCES})
 # OPENMP: magickInitialize() keeps the OpenMP runtime loaded after an unload (#315)
-supportext_add_sources(Arena COMPONENTS TEXT TRANSFORM3X3 TRANSFORM_INTERACT MULTIPLANE OPENMP)
+supportext_add_sources(Arena COMPONENTS TEXT TRANSFORM3X3_DESCRIBE TRANSFORM_INTERACT MULTIPLANE OPENMP)
 # GenericReader, with GenericOCIO and SequenceParsing. OpenColorIO is PkgConfig::OCIO, not
 # OpenColorIO::OpenColorIO: the helper adds neither GenericOCIO's OpenGL code nor
 # OFX_IO_USING_OCIO, which Arena sets itself (below)
