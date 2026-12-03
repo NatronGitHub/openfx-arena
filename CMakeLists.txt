@@ -731,14 +731,13 @@ endif()
 
             # a few plug-ins rendered with several threads (the OFX multi-thread suite and
             # ImageMagick's OpenMP), then the binary unloaded before exit (tests/common/mt_unload.cmake): no
-            # crash, even at exit (#114). mt_unload is hostDemo's host with a real multi-thread suite,
-            # since hostDemo's runs everything on one thread
+            # crash, even at exit (#114). mt_unload is hostDemo's host with HostSupport's multi-thread
+            # suite set to several threads, since hostDemo leaves it at one
             add_executable(mt_unload tests/common/mt_unload.cpp
                 "${_hd}/hostDemoClipInstance.cpp" "${_hd}/hostDemoEffectInstance.cpp"
                 "${_hd}/hostDemoHostDescriptor.cpp" "${_hd}/hostDemoParamInstance.cpp")
             target_include_directories(mt_unload PRIVATE "${_hd}")
-            find_package(Threads REQUIRED)
-            target_link_libraries(mt_unload PRIVATE OfxHost Threads::Threads ${CMAKE_DL_LIBS})
+            target_link_libraries(mt_unload PRIVATE OfxHost ${CMAKE_DL_LIBS})
             # on Windows, an 8 MB main-thread stack, as reader_window
             ofx_host_stack(mt_unload)
             add_test(NAME render_Arena_mt_unload COMMAND "${CMAKE_COMMAND}"
