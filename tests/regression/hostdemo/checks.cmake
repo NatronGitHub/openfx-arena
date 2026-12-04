@@ -36,6 +36,60 @@ if(NOT _w STREQUAL "" AND NOT _regular STREQUAL "")
   endif()
 endif()
 
+# ReadPDF with a poppler data directory next to the host, <host directory>/../Resources/poppler, as in
+# the Natron packages: from poppler 0.85 on, poppler-glib replaces poppler's settings whenever no
+# document is open, so the directory that ReadPDF set was dropped at the first document, and only
+# poppler's own data was used (e.g. for the CJK fonts that a PDF doesn't embed). The text of
+# sample_cmap.pdf uses a CMap, ArenaTest-H, that only this directory has: poppler must not report it
+# missing. poppler-glib logs its errors at GLib's info level, printed with G_MESSAGES_DEBUG. Without the
+# directory (the build tree's hostDemo), the CMap must be reported missing, so that the check can fail
+# (PR #348).
+if(READPDF)
+  set(_pdfdata "${WORK}/pdfdata")
+  file(COPY "${HOSTDEMO}" DESTINATION "${_pdfdata}/bin")
+  file(WRITE "${_pdfdata}/Resources/poppler/cMap/Adobe-Japan1/ArenaTest-H" [=[
+%!PS-Adobe-3.0 Resource-CMap
+/CIDInit /ProcSet findresource begin
+12 dict begin
+begincmap
+/CIDSystemInfo 3 dict dup begin /Registry (Adobe) def /Ordering (Japan1) def /Supplement 0 def end def
+/CMapName /ArenaTest-H def
+/CMapType 1 def
+1 begincodespacerange
+<0000> <FFFF>
+endcodespacerange
+1 begincidrange
+<0000> <FFFF> 0
+endcidrange
+endcmap
+CMapName currentdict /CMap defineresource pop
+end
+end
+]=])
+  set(_cmap_missing "(Couldn't find|Unknown CMap).*ArenaTest-H")
+  set(ENV{G_MESSAGES_DEBUG} all)
+  render(readpdf_nodata fr.inria.openfx.ReadPDF 1 general -s "filename=${SAMPLES}/sample_cmap.pdf")
+  set(_nodata_w "${_w}")
+  set(_nodata_log "${_log}")
+  set(_hostdemo "${HOSTDEMO}")
+  get_filename_component(_hdname "${HOSTDEMO}" NAME)
+  set(HOSTDEMO "${_pdfdata}/bin/${_hdname}")
+  render(readpdf_data fr.inria.openfx.ReadPDF 1 general -s "filename=${SAMPLES}/sample_cmap.pdf")
+  set(HOSTDEMO "${_hostdemo}")
+  unset(ENV{G_MESSAGES_DEBUG})
+  if(NOT _w STREQUAL "" AND NOT _nodata_w STREQUAL "")
+    if(NOT _nodata_log MATCHES "${_cmap_missing}")
+      message("FAIL readpdf_nodata: poppler doesn't report the missing CMap ArenaTest-H, so readpdf_data can't fail\n${_nodata_log}")
+      math(EXPR _failed "${_failed} + 1")
+    elseif(_log MATCHES "${_cmap_missing}")
+      message("FAIL readpdf_data: the CMap of Resources/poppler is not found\n${_log}")
+      math(EXPR _failed "${_failed} + 1")
+    else()
+      message("ok   readpdf_data: the CMap of Resources/poppler is found")
+    endif()
+  endif()
+endif()
+
 # ReadCDR at a DPI other than the default (90): the page of fdo65220-2.cdr is A4, 8.2677 x 11.6929 in,
 # so 744x1052 at 90 DPI and 372x526 at 45 DPI (librsvg rounds each size to the nearest pixel:
 # 372.05 x 526.18). The DPI was applied twice: 186x263 (#279). A low DPI keeps the output small.

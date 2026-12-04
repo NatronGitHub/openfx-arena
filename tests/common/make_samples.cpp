@@ -160,8 +160,10 @@ static bool writeFile(const std::string& path, const std::string& contents)
     return (bool)f;
 }
 
-// a one-page PDF with the given content stream, with a correct cross-reference table
-static bool writePDF(const std::string& path, const std::string& stream)
+// a one-page PDF with the given content stream, with a correct cross-reference table; resources is
+// the page's resource dictionary, and extra the objects after the content stream (5 0 R, ...)
+static bool writePDF(const std::string& path, const std::string& stream, const std::string& resources = "<< >>",
+                     const std::vector<std::string>& extra = std::vector<std::string>())
 {
     std::vector<std::string> objects;
     objects.push_back("<< /Type /Catalog /Pages 2 0 R >>");
@@ -169,7 +171,7 @@ static bool writePDF(const std::string& path, const std::string& stream)
     {
         std::ostringstream o;
         o << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " << kWidth << " " << kHeight
-          << "] /Contents 4 0 R /Resources << >> >>";
+          << "] /Contents 4 0 R /Resources " << resources << " >>";
         objects.push_back(o.str());
     }
     {
@@ -177,6 +179,7 @@ static bool writePDF(const std::string& path, const std::string& stream)
         o << "<< /Length " << stream.size() << " >>\nstream\n" << stream << "\nendstream";
         objects.push_back(o.str());
     }
+    objects.insert(objects.end(), extra.begin(), extra.end());
     std::ostringstream pdf;
     pdf << "%PDF-1.4\n";
     std::vector<size_t> offsets;
@@ -326,6 +329,19 @@ int main(int argc, char** argv)
         !writeZip(dir + "/sample_big.ora", oraBig) || !writeZip(dir + "/sample_big.kra", kraBig) ||
         !writeZip(dir + "/sample_offset.ora", oraOffset) || !writeZip(dir + "/sample_noxy.ora", oraNoXY)) {
         std::cerr << "could not write the samples in " << dir << std::endl;
+        return 1;
+    }
+    // sample_cmap.pdf: text in a font that isn't embedded, whose encoding is the CMap ArenaTest-H of
+    // the Adobe-Japan1 collection, which only the poppler data directory of
+    // tests/regression/hostdemo/checks.cmake has (the ReadPDF case there)
+    std::vector<std::string> cmapFont;
+    cmapFont.push_back("<< /Type /Font /Subtype /Type0 /BaseFont /ArenaTest /Encoding /ArenaTest-H /DescendantFonts [6 0 R] >>");
+    cmapFont.push_back("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /ArenaTest"
+                       " /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 0 >> /FontDescriptor 7 0 R >>");
+    cmapFont.push_back("<< /Type /FontDescriptor /FontName /ArenaTest /Flags 4 /FontBBox [0 0 1000 1000] /ItalicAngle 0"
+                       " /Ascent 1000 /Descent 0 /CapHeight 1000 /StemV 80 >>");
+    if (!writePDF(dir + "/sample_cmap.pdf", "BT /F1 24 Tf 8 12 Td <0001> Tj ET", "<< /Font << /F1 5 0 R >> >>", cmapFont)) {
+        std::cerr << "could not write " << dir << "/sample_cmap.pdf" << std::endl;
         return 1;
     }
     // sample.png with a tEXt chunk whose CRC is wrong, right after the IHDR chunk (8 + 25 bytes), as a

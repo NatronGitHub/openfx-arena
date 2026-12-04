@@ -580,7 +580,7 @@ endif()
         target_link_libraries(make_samples PRIVATE PkgConfig::MAGICK PkgConfig::ZIP)
         ofx_target_openmp(make_samples)
         set(_sample_files sample.png sample.psd sample.bmp sample.ora sample.kra sample.pdf sample.svg sample_hald.png
-            sample_xy.png sample_xy.ora sample_xy.kra sample_xy.pdf sample_big.ora sample_big.kra sample_offset.ora sample_noxy.ora sample_warning.bmp
+            sample_xy.png sample_xy.ora sample_xy.kra sample_xy.pdf sample_big.ora sample_big.kra sample_offset.ora sample_noxy.ora sample_warning.bmp sample_cmap.pdf
             bad_nosize.kra bad_nosize.ora bad_hugecanvas.ora bad_hugexml.kra bad_hugexml.ora bad_hugepng.kra bad_hugepng.ora
             bad_corrupt.kra bad_corrupt.ora bad_corrupt.cdr bad_corrupt.bmp bad_empty.svg bad_pngbomb.kra bad_huge.svg
             fdo65220-2.cdr)
@@ -656,6 +656,11 @@ endif()
         # ReadSVG's output size at several DPIs, in physical and user units, for both major
         # versions (#98, tests/regression/readsvg)
         if(TARGET Arena)
+            # the bundle has ReadPDF only with OFX_LICENSE=GPL
+            set(_readpdf OFF)
+            if(OFX_LICENSE STREQUAL "GPL")
+                set(_readpdf ON)
+            endif()
             set(_exact OFF)
             if(NOT SVG_VERSION VERSION_LESS 2.52)
                 set(_exact ON) # rsvg_handle_get_intrinsic_size_in_pixels()
@@ -673,7 +678,7 @@ endif()
             add_test(NAME regression_render_checks COMMAND "${CMAKE_COMMAND}"
                 -DHOSTDEMO=$<TARGET_FILE:hostDemo> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR}
                 -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
-                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/render-checks -DSAMPLES=${_samples}
+                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/render-checks -DSAMPLES=${_samples} -DREADPDF=${_readpdf}
                 -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache
                 -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/hostdemo/checks.cmake
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
@@ -690,11 +695,6 @@ endif()
                 "${_hd}/hostDemoHostDescriptor.cpp" "${_hd}/hostDemoParamInstance.cpp")
             target_include_directories(reader_window PRIVATE "${_hd}")
             target_link_libraries(reader_window PRIVATE OfxHost)
-            # the bundle has ReadPDF only with OFX_LICENSE=GPL
-            set(_readpdf OFF)
-            if(OFX_LICENSE STREQUAL "GPL")
-                set(_readpdf ON)
-            endif()
             # reader_window: the cases of tests/functional/readerwindow; regression_reader_window:
             # those of tests/regression/readerwindow
             foreach(_kind functional regression)

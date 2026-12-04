@@ -182,6 +182,19 @@ false
     // instances could be rendering with it on other threads.
     static std::once_flag popplerDataOnce;
     std::call_once(popplerDataOnce, [this]() {
+        const std::string popplerData = getResourcesPath();
+        struct stat sb;
+        if (popplerData.empty() || stat(popplerData.c_str(), &sb) != 0 || !S_ISDIR(sb.st_mode)) {
+            return;
+        }
+#if POPPLER_CHECK_VERSION(0, 85, 0)
+        // Since poppler 0.85, poppler-glib replaces globalParams with one for this directory
+        // whenever it opens a document while none is open (GlobalParamsIniter), so setting
+        // globalParams here was undone by the first document. The directory is kept in libpoppler,
+        // so it also survives a reload of this binary. It can't be set while a document is open,
+        // and none is: ReadPDF closes each document before its action returns.
+        GlobalParamsIniter::setCustomDataDir(popplerData);
+#else
         // popplerDataOnce lives in this binary, but globalParams lives in libpoppler: if the host
         // unloads the binary and loads it again (HostSupport does after its scan, openfx #174)
         // while libpoppler stays loaded, the flag is fresh but globalParams may already be set,
@@ -189,17 +202,12 @@ false
         if (globalParams) {
             return;
         }
-        std::string popplerData = getResourcesPath();
-        if (!popplerData.empty()) {
-            struct stat sb;
-            if (stat(popplerData.c_str(), &sb) == 0 && S_ISDIR(sb.st_mode)) {
 #ifdef LEGACY_POPPLER
-                globalParams = new GlobalParams(popplerData.c_str());
+        globalParams = new GlobalParams(popplerData.c_str());
 #else
-                globalParams.reset(new GlobalParams(popplerData.c_str()));
+        globalParams.reset(new GlobalParams(popplerData.c_str()));
 #endif
-            }
-        }
+#endif
     });
 }
 

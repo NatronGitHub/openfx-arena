@@ -4,9 +4,10 @@
 # (a PFM). The cases, each with its issue, are in tests/regression/hostdemo/checks.cmake.
 #
 #   cmake -DHOSTDEMO=<hostDemo> -DPLUGIN_PATH=<dir with Arena.ofx.bundle> -DOCIO=<config.ocio>
-#         -DWORK=<dir> -DSAMPLES=<dir> [-DCACHE=<dir>] [-DCASES=<files>] -P render_checks.cmake
+#         -DWORK=<dir> -DSAMPLES=<dir> [-DCACHE=<dir>] [-DREADPDF=ON] [-DCASES=<files>] -P render_checks.cmake
 #
 # SAMPLES is the directory of the sample files, for the cases that read one.
+# READPDF: the bundle has ReadPDF (not with OFX_LICENSE=COMMERCIAL).
 # WORK is wiped at each run; CACHE (default: WORK-cache) is not: fontconfig's cache, as in
 # hostdemo.cmake.
 cmake_minimum_required(VERSION 3.21...3.31) # as CMakeLists.txt (string(JSON) needs 3.19)
@@ -20,6 +21,9 @@ if(NOT DEFINED CACHE)
   set(CACHE "${WORK}-cache")
 endif()
 get_filename_component(CACHE "${CACHE}" ABSOLUTE)
+if(NOT DEFINED READPDF)
+  set(READPDF ON)
+endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/testenv.cmake") # native(), test_env(), check_error_logs()
 
