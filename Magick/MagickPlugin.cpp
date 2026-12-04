@@ -32,7 +32,8 @@ MagickPluginHelperBase::MagickPluginHelperBase(OfxImageEffectHandle handle)
     _dstClip = fetchClip(kOfxImageEffectOutputClipName);
     assert(_dstClip && _dstClip->getPixelComponents() == OFX::ePixelComponentRGBA);
     _srcClip = fetchClip(kOfxImageEffectSimpleSourceClipName);
-    assert(_srcClip && _srcClip->getPixelComponents() == OFX::ePixelComponentRGBA);
+    // unconnected outside render, even if mandatory: its components are then None
+    assert(_srcClip && (!_srcClip->isConnected() || _srcClip->getPixelComponents() == OFX::ePixelComponentRGBA));
 
     _matte = fetchBooleanParam(kParamMatte);
     _vpixel = fetchChoiceParam(kParamVPixel);
