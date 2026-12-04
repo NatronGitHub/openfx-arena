@@ -29,7 +29,6 @@
 #include <climits>
 #include <cmath>
 #include <algorithm>
-#include <fstream>
 #include <memory>
 #include <mutex>
 #include <sstream>
@@ -455,7 +454,6 @@ public:
 
     virtual void getClipPreferences(OFX::ClipPreferencesSetter &clipPreferences) OVERRIDE FINAL;
 
-    std::string textFromFile(std::string filename);
     void loadSRT();
     void resetCenter(double time);
     void setFontDesc(int stretch, int weight, PangoFontDescription* desc);
@@ -953,21 +951,6 @@ void TextFXPlugin::updateParamsState()
     _fontSizeRelative->setEnabled(!pixels);
 }
 
-std::string TextFXPlugin::textFromFile(std::string filename) {
-    std::string result;
-    if (!filename.empty()) {
-        std::ifstream f;
-        f.open(filename.c_str());
-        std::ostringstream s;
-        s << f.rdbuf();
-        f.close();
-        if (!s.str().empty()) {
-            result = s.str();
-        }
-    }
-    return result;
-}
-
 // try to parse subtitle
 void TextFXPlugin::loadSRT()
 {
@@ -1114,7 +1097,7 @@ TextFXPlugin::makeLayout(cairo_t* cr, double time, bool autoSize, const OfxPoint
     _txt->getValueAtTime(time, txt);
 
     if (!txt.empty()) {
-        std::string txt_tmp = textFromFile(txt);
+        std::string txt_tmp = RichText::readTextFile(txt); // a UTF-8 path (#352)
         if (!txt_tmp.empty()) {
             text = txt_tmp;
         }

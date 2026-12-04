@@ -17,6 +17,7 @@
 */
 
 #include <algorithm>
+#include <climits>
 #include <iostream>
 #include <vector>
 
@@ -96,7 +97,14 @@ ReadCDRPlugin::~ReadCDRPlugin()
 std::string
 ReadCDRPlugin::readSVG(const std::string& filename)
 {
-    librevenge::RVNGFileStream input(filename.c_str());
+    // read through fopen_utf8: librevenge's file stream opens the UTF-8 path with the narrow
+    // fopen, which on Windows takes the ANSI code page (#352)
+    std::string data;
+    if (!Arena::readFileUtf8(filename, "rb", &data) || data.size() > UINT_MAX) {
+        setPersistentMessage(OFX::Message::eMessageError, "", "Cannot read the file");
+        OFX::throwSuiteStatusException(kOfxStatErrFormat);
+    }
+    librevenge::RVNGStringStream input(reinterpret_cast<const unsigned char*>(data.data()), static_cast<unsigned>(data.size()));
     if (!libcdr::CDRDocument::isSupported(&input)) {
         setPersistentMessage(OFX::Message::eMessageError, "", "Unsupported file format");
         OFX::throwSuiteStatusException(kOfxStatErrFormat);

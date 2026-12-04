@@ -38,6 +38,7 @@
 #include "ofxsMatrix2D.h"
 #include "ofxsTransformInteract.h"
 #include "ReadHandles.h"
+#include "ofxsFileOpen.h" // OFX::utf8_to_utf16
 #include <mutex>
 
 #define kPluginName "ReadSVG"
@@ -118,6 +119,30 @@ statCtimeNsec(const struct stat& st)
     return 0;
 #else
     return st.st_ctim.tv_nsec;
+#endif
+}
+
+// stat() of the UTF-8 path of the File param (#352): on Windows stat() takes the ANSI code page
+// unless the host set a UTF-8 locale, so _wstat64() of its UTF-16 form, into the fields of a
+// struct stat that CanvasSize uses
+static bool
+statUtf8(const std::string& path, struct stat* st)
+{
+#ifdef _WIN32
+    struct _stat64 w;
+    if (_wstat64(OFX::utf8_to_utf16(path).c_str(), &w) != 0) {
+        return false;
+    }
+    *st = {};
+    st->st_dev = w.st_dev;
+    st->st_ino = w.st_ino;
+    st->st_mode = w.st_mode;
+    st->st_mtime = w.st_mtime;
+    st->st_ctime = w.st_ctime;
+    st->st_size = static_cast<off_t>(w.st_size);
+    return true;
+#else
+    return stat(path.c_str(), st) == 0;
 #endif
 }
 
@@ -796,7 +821,7 @@ bool ReadSVGPlugin::getFrameBounds(const std::string& filename,
     int width, height;
     // the cache is valid for the same file, unchanged on disk (see CanvasSize), and DPI
     struct stat st;
-    const bool statOK = (stat(filename.c_str(), &st) == 0);
+    const bool statOK = statUtf8(filename, &st);
     bool cached = false;
     if (statOK) {
         std::lock_guard<std::mutex> lock(_canvasSizeMutex);

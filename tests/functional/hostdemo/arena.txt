@@ -8,8 +8,11 @@
 #   skip <identifier> <major version> <reason>
 # A plug-in may have more lines (each one is rendered too), e.g. with edge-case values.
 # @SAMPLES@ is the directory of the sample files (make_samples.cpp, sample.svg, fdo65220-2.cdr).
-# hostDemo has filter and general contexts only: Text and the readers are rendered in the general
-# context.
+# Text and the readers are rendered in the general context; AudioCurve and RichText have only the
+# generator context (hostDemo -c generator, NatronGitHub/openfx#484, #352).
+# A plug-in that the build leaves out of the bundle (AudioCurve without sox, ReadPDF with
+# OFX_LICENSE=COMMERCIAL, RichText without RICHTEXT=ON) is not listed by the load test, so its
+# lines are not used.
 net.fxarena.openfx.Text 7 general
 net.fxarena.openfx.Text 6 general
 # a CorelDRAW X5 drawing from LibreOffice's libcdr tests (tests/functional/readcdr/PROVENANCE.md)
@@ -18,7 +21,9 @@ net.fxarena.openfx.ReadSVG 4 general -s filename=@SAMPLES@/sample.svg
 net.fxarena.openfx.ReadSVG 3 general -s filename=@SAMPLES@/sample.svg
 fr.inria.openfx.ReadKrita 2 general -s filename=@SAMPLES@/sample.kra
 fr.inria.openfx.OpenRaster 2 general -s filename=@SAMPLES@/sample.ora
-skip net.fxarena.openfx.AudioCurve 1 generator context only, which hostDemo doesn't have
+# the curve of a short WAV file (make_samples.cpp): setting the file reads its length, Generate
+# reads its samples (#352). The generators render without a Source, as a host leaves them
+net.fxarena.openfx.AudioCurve 1 generator -i Source=none -s audio=@SAMPLES@/sample.wav -s generate
 fr.inria.openfx.ReadPDF 1 general -s filename=@SAMPLES@/sample.pdf
 net.fxarena.openfx.Sketch 3 filter
 net.fxarena.openfx.Sketch 2 filter
@@ -56,5 +61,5 @@ fr.inria.openfx.ReadMisc 1 general -s filename=@SAMPLES@/sample.bmp
 net.fxarena.openfx.Text 5 general width=320 height=240
 net.fxarena.openfx.Morphology 2 filter
 net.fxarena.openfx.Morphology 1 filter
-# RICHTEXT=ON
-skip net.fxarena.openfx.RichText 0 generator context only, which hostDemo doesn't have
+# RICHTEXT=ON only (#352)
+net.fxarena.openfx.RichText 0 generator -i Source=none

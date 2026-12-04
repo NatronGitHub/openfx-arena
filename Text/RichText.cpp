@@ -17,10 +17,11 @@
 */
 
 #include "RichText.h"
+#include "ReadHandles.h" // Arena::readFileUtf8
+#include "ofxsFileOpen.h"
 
 #include <iostream>
 #include <sstream>
-#include <fstream>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -28,13 +29,11 @@
 #include <cstring>
 #include <memory>
 #include <stdexcept>
-#include <sys/stat.h>
-#include <sys/types.h>
 
+// the file params are UTF-8, which stat() doesn't take on Windows (#352)
 bool RichText::fileExists(const std::string &str)
 {
-    struct stat st;
-    return (stat(str.c_str(), &st) == 0);
+    return OFX::exists_utf8(str.c_str());
 }
 
 const std::string RichText::extract(const std::string &str,
@@ -904,9 +903,9 @@ std::vector<RichText::RichTextSubtitle> RichText::parseSRT(const std::string &fi
 {
     std::string delimiter = " --> ";
     std::vector<RichTextSubtitle> sdata;
-    std::ifstream file;
-    file.open(filename.c_str());
-    if (file.is_open()) {
+    std::string contents;
+    if (Arena::readFileUtf8(filename, "r", &contents)) {
+        std::istringstream file(contents);
         bool found = false;
         RichTextSubtitle tdata = { -1., -1., std::string() }; // start/end < 0 means "no cue yet"
         bool lastLineAppended = false; // the previous line was appended to tdata.str
@@ -974,7 +973,6 @@ std::vector<RichText::RichTextSubtitle> RichText::parseSRT(const std::string &fi
             sdata.push_back(tdata);
         }
     }
-    file.close();
     return sdata;
 }
 
@@ -1021,12 +1019,6 @@ std::list<std::string> RichText::getFontFamilyList(FcConfig *fc,
 std::string RichText::readTextFile(const std::string &txt)
 {
     std::string result;
-    if (txt.empty()) { return result; }
-    std::ifstream f;
-    f.open(txt.c_str());
-    std::ostringstream s;
-    s << f.rdbuf();
-    f.close();
-    if (!s.str().empty()) { result = s.str(); }
+    if (txt.empty() || !Arena::readFileUtf8(txt, "r", &result)) { return std::string(); }
     return result;
 }

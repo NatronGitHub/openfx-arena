@@ -332,8 +332,9 @@ list(APPEND RESOURCES
 # No RPATH into OpenColorIO's libdir: a Linux bundle's RUNPATH only has
 # $ORIGIN-relative entries (openfx's linuxCheckBundle.sh); the installers bundle OpenColorIO
 add_ofx_plugin(Arena INFO_PLIST Bundle/Info.plist SOURCES ${SOURCES})
-# OPENMP: magickInitialize() keeps the OpenMP runtime loaded after an unload (#315)
-supportext_add_sources(Arena COMPONENTS TEXT TRANSFORM_INTERACT MULTIPLANE OPENMP)
+# OPENMP: magickInitialize() keeps the OpenMP runtime loaded after an unload (#315); FILEOPEN:
+# opening files at UTF-8 paths on Windows (Text, ReadCDR, ReadPSD, ReadSVG, AudioCurve, #352)
+supportext_add_sources(Arena COMPONENTS TEXT TRANSFORM_INTERACT MULTIPLANE OPENMP FILEOPEN)
 # GenericReader, with GenericOCIO and SequenceParsing. OpenColorIO is PkgConfig::OCIO, not
 # OpenColorIO::OpenColorIO: the helper adds neither GenericOCIO's OpenGL code nor
 # OFX_IO_USING_OCIO, which Arena sets itself (below)
@@ -583,7 +584,7 @@ endif()
         target_link_libraries(make_samples PRIVATE PkgConfig::MAGICK PkgConfig::ZIP)
         ofx_target_openmp(make_samples)
         set(_sample_files sample.png sample.psd sample.bmp sample.ora sample.kra sample.pdf sample.svg sample_hald.png
-            sample_xy.png sample_xy.psd sample_xy.bmp sample_xy.ora sample_xy.kra sample_xy.pdf sample_big.ora sample_big.kra sample_offset.ora sample_noxy.ora sample_warning.bmp sample_cmap.pdf sample_layers.ora
+            sample_xy.png sample_xy.psd sample_xy.bmp sample_xy.ora sample_xy.kra sample_xy.pdf sample_big.ora sample_big.kra sample_offset.ora sample_noxy.ora sample_warning.bmp sample_cmap.pdf sample_layers.ora sample.wav
             bad_nosize.kra bad_nosize.ora bad_hugecanvas.ora bad_hugexml.kra bad_hugexml.ora bad_hugepng.kra bad_hugepng.ora
             bad_corrupt.kra bad_corrupt.ora bad_corrupt.cdr bad_corrupt.bmp bad_empty.svg bad_pngbomb.kra bad_huge.svg
             fdo65220-2.cdr)
@@ -686,6 +687,16 @@ endif()
                 -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/hostdemo/checks.cmake
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
             set_tests_properties(regression_render_checks PROPERTIES LABELS regression)
+            # the plug-ins that read files, on files whose path has a non-ASCII character
+            # (tests/functional/nonascii/cases.cmake, #352)
+            add_test(NAME nonascii_paths COMMAND "${CMAKE_COMMAND}"
+                -DHOSTDEMO=$<TARGET_FILE:hostDemo> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR}
+                -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
+                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/nonascii-paths -DSAMPLES=${_samples} -DAUDIO=${BUILD_AUDIO}
+                -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache
+                -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/functional/nonascii/cases.cmake
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
+            set_tests_properties(nonascii_paths PROPERTIES LABELS functional)
         endif()
 
         # the readers with render windows smaller than the image (#105, tests/common/reader_window.cmake):
