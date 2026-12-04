@@ -61,6 +61,10 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON \
             -DCMAKE_INSTALL_PREFIX="$PWD/install"
+          # readpsd_layers (#74, #78) is registered only if CMake finds python3 with NumPy and magick or convert
+          # (CMakeLists.txt): fail if a runner package change dropped it, as natron_testing_linux.sh does
+          ctest --test-dir build -N -R '^readpsd_layers$' | grep -q 'Total Tests: 1[[:space:]]*$' ||
+            { echo "::error::no readpsd_layers test (python3 with NumPy, or ImageMagick's magick or convert, not found)"; exit 1; }
           cmake --build build --parallel 4
           cmake --install build
       - name: Check the installed bundle (linuxCheckBundle.sh)
@@ -141,6 +145,10 @@ jobs:
           set -eo pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DIM=7 \
             -DBUILD_TESTING=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
+          # readpsd_layers (#74, #78) is registered only if CMake finds python3 with NumPy and magick or convert
+          # (CMakeLists.txt): fail if a runner package change dropped it, as natron_testing_linux.sh does
+          ctest --test-dir build -N -R '^readpsd_layers$' | grep -q 'Total Tests: 1[[:space:]]*$' ||
+            { echo "::error::no readpsd_layers test (python3 with NumPy, or ImageMagick's magick or convert, not found)"; exit 1; }
           cmake --build build --parallel 4
           cmake --install build
       - name: Build (debug, CMake)
@@ -243,6 +251,10 @@ jobs:
           # OFX_DEPLOY_BUNDLES: osxDeploy.sh copies the MacPorts libraries into the bundle
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON \
             -DOFX_DEPLOY_BUNDLES=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
+          # readpsd_layers (#74, #78) is registered only if CMake finds python3 with NumPy and magick or convert
+          # (CMakeLists.txt): fail if a runner package change dropped it, as natron_testing_linux.sh does
+          ctest --test-dir build -N -R '^readpsd_layers$' | grep -q 'Total Tests: 1[[:space:]]*$' ||
+            { echo "::error::no readpsd_layers test (python3 with NumPy, or ImageMagick's magick or convert, not found)"; exit 1; }
           cmake --build build --parallel 4
           cmake --install build
       - name: Build (debug, CMake)
