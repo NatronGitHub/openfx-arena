@@ -20,6 +20,7 @@
 
 #include "sox.h"
 #include "ofxsImageEffect.h"
+#include "ofxsFileOpen.h"
 #include "PackedImage.h"
 
 #include <stdint.h>
@@ -27,9 +28,15 @@
 #include <cmath>
 #include <algorithm>
 #include <climits>
-#include <sys/stat.h>
-#include <sys/types.h>
+#include <string>
 #include <vector>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX // std::min and std::max, not windows.h's macros
+#endif
+#include <windows.h>
+#endif
 
 #define kPluginName "AudioCurveOFX"
 #define kPluginIdentifier "net.fxarena.openfx.AudioCurve"
@@ -85,6 +92,102 @@ struct SoxGuard
 {
     sox_format_t* audio;
     ~SoxGuard() { if (audio) { sox_close(audio); } sox_quit(); }
+};
+
+// The path to give sox_open_read() for the UTF-8 path of the Audio File param (#352). libsox opens
+// files with the narrow fopen, which on Windows takes the ANSI code page unless the host set a
+// UTF-8 locale (Natron does), and has no wide or FILE* open. On Windows, a path that isn't ASCII
+// is replaced by its 8.3 short name if that is ASCII (the same bytes in every code page and
+// locale), else by a temporary copy of the file, deleted with this object (after the SoxGuard
+// declared later), if the copy's path is ASCII with the short names of its directories (%TEMP%
+// is under the user's profile, which may have a non-ASCII name). Otherwise libsox gets the path
+// as it is, and may not open it. Elsewhere it is the path itself.
+class SoxPath
+{
+public:
+    explicit SoxPath(const std::string& path)
+    : _path(path)
+    {
+#ifdef _WIN32
+        const std::wstring wpath = OFX::utf8_to_utf16(path);
+        if (isAscii(wpath)) {
+            return;
+        }
+        if (shortAsciiPath(wpath, &_path)) {
+            return;
+        }
+        // no ASCII short name (8.3 names off on the volume, or a non-ASCII short name): copy
+        // the file to a temporary file with an ASCII name and the same extension, from which
+        // libsox may guess the format
+        wchar_t dir[MAX_PATH + 1];
+        wchar_t name[MAX_PATH + 1];
+        const DWORD n = GetTempPathW(MAX_PATH + 1, dir);
+        if (n == 0 || n > MAX_PATH || GetTempFileNameW(dir, L"arn", 0, name) == 0) {
+            return;
+        }
+        _reserved = name; // GetTempFileNameW created it, so that the name stays ours
+        std::wstring copy = _reserved;
+        const std::wstring::size_type dot = wpath.find_last_of(L"./\\");
+        if (dot != std::wstring::npos && wpath[dot] == L'.' && isAscii(wpath.substr(dot))) {
+            copy += wpath.substr(dot);
+        }
+        if (CopyFileW(wpath.c_str(), copy.c_str(), FALSE)) {
+            _copy = copy;
+            // GetShortPathNameW keeps the long name of the components that have no short name:
+            // ASCII if %TEMP% is ASCII or has an ASCII short name
+            shortAsciiPath(_copy, &_path);
+        }
+#endif
+    }
+
+    ~SoxPath()
+    {
+#ifdef _WIN32
+        if (!_copy.empty() && _copy != _reserved) {
+            DeleteFileW(_copy.c_str());
+        }
+        if (!_reserved.empty()) {
+            DeleteFileW(_reserved.c_str());
+        }
+#endif
+    }
+
+    SoxPath(const SoxPath&) = delete;
+    SoxPath& operator=(const SoxPath&) = delete;
+
+    const char* c_str() const { return _path.c_str(); }
+
+private:
+#ifdef _WIN32
+    static bool isAscii(const std::wstring& s)
+    {
+        return std::all_of(s.begin(), s.end(), [](wchar_t c) { return c < 0x80; });
+    }
+
+    // the 8.3 short name of an existing file, as a narrow string, if it is ASCII
+    static bool shortAsciiPath(const std::wstring& wpath, std::string* path)
+    {
+        const DWORD n = GetShortPathNameW(wpath.c_str(), nullptr, 0);
+        if (n == 0) {
+            return false;
+        }
+        std::wstring s(n, L'\0');
+        const DWORD m = GetShortPathNameW(wpath.c_str(), &s[0], n);
+        if (m == 0 || m >= n) {
+            return false;
+        }
+        s.resize(m);
+        if (!isAscii(s)) {
+            return false;
+        }
+        *path = std::string(s.begin(), s.end()); // ASCII: the same in the ANSI code page
+        return true;
+    }
+
+    std::wstring _reserved; // the temporary file that GetTempFileNameW created
+    std::wstring _copy; // the copy of the file, if any
+#endif
+    std::string _path;
 };
 } // namespace
 
@@ -244,12 +347,15 @@ void AudioCurvePlugin::generateCurves()
         return;
     }
 
+    // before sox_init() and the guard: the copy outlives the open file, and a throw from SoxPath
+    // can't skip sox_quit()
+    const SoxPath soxPath(filename);
     if (sox_init() != SOX_SUCCESS) {
         setPersistentMessage(Message::eMessageWarning, "", "SoX init failed");
         return;
     }
 
-    sox_format_t *audio = sox_open_read(filename.c_str(),
+    sox_format_t *audio = sox_open_read(soxPath.c_str(),
                                         nullptr,
                                         nullptr,
                                         nullptr);
@@ -341,12 +447,15 @@ void AudioCurvePlugin::setCurveLength()
         return;
     }
 
+    // before sox_init() and the guard: the copy outlives the open file, and a throw from SoxPath
+    // can't skip sox_quit()
+    const SoxPath soxPath(filename);
     if (sox_init() != SOX_SUCCESS) {
         setPersistentMessage(Message::eMessageWarning, "", "SoX init failed");
         return;
     }
 
-    sox_format_t *audio = sox_open_read(filename.c_str(),
+    sox_format_t *audio = sox_open_read(soxPath.c_str(),
                                         nullptr,
                                         nullptr,
                                         nullptr);
@@ -367,10 +476,10 @@ void AudioCurvePlugin::setCurveLength()
     }
 }
 
+// the param is UTF-8, which stat() doesn't take on Windows (#352)
 bool AudioCurvePlugin::fileExists(const std::string &str)
 {
-    struct stat st;
-    return (stat(str.c_str(), &st) == 0);
+    return OFX::exists_utf8(str.c_str());
 }
 
 mDeclarePluginFactory(AudioCurvePluginFactory, {}, {});
