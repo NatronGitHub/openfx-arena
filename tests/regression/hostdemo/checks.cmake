@@ -90,6 +90,28 @@ end
   endif()
 endif()
 
+# OpenRaster without a merged image (mergedimage.png, required since OpenRaster 0.0.2) and with several
+# layers: the colour plane showed the bottom layer. It shows the top one, the same image as
+# sample_xy.ora's, with a warning that the other layers are not shown (PR #348).
+render(openraster_xy fr.inria.openfx.OpenRaster 2 general -s "filename=${SAMPLES}/sample_xy.ora")
+set(_crcxy "")
+if(NOT _w STREQUAL "")
+  set(_crcxy "${_crc}")
+endif()
+render(openraster_layers fr.inria.openfx.OpenRaster 2 general -s "filename=${SAMPLES}/sample_layers.ora")
+last_message(persistentMessage "no merged image" _warned)
+if(NOT _w STREQUAL "" AND NOT _crcxy STREQUAL "")
+  if(NOT _crc STREQUAL _crcxy)
+    message("FAIL openraster_layers: crc32 ${_crc}, not that of the top layer (openraster_xy, ${_crcxy})")
+    math(EXPR _failed "${_failed} + 1")
+  elseif(_warned LESS 0)
+    message("FAIL openraster_layers: no warning about the missing merged image")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   openraster_layers: the top layer, with a warning")
+  endif()
+endif()
+
 # ReadCDR at a DPI other than the default (90): the page of fdo65220-2.cdr is A4, 8.2677 x 11.6929 in,
 # so 744x1052 at 90 DPI and 372x526 at 45 DPI (librsvg rounds each size to the nearest pixel:
 # 372.05 x 526.18). The DPI was applied twice: 186x263 (#279). A low DPI keeps the output small.

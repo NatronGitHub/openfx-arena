@@ -290,6 +290,16 @@ int main(int argc, char** argv)
         "<?xml version='1.0' encoding='UTF-8'?>\n<image version=\"0.0.3\" " + bigSize.str() +
         "><stack><layer name=\"background\" src=\"data/layer0.png\" opacity=\"1.0\"/></stack></image>\n"));
     oraNoXY.push_back(std::make_pair(std::string("data/layer0.png"), pngXY));
+    // sample_layers.ora: two layers, sample_xy's PNG on top of sample.png, and no merged image, which
+    // OpenRaster requires since 0.0.2 (tests/regression/hostdemo/checks.cmake)
+    std::vector<std::pair<std::string, std::string> > oraLayers;
+    oraLayers.push_back(ora[0]);
+    oraLayers.push_back(std::make_pair(std::string("stack.xml"),
+        "<?xml version='1.0' encoding='UTF-8'?>\n<image version=\"0.0.3\" " + size.str() +
+        "><stack><layer name=\"top\" src=\"data/layer1.png\" x=\"0\" y=\"0\" opacity=\"1.0\"/>"
+        "<layer name=\"background\" src=\"data/layer0.png\" x=\"0\" y=\"0\" opacity=\"1.0\"/></stack></image>\n"));
+    oraLayers.push_back(std::make_pair(std::string("data/layer1.png"), pngXY));
+    oraLayers.push_back(std::make_pair(std::string("data/layer0.png"), png));
     ora.push_back(std::make_pair(std::string("data/layer0.png"), png));
     ora.push_back(std::make_pair(std::string("mergedimage.png"), png));
     oraXY.push_back(std::make_pair(std::string("data/layer0.png"), pngXY));
@@ -327,7 +337,8 @@ int main(int argc, char** argv)
     if (!writeZip(dir + "/sample.ora", ora) || !writeZip(dir + "/sample.kra", kra) || !writePDF(dir + "/sample.pdf", content.str()) ||
         !writeZip(dir + "/sample_xy.ora", oraXY) || !writeZip(dir + "/sample_xy.kra", kraXY) || !writePDF(dir + "/sample_xy.pdf", contentXY.str()) ||
         !writeZip(dir + "/sample_big.ora", oraBig) || !writeZip(dir + "/sample_big.kra", kraBig) ||
-        !writeZip(dir + "/sample_offset.ora", oraOffset) || !writeZip(dir + "/sample_noxy.ora", oraNoXY)) {
+        !writeZip(dir + "/sample_offset.ora", oraOffset) || !writeZip(dir + "/sample_noxy.ora", oraNoXY) ||
+        !writeZip(dir + "/sample_layers.ora", oraLayers)) {
         std::cerr << "could not write the samples in " << dir << std::endl;
         return 1;
     }

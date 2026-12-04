@@ -310,13 +310,19 @@ OpenRasterPlugin::decodePlane(const std::string& filename, OfxTime /*time*/, int
         OFX::throwSuiteStatusException(kOfxStatErrFormat);
     }
 
-    int layer = 0;
+    // The colour plane is the merged image, which readLayers() puts first. OpenRaster requires one
+    // since 0.0.2; without it, the colour plane is the top layer, which readLayers() puts last (it
+    // was the bottom one), and the other layers are not composited over it.
+    const bool hasMergedImage = imageLayers.front().src == "mergedimage.png";
+    int layer = hasMergedImage ? 0 : static_cast<int>(imageLayers.size()) - 1;
+    bool colourPlane = true;
     if (gHostIsNatron) {
 
         OFX::MultiPlane::ImagePlaneDesc plane, pairedPlane;
         OFX::MultiPlane::ImagePlaneDesc::mapOFXComponentsTypeStringToPlanes(rawComponents, &plane, &pairedPlane);
 
         if (!plane.isColorPlane()) {
+            colourPlane = false;
             for (int i = 0; i < (int)imageLayers.size(); i++) {
                 if (imageLayers[i].name==plane.getPlaneLabel()) {
                     layer = i;
@@ -324,9 +330,10 @@ OpenRasterPlugin::decodePlane(const std::string& filename, OfxTime /*time*/, int
                 }
             }
         }
-        else {
-            layer = 0;
-        }
+    }
+    if (colourPlane && !hasMergedImage && imageLayers.size() > 1) {
+        // set at each render, since GenericReader clears the persistent messages before decodePlane()
+        setPersistentMessage(OFX::Message::eMessageWarning, "", "The file has no merged image (mergedimage.png): only its top layer is shown");
     }
 
     int width = 0;
