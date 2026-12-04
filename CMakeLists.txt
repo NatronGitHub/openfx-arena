@@ -137,6 +137,11 @@ macro(arena_pkg_check_modules _prefix)
       set(_framework FALSE)
     elseif(_f STREQUAL "-framework")
       set(_framework TRUE)
+    elseif(_f STREQUAL "-Wl,-z,nodelete" OR _f STREQUAL "-Wl,--export-dynamic")
+      # linker options for the libraries that ask for them, not for a plug-in: sysprof-capture-4.pc
+      # (sysprof 50, Ubuntu 26.04; not 46, Ubuntu 24.04), which glib-2.0.pc requires privately, has
+      # -Wl,-z,nodelete, which made Arena.ofx impossible to unload (render_Arena_mt_unload);
+      # gmodule-2.0.pc (through librsvg) has -Wl,--export-dynamic
     else()
       list(APPEND _libs "${_f}")
     endif()
