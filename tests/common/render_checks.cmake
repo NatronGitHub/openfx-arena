@@ -2,7 +2,8 @@
 # (tests/common/hostdemo.cmake) doesn't show the bug: from hostDemo's --report (the output size,
 # crc32, the mean of each component, and the clip preferences) and the alpha of the output image
 # (a PFM), or from its --describe. The cases, each with its issue, are in
-# tests/regression/hostdemo/checks.cmake.
+# tests/regression/hostdemo/checks.cmake (regression_render_checks) and
+# tests/functional/nonascii/cases.cmake (nonascii_paths), given in CASES.
 #
 #   cmake -DHOSTDEMO=<hostDemo> -DPLUGIN_PATH=<dir with Arena.ofx.bundle> -DOCIO=<config.ocio>
 #         -DWORK=<dir> -DSAMPLES=<dir> [-DCACHE=<dir>] [-DREADPDF=ON] [-DAUDIO=ON] [-DCASES=<files>]

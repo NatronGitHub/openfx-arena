@@ -374,9 +374,10 @@ int main(int argc, char** argv)
             return 1;
         }
     }
-    // sample.wav for AudioCurve (generator context, tests/functional/hostdemo/arena.txt, #352): one
-    // second of stereo 16-bit PCM at 8 kHz, i.e. 24 frames at AudioCurve's default 24 fps, a
-    // square wave whose amplitude grows over the second, so that each frame gets a different peak
+    // sample.wav for AudioCurve (generator context, tests/functional/hostdemo/arena.txt and
+    // tests/functional/nonascii/cases.cmake, #352): one second of stereo 16-bit PCM at 8 kHz, i.e.
+    // 24 frames at AudioCurve's default 24 fps, a square wave whose amplitude grows over the
+    // second, so that each frame gets a different peak
     {
         const uint32_t rate = 8000;
         const uint32_t frames = rate; // one second

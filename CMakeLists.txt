@@ -686,6 +686,16 @@ endif()
                 -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/hostdemo/checks.cmake
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
             set_tests_properties(regression_render_checks PROPERTIES LABELS regression)
+            # the plug-ins that read files, on files whose path has a non-ASCII character
+            # (tests/functional/nonascii/cases.cmake, #352)
+            add_test(NAME nonascii_paths COMMAND "${CMAKE_COMMAND}"
+                -DHOSTDEMO=$<TARGET_FILE:hostDemo> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR}
+                -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
+                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/nonascii-paths -DSAMPLES=${_samples} -DAUDIO=${BUILD_AUDIO}
+                -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache
+                -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/functional/nonascii/cases.cmake
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
+            set_tests_properties(nonascii_paths PROPERTIES LABELS functional)
         endif()
 
         # the readers with render windows smaller than the image (#105, tests/common/reader_window.cmake):
