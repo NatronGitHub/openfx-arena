@@ -18,21 +18,25 @@
 
 // Owning handles for the C objects of the readers (#132, #185), so that they are released on every
 // path, including the throws of the OFX Support library. The deleters accept NULL. Also the size
-// conversion and the cairo surface copy of the vector readers.
+// conversion and the cairo surface copy of the vector readers, and the read of a file at a UTF-8
+// path.
 
 #ifndef Arena_ReadHandles_h
 #define Arena_ReadHandles_h
 
 #include <cassert>
 #include <cstddef>
+#include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <string>
 
 #include <cairo.h>
 #include <glib-object.h>
 #include <zip.h>
 
 #include "IOUtility.h" // OFX::IO::intToFloat
+#include "ofxsFileOpen.h" // OFX::fopen_utf8
 #include "PackedImage.h"
 
 namespace Arena {
@@ -66,6 +70,30 @@ struct ZipDeleter
 };
 using ZipPtr = std::unique_ptr<zip_t, ZipDeleter>;
 using ZipFilePtr = std::unique_ptr<zip_file_t, ZipDeleter>;
+
+// a FILE opened with OFX::fopen_utf8 (ReadPSD, readFileUtf8())
+struct FileDeleter { void operator()(std::FILE* p) const { if (p) { std::fclose(p); } } };
+using FilePtr = std::unique_ptr<std::FILE, FileDeleter>;
+
+// The contents of the file at path, in mode "rb", or "r" for a text file (Windows then converts
+// CRLF to LF, as std::ifstream did). OFX file params are UTF-8, and on Windows the narrow C and C++
+// file APIs take the ANSI code page unless the host set a UTF-8 locale: fopen_utf8 opens the
+// UTF-8 path on every platform (#352) (Text's files, ReadCDR). False if it can't be opened or read.
+inline bool
+readFileUtf8(const std::string& path, const char* mode, std::string* contents)
+{
+    const FilePtr f(OFX::fopen_utf8(path.c_str(), mode));
+    if (!f) {
+        return false;
+    }
+    contents->clear();
+    char buf[16384];
+    std::size_t n;
+    while ((n = std::fread(buf, 1, sizeof(buf), f.get())) > 0) {
+        contents->append(buf, n);
+    }
+    return !std::ferror(f.get());
+}
 
 // A size in pixels computed in double from the file (ReadSVG, ReadPDF, ReadCDR), as an int,
 // truncated; 0, which the readers report as an error, if it is NaN or outside [0, 32767] (cairo's
