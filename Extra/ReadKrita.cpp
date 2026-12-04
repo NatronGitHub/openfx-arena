@@ -34,7 +34,8 @@
 #define kPluginGrouping "Image/Readers"
 #define kPluginIdentifier "fr.inria.openfx.ReadKrita"
 #define kPluginVersionMajor 2
-#define kPluginVersionMinor 0
+// 2.1: GenericReader's OCIO colorspace and context params don't animate (openfx-io #589)
+#define kPluginVersionMinor 1
 #define kPluginEvaluation 50
 
 #define kSupportsRGBA true

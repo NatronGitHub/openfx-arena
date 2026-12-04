@@ -38,7 +38,8 @@
 #define kPluginGrouping "Image/Readers"
 #define kPluginIdentifier "fr.inria.openfx.OpenRaster"
 #define kPluginVersionMajor 2
-#define kPluginVersionMinor 1
+// 2.2: GenericReader's OCIO colorspace and context params don't animate (openfx-io #589)
+#define kPluginVersionMinor 2
 #define kPluginEvaluation 50
 
 #define kSupportsRGBA true
