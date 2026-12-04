@@ -536,7 +536,9 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/OpenFX/HostSupport/include" "${CMAKE_CURRENT_SOURCE_DIR}/OpenFX/include")
     target_link_libraries(verify_plugin_loads PRIVATE ${CMAKE_DL_LIBS})
     # the number of plug-ins each bundle must have
-    set(_n_Arena 41) # with AudioCurve and ReadPDF, without RichText: ARENA_PLUGIN_COUNT in platforms.yml
+    # 41 without AudioCurve (BUILD_AUDIO), ReadPDF (OFX_LICENSE=GPL) and RichText; 43 with the first
+    # two, as CI builds it: ARENA_PLUGIN_COUNT in platforms.yml
+    set(_n_Arena 41)
     if(BUILD_AUDIO)
         math(EXPR _n_Arena "${_n_Arena} + 1")
     endif()
@@ -581,7 +583,7 @@ endif()
         target_link_libraries(make_samples PRIVATE PkgConfig::MAGICK PkgConfig::ZIP)
         ofx_target_openmp(make_samples)
         set(_sample_files sample.png sample.psd sample.bmp sample.ora sample.kra sample.pdf sample.svg sample_hald.png
-            sample_xy.png sample_xy.ora sample_xy.kra sample_xy.pdf sample_big.ora sample_big.kra sample_offset.ora sample_noxy.ora sample_warning.bmp sample_cmap.pdf sample_layers.ora
+            sample_xy.png sample_xy.psd sample_xy.bmp sample_xy.ora sample_xy.kra sample_xy.pdf sample_big.ora sample_big.kra sample_offset.ora sample_noxy.ora sample_warning.bmp sample_cmap.pdf sample_layers.ora
             bad_nosize.kra bad_nosize.ora bad_hugecanvas.ora bad_hugexml.kra bad_hugexml.ora bad_hugepng.kra bad_hugepng.ora
             bad_corrupt.kra bad_corrupt.ora bad_corrupt.cdr bad_corrupt.bmp bad_empty.svg bad_pngbomb.kra bad_huge.svg
             fdo65220-2.cdr)
