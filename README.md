@@ -131,7 +131,7 @@ The workflow depends on these names and paths of Natron's, which it checks (a mi
 - Windows: ``natron_package_repo-<version>.zip`` of the [``windows-mingw-package-repo``](https://github.com/NatronGitHub/Natron/releases/tag/windows-mingw-package-repo) release, at the version of ``tools/MINGW-packages/windows_pacman_repo_version.txt``, installed by ``install_natron_pacman_repo.sh``, and its ``natron_imagemagick`` package;
 - macOS: the newest ``natron-sdk-macos-<arch>-<key>.tar.zst`` of the [``macos-sdk``](https://github.com/NatronGitHub/Natron/releases/tag/macos-sdk) release, restored into ``/opt/local`` by ``macos_sdk.sh``, with ImageMagick 7 in ``/opt/local/lib/ImageMagick7``.
 
-Natron's scripts (``sdk_release.sh``, ``macos_sdk.sh``, ``install_natron_pacman_repo.sh``, the reusable ``weekly_release.yml`` that publishes) are used at one Natron commit: when Natron changes one of the above, bump ``NATRON_CI``, the ``uses:`` line of the ``publish`` job and its ``script_ref`` together.
+Natron's scripts (``sdk_release.sh``, ``macos_sdk.sh``, ``install_natron_pacman_repo.sh``, the reusable ``weekly_key.yml`` that computes and records the build key and ``weekly_release.yml`` that publishes) are used at one Natron commit: when Natron changes one of the above, bump ``NATRON_CI`` and the ``uses:`` lines and ``script_ref``s of the ``key`` and ``publish`` jobs together.
 
 ## License
 
