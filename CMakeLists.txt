@@ -189,8 +189,9 @@ if(HALDCLUT)
   list(REMOVE_ITEM ARENA_LIBRARIES PkgConfig::CURL) # HaldCLUT's own bundle
 endif()
 
-# OpenColorIO, for GenericReader's colorspace parameters (with the shared link line)
-pkg_check_modules(OCIO REQUIRED IMPORTED_TARGET OpenColorIO)
+# OpenColorIO 2.5 or later (OpenFX-IO's GenericOCIO.h), for GenericReader's colorspace parameters (with the
+# shared link line)
+pkg_check_modules(OCIO REQUIRED IMPORTED_TARGET OpenColorIO>=2.5)
 list(APPEND ARENA_LIBRARIES PkgConfig::OCIO)
 
 # ImageMagick's .pc passes on the -fopenmp it was built with, which Apple clang

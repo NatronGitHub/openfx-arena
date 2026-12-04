@@ -48,7 +48,7 @@ Experimental:
 
 ## Requirements
 
- * OpenColorIO 2.x *(the readers, through OpenFX-IO's GenericOCIO; its OpenColorIO 1 code path is not tested)*
+ * OpenColorIO 2.5 or later *(the readers, through OpenFX-IO's GenericOCIO)*
  * fontconfig *(Text/RichText)*
  * libxml2 *(OpenRaster/ReadKrita/HaldCLUT)*
  * libzip 1.x *(OpenRaster/ReadKrita)*
