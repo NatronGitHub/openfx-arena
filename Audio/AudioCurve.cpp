@@ -401,6 +401,10 @@ void AudioCurvePluginFactory::describeInContext(ImageEffectDescriptor &desc,
 {
     // there has to be an input clip, even for generators
     ClipDescriptor* srcClip = desc.defineClip(kOfxImageEffectSimpleSourceClipName);
+    // unused, but a clip must support at least one component (kOfxImageEffectPropSupportedComponents)
+    srcClip->addSupportedComponent(ePixelComponentRGBA);
+    srcClip->addSupportedComponent(ePixelComponentRGB);
+    srcClip->addSupportedComponent(ePixelComponentAlpha);
     srcClip->setOptional(true);
 
     // create the mandated output clip

@@ -24,7 +24,7 @@ check(net.fxarena.openfx.Texture 3 general width=320 height=240)
 check(net.fxarena.openfx.Text 5 general width=320 height=240)
 # TextOFX (pango, cairo, fontconfig), and the readers that use glib-based libraries or
 # ImageMagick
-check(net.fxarena.openfx.Text 7 filter)
+check(net.fxarena.openfx.Text 7 general)
 check(net.fxarena.openfx.ReadSVG 4 general filename=@SAMPLES@/sample.svg)
 if(READPDF)
   check(fr.inria.openfx.ReadPDF 1 general filename=@SAMPLES@/sample.pdf)

@@ -333,7 +333,7 @@ list(APPEND RESOURCES
 # $ORIGIN-relative entries (openfx's linuxCheckBundle.sh); the installers bundle OpenColorIO
 add_ofx_plugin(Arena INFO_PLIST Bundle/Info.plist SOURCES ${SOURCES})
 # OPENMP: magickInitialize() keeps the OpenMP runtime loaded after an unload (#315)
-supportext_add_sources(Arena COMPONENTS TEXT TRANSFORM3X3_DESCRIBE TRANSFORM_INTERACT MULTIPLANE OPENMP)
+supportext_add_sources(Arena COMPONENTS TEXT TRANSFORM_INTERACT MULTIPLANE OPENMP)
 # GenericReader, with GenericOCIO and SequenceParsing. OpenColorIO is PkgConfig::OCIO, not
 # OpenColorIO::OpenColorIO: the helper adds neither GenericOCIO's OpenGL code nor
 # OFX_IO_USING_OCIO, which Arena sets itself (below)
@@ -680,7 +680,7 @@ endif()
                 -DHOSTDEMO=$<TARGET_FILE:hostDemo> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR}
                 -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/render-checks -DSAMPLES=${_samples} -DREADPDF=${_readpdf}
-                -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache
+                -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache -DAUDIO=${BUILD_AUDIO}
                 -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/hostdemo/checks.cmake
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
             set_tests_properties(regression_render_checks PROPERTIES LABELS regression)
@@ -742,6 +742,23 @@ endif()
                 "-DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/functional/mtunload/cases.cmake$<SEMICOLON>${CMAKE_CURRENT_SOURCE_DIR}/tests/functional/mtunload/magick_threads.cmake"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/mt_unload.cmake")
             set_tests_properties(render_Arena_mt_unload PROPERTIES LABELS functional)
+
+            # the frames that TextOFX keys the cues of a subtitle file on (tests/regression/textsrt):
+            # text_srt is hostDemo's host with string params that keep their keys, which hostDemo's
+            # don't
+            add_executable(text_srt tests/common/text_srt.cpp
+                "${_hd}/hostDemoClipInstance.cpp" "${_hd}/hostDemoEffectInstance.cpp"
+                "${_hd}/hostDemoHostDescriptor.cpp" "${_hd}/hostDemoParamInstance.cpp")
+            target_include_directories(text_srt PRIVATE "${_hd}")
+            target_link_libraries(text_srt PRIVATE OfxHost)
+            add_test(NAME regression_text_srt COMMAND "${CMAKE_COMMAND}"
+                -DTEXT_SRT=$<TARGET_FILE:text_srt> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR}
+                -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
+                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/text-srt-regression
+                -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache
+                -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/textsrt/cases.cmake
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/text_srt.cmake")
+            set_tests_properties(regression_text_srt PROPERTIES LABELS regression)
         endif()
 
         # ReadPSD's layer menu (#74, #78, tests/functional/readpsd): needs Python 3 with NumPy, and

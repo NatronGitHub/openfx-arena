@@ -24,7 +24,6 @@
 #include "ofxsImageEffect.h"
 #include "ofxNatron.h"
 #include "ofxsCoords.h" // Coords::fround
-#include "ofxsTransform3x3.h"
 #include "ofxsTransformInteract.h"
 
 #include <climits>
@@ -71,7 +70,7 @@
 #define kPluginVersionMinorV6 17
 
 #define kSupportsTiles 0
-#define kSupportsMultiResolution 1 // as Transform3x3Describe() sets anyway: the RoD may not be the project extent (Auto size, Canvas size), and render() takes the output image at any size and offset
+#define kSupportsMultiResolution 1 // the RoD may not be the project extent (Auto size, Canvas size), and render() takes the output image at any size and offset
 #define kSupportsRenderScale 1
 #define kRenderThreadSafety eRenderFullySafe
 
@@ -987,10 +986,14 @@ void TextFXPlugin::loadSRT()
     // remove existing keys
     _text->deleteAllKeys();
 
+    // v7: a cue at t seconds starts on the frame that covers t, frame 1 covering [0, 1/fps), as
+    // AudioCurve's frames and Natron's default first frame. v6 keys it one frame earlier
+    // (frame 0 for t = 0), and keeps that for old projects.
+    const double firstFrame = _v7 ? 1. : 0.;
     for (int i=0;i<subtitles.size();++i) { // add each subtitle at given time
         // skip the subtitles whose frames don't fit in an int (converting them is undefined)
-        const double startTime = subtitles.at(i).start * fps;
-        const double endTime = subtitles.at(i).end * fps;
+        const double startTime = subtitles.at(i).start * fps + firstFrame;
+        const double endTime = subtitles.at(i).end * fps + firstFrame;
         if (startTime < INT_MIN || startTime > INT_MAX || endTime < INT_MIN || endTime > INT_MAX) {
             continue;
         }
@@ -1429,6 +1432,15 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
     cairo_set_source_rgba(cr, bg_r, bg_g, bg_b, bg_a);
     cairo_fill(cr);
 
+    // A zero scale flattens the text to a line or a point, which covers no pixel: draw nothing
+    // over the background. cairo can't use the singular matrix (its context then fails: the
+    // render failed), so the scale below is skipped, and an empty clip hides the drawing.
+    const bool zeroScale = !autoSize && (scaleX * (scaleUniform ? scaleX : scaleY) == 0.);
+    if (zeroScale) {
+        cairo_rectangle(cr, 0, 0, 0, 0);
+        cairo_clip(cr);
+    }
+
     if (!autoSize && !move) {
         switch(wrap) {
         case 1:
@@ -1460,7 +1472,7 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
         // This is done before the alignment, the scroll and the moves below, so that they are
         // transformed too: the whole layout is transformed about the Center (v6 did these
         // before the transform, which moved its pivot by the vertical alignment).
-        if ( !autoSize && ( (scaleX != 1.) || (scaleY != 1.) || (skewX != 0.) || (skewY != 0.) || (rotate != 0.) ) ) {
+        if ( !autoSize && !zeroScale && ( (scaleX != 1.) || (scaleY != 1.) || (skewX != 0.) || (skewY != 0.) || (rotate != 0.) ) ) {
             const double sx = scaleX;
             const double sy = scaleUniform ? scaleX : scaleY;
             const bool skewOrderYX = (_skewOrder->getValueAtTime(args.time) != 0);
@@ -1583,7 +1595,7 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
     if (!_v7) {
         // v6, unchanged
         if (scaleX!=1.0||scaleY!=1.0) {
-            if (!autoSize) {
+            if (!autoSize && !zeroScale) {
                 cairo_translate(cr, xtext, ytext);
                 if (scaleUniform) {
                     cairo_scale(cr, scaleX, scaleX);
@@ -2296,7 +2308,17 @@ TextFXPluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &desc)
     desc.setSupportsMultiResolution(kSupportsMultiResolution);
     desc.setRenderThreadSafety(kRenderThreadSafety);
 
-    Transform3x3Describe(desc, true);
+    // Text used to call Transform3x3Describe(), which also declared the Filter and Paint contexts
+    // (without the Paint context's mandated Brush clip), the Byte and Short depths (render() takes
+    // float only) and tiles, and supported the render quality, which Text has no draft mode for.
+    // Only what Text needs from it:
+    desc.setHostFrameThreading(false); // render() draws the whole RoD
+#ifdef OFX_EXTENSIONS_NUKE
+    desc.setPassThroughForNotProcessedPlanes(ePassThroughLevelRenderAllRequestedPlanes);
+#endif
+#ifdef OFX_EXTENSIONS_NATRON
+    desc.setChannelSelector(ePixelComponentNone); // no channel selector knob in Natron
+#endif
     // V2 (OFX 1.5 DrawSuite) on hosts with the DrawSuite, else V1 (OpenGL), as before. The
     // overlay doesn't change what TextOFX 6 renders, so it is converted too.
     if (majorVersion >= 7) {
@@ -2317,6 +2339,10 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
 
     // there has to be an input clip, even for generators
     ClipDescriptor* srcClip = desc.defineClip(kOfxImageEffectSimpleSourceClipName);
+    // unused, but a clip must support at least one component (kOfxImageEffectPropSupportedComponents)
+    srcClip->addSupportedComponent(ePixelComponentRGBA);
+    srcClip->addSupportedComponent(ePixelComponentRGB);
+    srcClip->addSupportedComponent(ePixelComponentAlpha);
     srcClip->setOptional(true);
 
     // create the mandated output clip
