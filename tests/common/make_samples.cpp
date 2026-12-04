@@ -245,6 +245,9 @@ int main(int argc, char** argv)
         xy.read(kWidth, kHeight, "RGBA", Magick::CharPixel, &rgba[0]);
         xy.depth(8);
         xy.write("PNG32:" + dir + "/sample_xy.png");
+        // ReadPSD and ReadMisc (ImageMagick writes a 32-bit BMP for an image with alpha)
+        xy.write(dir + "/sample_xy.psd");
+        xy.write(dir + "/sample_xy.bmp");
     } catch (const std::exception& e) {
         std::cerr << "ImageMagick: " << e.what() << std::endl;
         return 1;
