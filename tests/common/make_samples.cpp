@@ -2,7 +2,8 @@
 // directory given as argument, with the libraries Arena links: ImageMagick (PNG, PSD for
 // ReadPSD, BMP for ReadMisc), libzip (OpenRaster and Krita documents around the PNG), and
 // a hand-written one-page PDF for ReadPDF, and an identity Hald CLUT (512x512) for
-// HaldCLUT, which would otherwise download one. The sample_xy files are for tests/common/reader_window.cmake,
+// HaldCLUT, which would otherwise download one, and a short stereo WAV file for AudioCurve
+// (libsox reads WAV without an external codec). The sample_xy files are for tests/common/reader_window.cmake,
 // the bad_ files for tests/common/reader_malformed.cmake (and bad_corrupt.psd and sample_half.psd for reader_window.cmake).
 #include <Magick++.h>
 #include <zip.h>
@@ -370,6 +371,44 @@ int main(int argc, char** argv)
         putBE(&chunk, ~crc32(text));
         if (!writeFile(dir + "/sample_warning.bmp", png.substr(0, 33) + chunk + png.substr(33))) {
             std::cerr << "could not write " << dir << "/sample_warning.bmp" << std::endl;
+            return 1;
+        }
+    }
+    // sample.wav for AudioCurve (generator context, tests/functional/hostdemo/arena.txt, #352): one
+    // second of stereo 16-bit PCM at 8 kHz, i.e. 24 frames at AudioCurve's default 24 fps, a
+    // square wave whose amplitude grows over the second, so that each frame gets a different peak
+    {
+        const uint32_t rate = 8000;
+        const uint32_t frames = rate; // one second
+        const uint16_t channels = 2;
+        const uint16_t bytesPerSample = 2; // 16-bit
+        const int halfPeriod = 20; // samples: 200 Hz at 8 kHz
+        const int minPeak = 3000; // the peak goes from minPeak to minPeak + peakRange (< 32767)
+        const int peakRange = 26000;
+        std::string data;
+        for (uint32_t i = 0; i < frames; ++i) {
+            const int sign = (i / halfPeriod) % 2 ? -1 : 1;
+            const int left = sign * static_cast<int>(minPeak + peakRange * i / frames);
+            putLE(&data, static_cast<uint16_t>(left), bytesPerSample);
+            putLE(&data, static_cast<uint16_t>(left / 2), bytesPerSample);
+        }
+        const uint32_t fmtSize = 16; // the PCM fmt chunk
+        std::string wav = "RIFF";
+        // the RIFF size: "WAVE", the fmt chunk (8-byte header + fmtSize), the data chunk (8-byte
+        // header + data)
+        putLE(&wav, 4 + (8 + fmtSize) + (8 + data.size()), 4);
+        wav += "WAVEfmt ";
+        putLE(&wav, fmtSize, 4);
+        putLE(&wav, 1, 2); // PCM
+        putLE(&wav, channels, 2);
+        putLE(&wav, rate, 4);
+        putLE(&wav, rate * channels * bytesPerSample, 4); // bytes per second
+        putLE(&wav, channels * bytesPerSample, 2); // bytes per sample frame
+        putLE(&wav, 8 * bytesPerSample, 2); // bits per sample
+        wav += "data";
+        putLE(&wav, data.size(), 4);
+        if (!writeFile(dir + "/sample.wav", wav + data)) {
+            std::cerr << "could not write " << dir << "/sample.wav" << std::endl;
             return 1;
         }
     }
