@@ -12,10 +12,11 @@
  * threads too: ImageMagick's OpenMP (libgomp, libomp), glib's thread pools (pango, librsvg,
  * poppler).
  *
- * hostDemo can't do this: its multi-thread suite (HostSupport without OFX_SUPPORTS_MULTITHREAD)
- * runs everything on the calling thread and says there is one CPU. This
- * host is hostDemo's host classes with a real OfxMultiThreadSuiteV1 (N CPUs, N threads per
- * multiThread call), so that
+ * hostDemo can't do this: it leaves HostSupport's multi-thread suite (without
+ * OFX_SUPPORTS_MULTITHREAD) at one thread, which runs everything on the calling thread and says
+ * there is one CPU. This host is hostDemo's host classes with that suite set to N threads
+ * (OFX::Host::ImageEffect::setNumThreads(): N CPUs, up to N threads per multiThread call, the
+ * calling thread and N-1 new ones with Natron's 8 MB render-thread stack), so that
  *   - the plug-ins' OFX::MultiThread::Processor code runs on N threads,
  *   - the Magick plug-ins run ImageMagick on OpenMP threads (with MAGICK_THREAD_LIMIT set, see
  *     mt_unload.cmake; without it ImageMagick runs on one thread), which stay in the OpenMP runtime's
@@ -43,14 +44,12 @@
  * at any point, including at exit, is a failure of the test.
  */
 
-#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <list>
 #include <map>
-#include <mutex>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -72,7 +71,6 @@
 
 #include "ofxCore.h"
 #include "ofxImageEffect.h"
-#include "ofxMultiThread.h"
 #ifdef OFX_EXTENSIONS_NUKE
 #include "nuke/fnOfxExtensions.h"
 #endif
@@ -93,140 +91,6 @@
 #include "hostDemoClipInstance.h"
 
 namespace {
-
-// --- a multi-thread suite with real threads ---------------------------------------------------
-
-unsigned int gNumThreads = 4;
-// the index of the current thread in its multiThread call, and whether it is a spawned thread
-thread_local unsigned int tThreadIndex = 0;
-thread_local bool tSpawned = false;
-std::atomic<bool> gInMultiThread(false);
-
-OfxStatus
-mtMultiThread(OfxThreadFunctionV1 func, unsigned int nThreads, void* customArg)
-{
-    if (!func) {
-        return kOfxStatFailed;
-    }
-    // "This function cannot be called recursively" (ofxMultiThread.h)
-    if (tSpawned || gInMultiThread.exchange(true)) {
-        return kOfxStatErrExists;
-    }
-    if (nThreads == 0) {
-        nThreads = 1;
-    }
-    std::vector<std::thread> threads;
-    threads.reserve(nThreads);
-    for (unsigned int i = 0; i < nThreads; ++i) {
-        threads.push_back(std::thread([=]() {
-            tThreadIndex = i;
-            tSpawned = true;
-            func(i, nThreads, customArg);
-        }));
-    }
-    for (size_t i = 0; i < threads.size(); ++i) {
-        threads[i].join();
-    }
-    gInMultiThread = false;
-    return kOfxStatOK;
-}
-
-OfxStatus
-mtNumCPUs(unsigned int* nCPUs)
-{
-    if (!nCPUs) {
-        return kOfxStatFailed;
-    }
-    *nCPUs = gNumThreads;
-    return kOfxStatOK;
-}
-
-OfxStatus
-mtIndex(unsigned int* threadIndex)
-{
-    if (!threadIndex) {
-        return kOfxStatFailed;
-    }
-    *threadIndex = tSpawned ? tThreadIndex : 0;
-    return kOfxStatOK;
-}
-
-int
-mtIsSpawnedThread(void)
-{
-    return tSpawned ? 1 : 0;
-}
-
-OfxStatus
-mtMutexCreate(OfxMutexHandle* mutex, int lockCount)
-{
-    if (!mutex) {
-        return kOfxStatFailed;
-    }
-    std::recursive_mutex* m = new std::recursive_mutex;
-    for (int i = 0; i < lockCount; ++i) {
-        m->lock();
-    }
-    *mutex = (OfxMutexHandle)m;
-    return kOfxStatOK;
-}
-
-OfxStatus
-mtMutexDestroy(const OfxMutexHandle mutex)
-{
-    if (!mutex) {
-        return kOfxStatErrBadHandle;
-    }
-    delete (std::recursive_mutex*)mutex;
-    return kOfxStatOK;
-}
-
-OfxStatus
-mtMutexLock(const OfxMutexHandle mutex)
-{
-    if (!mutex) {
-        return kOfxStatErrBadHandle;
-    }
-    ((std::recursive_mutex*)mutex)->lock();
-    return kOfxStatOK;
-}
-
-OfxStatus
-mtMutexUnLock(const OfxMutexHandle mutex)
-{
-    if (!mutex) {
-        return kOfxStatErrBadHandle;
-    }
-    ((std::recursive_mutex*)mutex)->unlock();
-    return kOfxStatOK;
-}
-
-OfxStatus
-mtMutexTryLock(const OfxMutexHandle mutex)
-{
-    if (!mutex) {
-        return kOfxStatErrBadHandle;
-    }
-    return ((std::recursive_mutex*)mutex)->try_lock() ? kOfxStatOK : kOfxStatFailed;
-}
-
-const OfxMultiThreadSuiteV1 gMultiThreadSuite = {
-    mtMultiThread, mtNumCPUs, mtIndex, mtIsSpawnedThread,
-    mtMutexCreate, mtMutexDestroy, mtMutexLock, mtMutexUnLock, mtMutexTryLock
-};
-
-// hostDemo's host, with the multi-thread suite above
-class MtHost : public MyHost::Host
-{
-public:
-    virtual const void* fetchSuite(const char* suiteName, int suiteVersion)
-    {
-        if (std::strcmp(suiteName, kOfxMultiThreadSuite) == 0) {
-            return suiteVersion == 1 ? &gMultiThreadSuite : NULL;
-        }
-        return MyHost::Host::fetchSuite(suiteName, suiteVersion);
-    }
-};
 
 // --- the actions ------------------------------------------------------------------------------
 
@@ -542,6 +406,8 @@ threadCount()
 int
 main(int argc, char** argv)
 {
+    // --threads: the thread count of HostSupport's multi-thread suite (setNumThreads(), below)
+    unsigned int numThreads = 4;
     int nFrames = 2;
     int waitMs = 500;
     int minThreads = 1;
@@ -551,7 +417,7 @@ main(int argc, char** argv)
         const std::string arg = argv[i];
         int v = 0;
         if (arg == "--threads" && i + 1 < argc && parseInt(argv[i + 1], &v) && v >= 1) {
-            gNumThreads = (unsigned int)v;
+            numThreads = (unsigned int)v;
         } else if (arg == "--frames" && i + 1 < argc && parseInt(argv[i + 1], &v) && v >= 1) {
             nFrames = v;
         } else if (arg == "--wait" && i + 1 < argc && parseInt(argv[i + 1], &v) && v >= 0) {
@@ -590,7 +456,8 @@ main(int argc, char** argv)
     std::string binaryPath; // the plug-in's binary, which must be unloaded at the end
     {
         // the host and the image effect cache outlive the instance, as in hostDemo
-        MtHost myHost;
+        OFX::Host::ImageEffect::setNumThreads(numThreads);
+        MyHost::Host myHost;
         OFX::Host::ImageEffect::PluginCache imageEffectPluginCache(&myHost);
         imageEffectPluginCache.registerInCache(*OFX::Host::PluginCache::getPluginCache());
         OFX::Host::PluginCache::getPluginCache()->scanPluginFiles();
@@ -678,7 +545,7 @@ main(int argc, char** argv)
     const std::string how = interactive ? " sequentially (" + std::to_string(threadsAfterSequential) + " threads after it), then interactively," : "";
     std::printf("%s: rendered %d frame(s)%s with %u threads%s; %d threads in the process after the render, %d after the unload; "
                 "%zu of the plug-in's images still loaded%s\n",
-                what.c_str(), nFrames, how.c_str(), gNumThreads, ret ? " (FAILED)" : "", threadsAfterRender, threadCount(),
+                what.c_str(), nFrames, how.c_str(), numThreads, ret ? " (FAILED)" : "", threadsAfterRender, threadCount(),
                 images.size(), images.empty() ? "" : ":");
     for (size_t k = 0; k < images.size(); ++k) {
         std::printf("  %s\n", images[k].c_str());

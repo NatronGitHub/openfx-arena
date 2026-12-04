@@ -698,6 +698,10 @@ endif()
                 "${_hd}/hostDemoHostDescriptor.cpp" "${_hd}/hostDemoParamInstance.cpp")
             target_include_directories(reader_window PRIVATE "${_hd}")
             target_link_libraries(reader_window PRIVATE OfxHost)
+            # on Windows, an 8 MB main-thread stack, as Natron.exe and hostDemo (openfx's
+            # ofx_host_stack(), https://github.com/NatronGitHub/openfx/issues/469): it runs the
+            # plug-ins' actions on that thread
+            ofx_host_stack(reader_window)
             # reader_window: the cases of tests/functional/readerwindow; regression_reader_window:
             # those of tests/regression/readerwindow
             foreach(_kind functional regression)
@@ -727,14 +731,15 @@ endif()
 
             # a few plug-ins rendered with several threads (the OFX multi-thread suite and
             # ImageMagick's OpenMP), then the binary unloaded before exit (tests/common/mt_unload.cmake): no
-            # crash, even at exit (#114). mt_unload is hostDemo's host with a real multi-thread suite,
-            # since hostDemo's runs everything on one thread
+            # crash, even at exit (#114). mt_unload is hostDemo's host with HostSupport's multi-thread
+            # suite set to several threads, since hostDemo leaves it at one
             add_executable(mt_unload tests/common/mt_unload.cpp
                 "${_hd}/hostDemoClipInstance.cpp" "${_hd}/hostDemoEffectInstance.cpp"
                 "${_hd}/hostDemoHostDescriptor.cpp" "${_hd}/hostDemoParamInstance.cpp")
             target_include_directories(mt_unload PRIVATE "${_hd}")
-            find_package(Threads REQUIRED)
-            target_link_libraries(mt_unload PRIVATE OfxHost Threads::Threads ${CMAKE_DL_LIBS})
+            target_link_libraries(mt_unload PRIVATE OfxHost ${CMAKE_DL_LIBS})
+            # on Windows, an 8 MB main-thread stack, as reader_window
+            ofx_host_stack(mt_unload)
             add_test(NAME render_Arena_mt_unload COMMAND "${CMAKE_COMMAND}"
                 -DMT_UNLOAD=$<TARGET_FILE:mt_unload> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR} -DREADPDF=${_readpdf}
                 -DMAGICK_OPENMP=${ARENA_MAGICK_OPENMP}
@@ -753,6 +758,8 @@ endif()
                 "${_hd}/hostDemoHostDescriptor.cpp" "${_hd}/hostDemoParamInstance.cpp")
             target_include_directories(text_srt PRIVATE "${_hd}")
             target_link_libraries(text_srt PRIVATE OfxHost)
+            # on Windows, an 8 MB main-thread stack, as reader_window
+            ofx_host_stack(text_srt)
             add_test(NAME regression_text_srt COMMAND "${CMAKE_COMMAND}"
                 -DTEXT_SRT=$<TARGET_FILE:text_srt> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR}
                 -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
@@ -761,6 +768,17 @@ endif()
                 -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/textsrt/cases.cmake
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/text_srt.cmake")
             set_tests_properties(regression_text_srt PROPERTIES LABELS regression)
+
+            # Windows: reader_window, mt_unload and text_srt have the 8 MB stack reserve of
+            # ofx_host_stack() above (https://github.com/NatronGitHub/openfx/issues/469), read from
+            # their PE headers by openfx's own check
+            if(WIN32)
+                add_test(NAME regression_stack_reserve COMMAND "${CMAKE_COMMAND}"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/OpenFX/HostSupport/tests/regression/stackReserve.cmake"
+                    $<TARGET_FILE:reader_window> $<TARGET_FILE:mt_unload>
+                    $<TARGET_FILE:text_srt>)
+                set_tests_properties(regression_stack_reserve PROPERTIES LABELS regression)
+            endif()
         endif()
 
         # ReadPSD's layer menu (#74, #78, tests/functional/readpsd): needs Python 3 with NumPy, and
