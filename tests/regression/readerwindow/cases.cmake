@@ -1,7 +1,7 @@
 # The regression cases of reader_window (tests/common/reader_window.cmake, which defines check() and
 # check_load_error()), the ctest test regression_reader_window: the Krita and OpenRaster placement
-# bugs of #108 (PR #113), a PSD that can't be read in a loaded project (#316), and a PSD sequence
-# whose files differ in size (#320).
+# bugs of #108 (PR #113), a PSD that can't be read in a loaded project (#316), a PSD sequence whose
+# files differ in size (#320), and a relative PDF filename (PR #348).
 # check(<identifier> <major> <sample> [name=value...] [reader_window options])
 # a PNG smaller than the image size in the XML: anchored at the top-left corner, black around it
 # (#108; it used to fail). --placement checks where it lands: sample_xy's image, 64x48, at
@@ -19,3 +19,9 @@ check_load_error(net.fxarena.openfx.ReadPSD 2 bad_corrupt.psd --expect-error "Un
 # (--after: as a filename that varies with time) used the loaded file's size (#320). sample_half.psd
 # is from make_samples.cpp, half of sample.psd's 64x48
 check(net.fxarena.openfx.ReadPSD 2 sample.psd --after "filename=${SAMPLES}/sample_half.psd" --rod 0,0,32,24)
+# a filename relative to WORK, the working directory of run_reader_window(): ReadPDF made poppler's
+# URI with g_filename_to_uri(), which takes only absolute paths, so it couldn't read the file (PR #348)
+if(READPDF)
+  file(RELATIVE_PATH _relative "${WORK}" "${SAMPLES}/sample_xy.pdf")
+  run_reader_window(fr.inria.openfx.ReadPDF 1 "${_relative}" "${WORK}" "filename=${_relative}")
+endif()
