@@ -18,7 +18,9 @@ on:
         default: false
   push:
     branches: [master, 'RB-*']
-    tags: ['*']
+    # not the rolling natron_testing pre-release tag, if it is ever pushed by hand (natron-testing.yml creates it with
+    # GITHUB_TOKEN, which starts no run)
+    tags: ['*', '!natron_testing']
     paths-ignore: ['**/*.md', 'LICENSE', 'COPYING', 'gpl-header-c.txt']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
