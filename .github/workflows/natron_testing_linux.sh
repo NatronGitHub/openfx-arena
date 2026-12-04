@@ -11,7 +11,7 @@
 # (SYSTEM_LIBS_RE, read from the single-quoted SYSTEM_LIBS_RE='...' line of the checkout's
 # tools/jenkins/build-Linux-installer.sh: glibc, the GCC runtime, OpenGL, the desktop
 # libraries...), as Natron's installPlugin does, and Contents/Resources/Licenses their licences
-# (natron_testing_licenses.sh, with the checkout's tools/license/components) and Arena's.
+# (the checkout's collect_bundled_licenses.sh, strict) and Arena's.
 # openfx's linuxCheckBundle.sh then checks it strictly (every other library bundled, rpaths, EL9
 # symbol versions).
 set -euo pipefail
@@ -73,10 +73,10 @@ while read -r soname _ path _; do
         echo "$soname $path" >> sources.txt
     fi
 done < <(awk '$2 == "=>" && $3 ~ /^\//' ldd.txt)
-# the licences of the bundled libraries, and Arena's
+# the licences of the bundled libraries (-f: the SDK's ImageMagick 7 is in magick7/lib, where
+# the lookup by name doesn't look; -s: any warning fails the job, see README.md), and Arena's
+bash "$natron/.github/workflows/collect_bundled_licenses.sh" -s -f sources.txt linux "$bundle" /opt/Natron-sdk
 licdir=$bundle/Contents/Resources/Licenses
-NATRON_SDK_HOME=/opt/Natron-sdk NATRON_SDK_LICENCES=$natron/tools/license/components \
-    bash "$(dirname "$0")/natron_testing_licenses.sh" sources.txt "$licdir"
 mkdir -p "$licdir/openfx-arena"
 cp COPYING "$licdir/openfx-arena/"
 chmod 755 "$bundle"/Libraries/*
