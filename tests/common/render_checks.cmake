@@ -6,12 +6,13 @@
 # tests/functional/nonascii/cases.cmake (nonascii_paths), given in CASES.
 #
 #   cmake -DHOSTDEMO=<hostDemo> -DPLUGIN_PATH=<dir with Arena.ofx.bundle> -DOCIO=<config.ocio>
-#         -DWORK=<dir> -DSAMPLES=<dir> [-DCACHE=<dir>] [-DREADPDF=ON] [-DAUDIO=ON] [-DCASES=<files>]
+#         -DWORK=<dir> -DSAMPLES=<dir> [-DCACHE=<dir>] [-DREADPDF=ON] [-DAUDIO=ON] [-DMAGICK_VERSION=7.1.2-33]
+#         [-DCASES=<files>]
 #         -P render_checks.cmake
 #
 # SAMPLES is the directory of the sample files, for the cases that read one.
 # READPDF: the bundle has ReadPDF (not with OFX_LICENSE=COMMERCIAL). AUDIO: the bundle has
-# AudioCurve.
+# AudioCurve. MAGICK_VERSION: ImageMagick 7's version with its patch level, if known.
 # WORK is wiped at each run; CACHE (default: WORK-cache) is not: fontconfig's cache, as in
 # hostdemo.cmake.
 cmake_minimum_required(VERSION 3.21...3.31) # as CMakeLists.txt (string(JSON) needs 3.19)

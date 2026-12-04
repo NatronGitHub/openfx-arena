@@ -4,7 +4,7 @@
 #
 #   cmake -DMT_UNLOAD=<mt_unload> -DPLUGIN_PATH=<dir with Arena.ofx.bundle> -DSAMPLES=<dir>
 #         -DOCIO=<config.ocio> -DWORK=<dir> [-DCACHE=<dir>] [-DTHREADS=4] [-DREPEAT=1] [-DREADPDF=ON]
-#         [-DMAGICK_OPENMP=ON] [-DCASES=<files>] -P mt_unload.cmake
+#         [-DMAGICK_OPENMP=ON] [-DMAGICK_VERSION=7.1.2-33] [-DCASES=<files>] -P mt_unload.cmake
 #
 # openfx-gmic crashed after a successful render when the host unloaded its binary: worker threads
 # of a runtime that it links were still running, or were torn down by a static destructor of the
@@ -40,6 +40,16 @@ if(NOT DEFINED READPDF)
 endif()
 if(NOT DEFINED MAGICK_OPENMP)
   set(MAGICK_OPENMP ON)
+endif()
+# ImageMagick 7 before 7.1.2-32 runs a loop on one thread unless the image has thousands of rows
+# (GetMagickNumberThreads() in MagickCore/thread-private.h; 7.1.2-32 counts the pixels instead): the
+# renders here start no OpenMP thread, so the thread checks are skipped (the unload is still tested)
+set(_magick_one_thread "")
+if(MAGICK_VERSION MATCHES "^7\\.")
+  string(REPLACE "-" "." _v "${MAGICK_VERSION}")
+  if(_v VERSION_LESS 7.1.2.32)
+    set(_magick_one_thread "ImageMagick ${MAGICK_VERSION} runs these renders on one thread (it picks the thread count from the row count before 7.1.2-32)")
+  endif()
 endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/testenv.cmake") # native(), test_env(), check_error_logs()

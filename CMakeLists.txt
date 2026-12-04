@@ -137,6 +137,11 @@ macro(arena_pkg_check_modules _prefix)
       set(_framework FALSE)
     elseif(_f STREQUAL "-framework")
       set(_framework TRUE)
+    elseif(_f STREQUAL "-Wl,-z,nodelete" OR _f STREQUAL "-Wl,--export-dynamic")
+      # linker options for the libraries that ask for them, not for a plug-in: sysprof-capture-4.pc
+      # (sysprof 50, Ubuntu 26.04; not 46, Ubuntu 24.04), which glib-2.0.pc requires privately, has
+      # -Wl,-z,nodelete, which made Arena.ofx impossible to unload (render_Arena_mt_unload);
+      # gmodule-2.0.pc (through librsvg) has -Wl,--export-dynamic
     else()
       list(APPEND _libs "${_f}")
     endif()
@@ -189,8 +194,9 @@ if(HALDCLUT)
   list(REMOVE_ITEM ARENA_LIBRARIES PkgConfig::CURL) # HaldCLUT's own bundle
 endif()
 
-# OpenColorIO, for GenericReader's colorspace parameters (with the shared link line)
-pkg_check_modules(OCIO REQUIRED IMPORTED_TARGET OpenColorIO)
+# OpenColorIO 2.5 or later (OpenFX-IO's GenericOCIO.h), for GenericReader's colorspace parameters (with the
+# shared link line)
+pkg_check_modules(OCIO REQUIRED IMPORTED_TARGET OpenColorIO>=2.5)
 list(APPEND ARENA_LIBRARIES PkgConfig::OCIO)
 
 # ImageMagick's .pc passes on the -fopenmp it was built with, which Apple clang
@@ -215,6 +221,18 @@ foreach(_prop INTERFACE_COMPILE_OPTIONS INTERFACE_LINK_LIBRARIES)
   endif()
 endforeach()
 message(STATUS "ImageMagick with OpenMP: ${ARENA_MAGICK_OPENMP}")
+# ARENA_MAGICK_VERSION: ImageMagick 7's version with its patch level (MagickCore/version.h, e.g.
+# 7.1.2-18; pkg-config says only 7.1.2), empty if not found, for the tests that check what some
+# ImageMagick releases do differently (tests/common/mt_unload.cmake, tests/regression/hostdemo/checks.cmake)
+set(ARENA_MAGICK_VERSION "")
+find_file(_magick_version_h MagickCore/version.h PATHS ${MAGICK_INCLUDE_DIRS} NO_DEFAULT_PATH NO_CACHE)
+if(_magick_version_h)
+  file(STRINGS "${_magick_version_h}" _v REGEX "^#define MagickLib(VersionText|Addendum) ")
+  if(_v MATCHES "VersionText +\"([0-9.]+)\".*Addendum +\"(-[0-9]+)\"")
+    set(ARENA_MAGICK_VERSION "${CMAKE_MATCH_1}${CMAKE_MATCH_2}")
+  endif()
+endif()
+message(STATUS "ImageMagick version: ${ARENA_MAGICK_VERSION}")
 if(MINGW)
   # the libraries a static ImageMagick needs
   set_property(TARGET PkgConfig::MAGICK APPEND PROPERTY INTERFACE_LINK_LIBRARIES gdi32 freetype expat z ws2_32)
@@ -684,6 +702,7 @@ endif()
                 -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/render-checks -DSAMPLES=${_samples} -DREADPDF=${_readpdf}
                 -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache -DAUDIO=${BUILD_AUDIO}
+                -DMAGICK_VERSION=${ARENA_MAGICK_VERSION}
                 -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/hostdemo/checks.cmake
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
             set_tests_properties(regression_render_checks PROPERTIES LABELS regression)
@@ -753,7 +772,7 @@ endif()
             ofx_host_stack(mt_unload)
             add_test(NAME render_Arena_mt_unload COMMAND "${CMAKE_COMMAND}"
                 -DMT_UNLOAD=$<TARGET_FILE:mt_unload> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR} -DREADPDF=${_readpdf}
-                -DMAGICK_OPENMP=${ARENA_MAGICK_OPENMP}
+                -DMAGICK_OPENMP=${ARENA_MAGICK_OPENMP} -DMAGICK_VERSION=${ARENA_MAGICK_VERSION}
                 -DSAMPLES=${_samples} -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/mt-unload
                 -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache

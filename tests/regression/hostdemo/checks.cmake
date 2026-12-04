@@ -2,6 +2,17 @@
 # and the checks): past bugs that rendered without an error, so that the renders of
 # tests/regression/hostdemo/arena.txt can't show them. Each case names its issue.
 
+# ImageMagick 7.1.2-17 and -18 copy the source's intensity instead of its alpha in CopyAlpha
+# compositions (MagickCore/composite.c; fixed in 7.1.2-19), with which most Magick plug-ins write
+# their output's alpha (MagickPluginHelper, Reflection...): there, the output's alpha is its grey
+# level, so the checks of an output's alpha (the Gaussian alpha means and the Reflection opacity,
+# below) are skipped; the renders, and their own checks, still run
+set(_alpha_checks_skipped OFF)
+if(MAGICK_VERSION MATCHES "^7\\.1\\.2-1[78]$")
+  set(_alpha_checks_skipped ON)
+  message("skipped: the Gaussian alpha-mean and Reflection opacity checks: ImageMagick ${MAGICK_VERSION} copies the intensity, not the alpha, in CopyAlpha compositions (fixed in 7.1.2-19)")
+endif()
+
 # What TextOFX 7 and 6 and AudioCurve describe (hostDemo --describe). Text called
 # Transform3x3Describe(), which added the Filter and Paint contexts (the Paint one without its
 # mandated Brush clip), the Byte and Short depths that render() refuses, and tiles. The Source
@@ -338,16 +349,18 @@ if(NOT _w STREQUAL "" AND NOT _crc5 STREQUAL "")
 endif()
 
 # The same for a convolution: the sigma of Gaussian was not scaled either (#322). With the default
-# Transparent virtual pixels, the blur makes the border of the opaque checkerboard transparent, so
-# the alpha mean decreases as the sigma grows: at 1/2, Gaussian:0x4 (the radius 0 is "auto") must
-# be between Gaussian:0x6 and Gaussian:0x2 at scale 1.
-set(_conv ${_morph} -s method=0)
+# Transparent virtual pixels, the blur makes the border of an opaque input transparent, so the alpha
+# mean decreases as the sigma grows: at 1/2, Gaussian:0x4 (the radius 0 is "auto") must be between
+# Gaussian:0x6 and Gaussian:0x2 at scale 1. The input is opaque everywhere: the checkerboard's alpha
+# is the checkerboard itself, whose mean the blur keeps at 0.5, so the three means differed by less
+# than 1e-9, which ImageMagick Q16 HDRI's float pixels can't order.
+set(_conv net.fxarena.openfx.Morphology 2 filter -i "Source=solid:1,1,1,1" -s method=0)
 render(gaussian_sigma2 ${_conv} -s kernel=Gaussian:0x2)
 mean_of(3 _high)
 render(gaussian_sigma6 ${_conv} -s kernel=Gaussian:0x6)
 mean_of(3 _low)
 render(gaussian_sigma4_half ${_conv} -s kernel=Gaussian:0x4 --scale 0.5)
-if(NOT _w STREQUAL "" AND NOT _low STREQUAL "" AND NOT _high STREQUAL "")
+if(NOT _w STREQUAL "" AND NOT _low STREQUAL "" AND NOT _high STREQUAL "" AND NOT _alpha_checks_skipped)
   list(GET _mean 3 _alpha_mean)
   if(NOT _alpha_mean GREATER _low OR NOT _alpha_mean LESS _high)
     message("FAIL gaussian_sigma4_half: alpha mean ${_alpha_mean}, expected between ${_low} (Gaussian:0x6) and ${_high} (Gaussian:0x2) at scale 1")
@@ -376,6 +389,11 @@ if(NOT _w STREQUAL "" AND NOT _crc4 STREQUAL "")
   endif()
 endif()
 
+macro(reflection_is_opaque _name)
+  if(NOT _alpha_checks_skipped)
+    alpha_is_opaque(${_name})
+  endif()
+endmacro()
 # Reflection on an odd size: the mirror and reflection modes split the image in two halves of
 # size/2, and left the last row or column transparent (#324). The input is an opaque 15x15 PF
 # file (RGB: alpha 1), written here: its value 0.998 (0x3f7f7f7f) has no zero or newline byte,
@@ -388,16 +406,16 @@ string(REPEAT "${_del}${_del}${_del}?" 675 _pixels)
 file(WRITE "${WORK}/opaque15.pfm" "PF 15 15 -1.0 ${_pixels}")
 set(_refl net.fxarena.openfx.Reflection 4 filter -i Source=file:opaque15.pfm)
 render(reflection_odd ${_refl})
-alpha_is_opaque(reflection_odd)
+reflection_is_opaque(reflection_odd)
 render(reflection_odd_offset2 ${_refl} -s offset=2)
-alpha_is_opaque(reflection_odd_offset2)
+reflection_is_opaque(reflection_odd_offset2)
 render(reflection_odd_offset-2 ${_refl} -s offset=-2)
-alpha_is_opaque(reflection_odd_offset-2)
+reflection_is_opaque(reflection_odd_offset-2)
 foreach(_mode RANGE 1 8)
   render(reflection_odd_mirror${_mode} ${_refl} -s mirror=${_mode})
-  alpha_is_opaque(reflection_odd_mirror${_mode})
+  reflection_is_opaque(reflection_odd_mirror${_mode})
   render(reflection_odd_mirror${_mode}_only ${_refl} -s mirror=${_mode} -s reflection=0)
-  alpha_is_opaque(reflection_odd_mirror${_mode}_only)
+  reflection_is_opaque(reflection_odd_mirror${_mode}_only)
 endforeach()
 
 # Reflection on a one-row input (#335): half the height is 0, and the offset ended at +1 whatever
@@ -408,11 +426,11 @@ string(REPEAT "${_del}${_del}${_del}?" 45 _pixels)
 file(WRITE "${WORK}/opaque15x1.pfm" "PF 15 1 -1.0 ${_pixels}")
 set(_refl net.fxarena.openfx.Reflection 4 filter -i Source=file:opaque15x1.pfm)
 render(reflection_row ${_refl})
-alpha_is_opaque(reflection_row)
+reflection_is_opaque(reflection_row)
 render(reflection_row_offset2 ${_refl} -s offset=2)
-alpha_is_opaque(reflection_row_offset2)
+reflection_is_opaque(reflection_row_offset2)
 render(reflection_row_offset-2 ${_refl} -s offset=-2)
-alpha_is_opaque(reflection_row_offset-2)
+reflection_is_opaque(reflection_row_offset-2)
 
 # ReadPSD with color management on and an output ICC profile that this machine doesn't have (a project
 # saved on another machine, which sets the hidden name): the profile was silently not applied (#331).

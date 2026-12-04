@@ -5,7 +5,9 @@
 # plug-ins' OFX::MultiThread code on several threads (#114, #261).
 # check(<identifier> <major> <context> [name=value...]); @SAMPLES@ in a value is SAMPLES
 # the Magick plug-ins with OpenMP: MagickPluginHelper (Morphology, Swirl) and their own render()
-if(MAGICK_OPENMP)
+if(MAGICK_OPENMP AND _magick_one_thread)
+  message("skipped: the thread check of the Magick plug-ins: ${_magick_one_thread}")
+elseif(MAGICK_OPENMP)
   set(_min 2)
 else()
   message("note: ImageMagick has no OpenMP: the Magick plug-ins start no OpenMP thread, so their thread check is skipped (only the unload is tested)")

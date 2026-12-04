@@ -13,6 +13,8 @@
 # check(<identifier> <major> <context> [name=value...])
 if(NOT MAGICK_OPENMP)
   message("note: ImageMagick has no OpenMP, so it runs on one thread whatever the render: the MagickThreads check is skipped")
+elseif(_magick_one_thread)
+  message("skipped: the MagickThreads check: ${_magick_one_thread}")
 elseif(NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
   message("note: outside Linux, the interactive render adds only 1 thread, within the noise of the process's thread count: the MagickThreads check is skipped (#299)")
 else()
