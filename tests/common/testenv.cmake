@@ -1,7 +1,7 @@
 # The environment setup and the ERROR-log check that the cmake -P test drivers of this
 # directory share (include()d by hostdemo.cmake, reader_window.cmake, reader_malformed.cmake,
-# mt_unload.cmake, render_checks.cmake and readsvg_dpi.cmake). Each driver still sets what
-# differs: the directory of the caches (test_cache()), the load mode and the threads.
+# mt_unload.cmake, render_checks.cmake, readsvg_dpi.cmake and text_srt.cmake). Each driver still
+# sets what differs: the directory of the caches (test_cache()), the load mode and the threads.
 
 # native paths for the programs under test: backslashes on Windows (file(TO_NATIVE_PATH) would
 # also escape the spaces elsewhere)

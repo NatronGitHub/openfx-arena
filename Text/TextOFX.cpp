@@ -986,10 +986,14 @@ void TextFXPlugin::loadSRT()
     // remove existing keys
     _text->deleteAllKeys();
 
+    // v7: a cue at t seconds starts on the frame that covers t, frame 1 covering [0, 1/fps), as
+    // AudioCurve's frames and Natron's default first frame. v6 keys it one frame earlier
+    // (frame 0 for t = 0), and keeps that for old projects.
+    const double firstFrame = _v7 ? 1. : 0.;
     for (int i=0;i<subtitles.size();++i) { // add each subtitle at given time
         // skip the subtitles whose frames don't fit in an int (converting them is undefined)
-        const double startTime = subtitles.at(i).start * fps;
-        const double endTime = subtitles.at(i).end * fps;
+        const double startTime = subtitles.at(i).start * fps + firstFrame;
+        const double endTime = subtitles.at(i).end * fps + firstFrame;
         if (startTime < INT_MIN || startTime > INT_MAX || endTime < INT_MIN || endTime > INT_MAX) {
             continue;
         }
