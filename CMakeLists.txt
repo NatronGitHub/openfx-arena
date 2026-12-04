@@ -536,7 +536,9 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/OpenFX/HostSupport/include" "${CMAKE_CURRENT_SOURCE_DIR}/OpenFX/include")
     target_link_libraries(verify_plugin_loads PRIVATE ${CMAKE_DL_LIBS})
     # the number of plug-ins each bundle must have
-    set(_n_Arena 41) # with AudioCurve and ReadPDF, without RichText: ARENA_PLUGIN_COUNT in platforms.yml
+    # 41 without AudioCurve (BUILD_AUDIO), ReadPDF (OFX_LICENSE=GPL) and RichText; 43 with the first
+    # two, as CI builds it: ARENA_PLUGIN_COUNT in platforms.yml
+    set(_n_Arena 41)
     if(BUILD_AUDIO)
         math(EXPR _n_Arena "${_n_Arena} + 1")
     endif()
