@@ -1,13 +1,16 @@
 # Render plug-ins with openfx's hostDemo and check what they drew, where a successful render
 # (tests/common/hostdemo.cmake) doesn't show the bug: from hostDemo's --report (the output size,
 # crc32, the mean of each component, and the clip preferences) and the alpha of the output image
-# (a PFM). The cases, each with its issue, are in tests/regression/hostdemo/checks.cmake.
+# (a PFM), or from its --describe. The cases, each with its issue, are in
+# tests/regression/hostdemo/checks.cmake.
 #
 #   cmake -DHOSTDEMO=<hostDemo> -DPLUGIN_PATH=<dir with Arena.ofx.bundle> -DOCIO=<config.ocio>
-#         -DWORK=<dir> -DSAMPLES=<dir> [-DCACHE=<dir>] [-DREADPDF=ON] [-DCASES=<files>] -P render_checks.cmake
+#         -DWORK=<dir> -DSAMPLES=<dir> [-DCACHE=<dir>] [-DREADPDF=ON] [-DAUDIO=ON] [-DCASES=<files>]
+#         -P render_checks.cmake
 #
 # SAMPLES is the directory of the sample files, for the cases that read one.
-# READPDF: the bundle has ReadPDF (not with OFX_LICENSE=COMMERCIAL).
+# READPDF: the bundle has ReadPDF (not with OFX_LICENSE=COMMERCIAL). AUDIO: the bundle has
+# AudioCurve.
 # WORK is wiped at each run; CACHE (default: WORK-cache) is not: fontconfig's cache, as in
 # hostdemo.cmake.
 cmake_minimum_required(VERSION 3.21...3.31) # as CMakeLists.txt (string(JSON) needs 3.19)
@@ -63,6 +66,25 @@ macro(render _name _id _major _ctx)
     endforeach()
     # an RGBA output: <prefix>.pfm (RGB) and <prefix>.alpha.pfm
     string(JSON _alpha GET "${_json}" renders 0 output files 1)
+  endif()
+endmacro()
+
+# describe(<name> <identifier> <major>): describes the plug-in with hostDemo --describe (no
+# instance, no render) to <WORK>/<name>.json, and sets _json to that JSON, or to "" if it failed
+macro(describe _name _id _major)
+  native(_nprefix "${WORK}/${_name}")
+  set(ENV{OFX_PLUGIN_LOGFILE} "${_nprefix}.ofxTestLog.txt")
+  execute_process(
+    COMMAND "${HOSTDEMO}" --quiet --no-std-paths --no-cache -p ${_id} -m ${_major} --describe "${_nprefix}.json"
+    WORKING_DIRECTORY "${WORK}"
+    RESULT_VARIABLE _r OUTPUT_VARIABLE _log ERROR_VARIABLE _log
+    TIMEOUT 300)
+  set(_json "")
+  if(NOT "${_r}" STREQUAL "0")
+    message("FAIL ${_name}: ${_id} v${_major} --describe: ${_r}\n${_log}")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    file(READ "${WORK}/${_name}.json" _json)
   endif()
 endmacro()
 

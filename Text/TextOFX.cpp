@@ -24,7 +24,6 @@
 #include "ofxsImageEffect.h"
 #include "ofxNatron.h"
 #include "ofxsCoords.h" // Coords::fround
-#include "ofxsTransform3x3.h"
 #include "ofxsTransformInteract.h"
 
 #include <climits>
@@ -71,7 +70,7 @@
 #define kPluginVersionMinorV6 17
 
 #define kSupportsTiles 0
-#define kSupportsMultiResolution 1 // as Transform3x3Describe() sets anyway: the RoD may not be the project extent (Auto size, Canvas size), and render() takes the output image at any size and offset
+#define kSupportsMultiResolution 1 // the RoD may not be the project extent (Auto size, Canvas size), and render() takes the output image at any size and offset
 #define kSupportsRenderScale 1
 #define kRenderThreadSafety eRenderFullySafe
 
@@ -2296,7 +2295,17 @@ TextFXPluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &desc)
     desc.setSupportsMultiResolution(kSupportsMultiResolution);
     desc.setRenderThreadSafety(kRenderThreadSafety);
 
-    Transform3x3Describe(desc, true);
+    // Text used to call Transform3x3Describe(), which also declared the Filter and Paint contexts
+    // (without the Paint context's mandated Brush clip), the Byte and Short depths (render() takes
+    // float only) and tiles, and supported the render quality, which Text has no draft mode for.
+    // Only what Text needs from it:
+    desc.setHostFrameThreading(false); // render() draws the whole RoD
+#ifdef OFX_EXTENSIONS_NUKE
+    desc.setPassThroughForNotProcessedPlanes(ePassThroughLevelRenderAllRequestedPlanes);
+#endif
+#ifdef OFX_EXTENSIONS_NATRON
+    desc.setChannelSelector(ePixelComponentNone); // no channel selector knob in Natron
+#endif
     // V2 (OFX 1.5 DrawSuite) on hosts with the DrawSuite, else V1 (OpenGL), as before. The
     // overlay doesn't change what TextOFX 6 renders, so it is converted too.
     if (majorVersion >= 7) {
@@ -2317,6 +2326,10 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
 
     // there has to be an input clip, even for generators
     ClipDescriptor* srcClip = desc.defineClip(kOfxImageEffectSimpleSourceClipName);
+    // unused, but a clip must support at least one component (kOfxImageEffectPropSupportedComponents)
+    srcClip->addSupportedComponent(ePixelComponentRGBA);
+    srcClip->addSupportedComponent(ePixelComponentRGB);
+    srcClip->addSupportedComponent(ePixelComponentAlpha);
     srcClip->setOptional(true);
 
     // create the mandated output clip

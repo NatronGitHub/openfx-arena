@@ -2,6 +2,65 @@
 # and the checks): past bugs that rendered without an error, so that the renders of
 # tests/regression/hostdemo/arena.txt can't show them. Each case names its issue.
 
+# What TextOFX 7 and 6 and AudioCurve describe (hostDemo --describe). Text called
+# Transform3x3Describe(), which added the Filter and Paint contexts (the Paint one without its
+# mandated Brush clip), the Byte and Short depths that render() refuses, and tiles. The Source
+# clips of Text and AudioCurve had no components, which a clip must have
+# (kOfxImageEffectPropSupportedComponents: "the plugin *must* define at least one") (PR #349).
+set(_describe "net.fxarena.openfx.Text 7 General,Generator" "net.fxarena.openfx.Text 6 General,Generator")
+if(AUDIO)
+  list(APPEND _describe "net.fxarena.openfx.AudioCurve 1 Generator")
+endif()
+foreach(_d IN LISTS _describe)
+  separate_arguments(_d UNIX_COMMAND "${_d}")
+  list(GET _d 0 _id)
+  list(GET _d 1 _major)
+  list(GET _d 2 _expected)
+  string(REGEX REPLACE "^.*\\." "" _name "${_id}${_major}_describe")
+  describe(${_name} ${_id} ${_major})
+  if(NOT _json STREQUAL "")
+    set(_errors "")
+    set(_contexts "")
+    string(JSON _n LENGTH "${_json}" contexts)
+    math(EXPR _n "${_n} - 1")
+    foreach(_i RANGE ${_n})
+      string(JSON _ctx MEMBER "${_json}" contexts ${_i})
+      string(REGEX REPLACE "^OfxImageEffectContext" "" _short "${_ctx}")
+      list(APPEND _contexts "${_short}")
+      string(JSON _depths GET "${_json}" contexts ${_ctx} flags supportedPixelDepths)
+      string(REGEX REPLACE "[ \t\r\n]" "" _depths "${_depths}")
+      if(NOT _depths STREQUAL "[\"OfxBitDepthFloat\"]")
+        list(APPEND _errors "${_short}: depths ${_depths}, expected float only")
+      endif()
+      string(JSON _tiles GET "${_json}" contexts ${_ctx} flags supportsTiles)
+      if(_tiles)
+        list(APPEND _errors "${_short}: tiles")
+      endif()
+      string(JSON _nclips LENGTH "${_json}" contexts ${_ctx} clips)
+      math(EXPR _nclips "${_nclips} - 1")
+      foreach(_k RANGE ${_nclips})
+        string(JSON _clip GET "${_json}" contexts ${_ctx} clips ${_k} name)
+        string(JSON _ncomp LENGTH "${_json}" contexts ${_ctx} clips ${_k} supportedComponents)
+        if(_ncomp EQUAL 0)
+          list(APPEND _errors "${_short}: the ${_clip} clip has no components")
+        endif()
+      endforeach()
+    endforeach()
+    list(SORT _contexts)
+    list(JOIN _contexts "," _contexts)
+    if(NOT _contexts STREQUAL _expected)
+      list(APPEND _errors "contexts ${_contexts}, expected ${_expected}")
+    endif()
+    if(_errors)
+      list(JOIN _errors "; " _errors)
+      message("FAIL ${_name}: ${_errors}")
+      math(EXPR _failed "${_failed} + 1")
+    else()
+      message("ok   ${_name}: ${_contexts}, float, no tiles, every clip has components")
+    endif()
+  endif()
+endforeach()
+
 # TextOFX 7, Auto size with a stroke: the RoD has a margin of one stroke width around the text,
 # which the stroke fits in (half a width outside the outlines, at most one at the mitred joins);
 # it used to be cut (#135, PR #206). The stroke is red and the text white by default: the red

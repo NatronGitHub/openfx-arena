@@ -333,7 +333,7 @@ list(APPEND RESOURCES
 # $ORIGIN-relative entries (openfx's linuxCheckBundle.sh); the installers bundle OpenColorIO
 add_ofx_plugin(Arena INFO_PLIST Bundle/Info.plist SOURCES ${SOURCES})
 # OPENMP: magickInitialize() keeps the OpenMP runtime loaded after an unload (#315)
-supportext_add_sources(Arena COMPONENTS TEXT TRANSFORM3X3_DESCRIBE TRANSFORM_INTERACT MULTIPLANE OPENMP)
+supportext_add_sources(Arena COMPONENTS TEXT TRANSFORM_INTERACT MULTIPLANE OPENMP)
 # GenericReader, with GenericOCIO and SequenceParsing. OpenColorIO is PkgConfig::OCIO, not
 # OpenColorIO::OpenColorIO: the helper adds neither GenericOCIO's OpenGL code nor
 # OFX_IO_USING_OCIO, which Arena sets itself (below)
@@ -680,7 +680,7 @@ endif()
                 -DHOSTDEMO=$<TARGET_FILE:hostDemo> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR}
                 -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/render-checks -DSAMPLES=${_samples} -DREADPDF=${_readpdf}
-                -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache
+                -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache -DAUDIO=${BUILD_AUDIO}
                 -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/hostdemo/checks.cmake
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
             set_tests_properties(regression_render_checks PROPERTIES LABELS regression)
