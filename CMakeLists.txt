@@ -223,7 +223,7 @@ endforeach()
 message(STATUS "ImageMagick with OpenMP: ${ARENA_MAGICK_OPENMP}")
 # ARENA_MAGICK_VERSION: ImageMagick 7's version with its patch level (MagickCore/version.h, e.g.
 # 7.1.2-18; pkg-config says only 7.1.2), empty if not found, for the tests that check what some
-# ImageMagick releases do differently (tests/common/mt_unload.cmake)
+# ImageMagick releases do differently (tests/common/mt_unload.cmake, tests/regression/hostdemo/checks.cmake)
 set(ARENA_MAGICK_VERSION "")
 find_file(_magick_version_h MagickCore/version.h PATHS ${MAGICK_INCLUDE_DIRS} NO_DEFAULT_PATH NO_CACHE)
 if(_magick_version_h)
@@ -702,6 +702,7 @@ endif()
                 -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/render-checks -DSAMPLES=${_samples} -DREADPDF=${_readpdf}
                 -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache -DAUDIO=${BUILD_AUDIO}
+                -DMAGICK_VERSION=${ARENA_MAGICK_VERSION}
                 -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/hostdemo/checks.cmake
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
             set_tests_properties(regression_render_checks PROPERTIES LABELS regression)
