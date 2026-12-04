@@ -102,7 +102,8 @@ ReflectionPlugin::ReflectionPlugin(OfxImageEffectHandle handle, bool unpremultSr
     dstClip_ = fetchClip(kOfxImageEffectOutputClipName);
     assert(dstClip_ && dstClip_->getPixelComponents() == OFX::ePixelComponentRGBA);
     srcClip_ = fetchClip(kOfxImageEffectSimpleSourceClipName);
-    assert(srcClip_ && srcClip_->getPixelComponents() == OFX::ePixelComponentRGBA);
+    // unconnected outside render, even if mandatory: its components are then None
+    assert(srcClip_ && (!srcClip_->isConnected() || srcClip_->getPixelComponents() == OFX::ePixelComponentRGBA));
 
     spacing_ = fetchIntParam(kParamSpace);
     offset_ = fetchIntParam(kParamOffset);

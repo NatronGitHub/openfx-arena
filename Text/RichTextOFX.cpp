@@ -376,6 +376,11 @@ void RichTextPluginFactory::describeInContext(ImageEffectDescriptor &desc,
 
     // there has to be an input clip, even for generators
     ClipDescriptor* srcClip = desc.defineClip(kOfxImageEffectSimpleSourceClipName);
+    // a clip has no components by default, and "the plugin *must* define at least one"
+    // (kOfxImageEffectPropSupportedComponents); RichText doesn't read it
+    srcClip->addSupportedComponent(ePixelComponentRGBA);
+    srcClip->addSupportedComponent(ePixelComponentRGB);
+    srcClip->addSupportedComponent(ePixelComponentAlpha);
     srcClip->setOptional(true);
 
     // create the mandated output clip

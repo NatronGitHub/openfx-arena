@@ -13,14 +13,19 @@ if(MAGICK_VERSION MATCHES "^7\\.1\\.2-1[78]$")
   message("skipped: the Gaussian alpha-mean and Reflection opacity checks: ImageMagick ${MAGICK_VERSION} copies the intensity, not the alpha, in CopyAlpha compositions (fixed in 7.1.2-19)")
 endif()
 
-# What TextOFX 7 and 6 and AudioCurve describe (hostDemo --describe). Text called
+# What TextOFX 7 and 6, AudioCurve and RichText describe (hostDemo --describe). Text called
 # Transform3x3Describe(), which added the Filter and Paint contexts (the Paint one without its
 # mandated Brush clip), the Byte and Short depths that render() refuses, and tiles. The Source
 # clips of Text and AudioCurve had no components, which a clip must have
-# (kOfxImageEffectPropSupportedComponents: "the plugin *must* define at least one") (PR #349).
+# (kOfxImageEffectPropSupportedComponents: "the plugin *must* define at least one") (PR #349);
+# RichText's Source had none either (#356).
 set(_describe "net.fxarena.openfx.Text 7 General,Generator" "net.fxarena.openfx.Text 6 General,Generator")
 if(AUDIO)
   list(APPEND _describe "net.fxarena.openfx.AudioCurve 1 Generator")
+endif()
+# RichText's Source clip had no components either (#356)
+if(RICHTEXT)
+  list(APPEND _describe "net.fxarena.openfx.RichText 0 Generator")
 endif()
 foreach(_d IN LISTS _describe)
   separate_arguments(_d UNIX_COMMAND "${_d}")

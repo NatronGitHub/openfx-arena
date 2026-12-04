@@ -87,7 +87,8 @@ ModulatePlugin::ModulatePlugin(OfxImageEffectHandle handle, bool unpremultSrc)
     dstClip_ = fetchClip(kOfxImageEffectOutputClipName);
     assert(dstClip_ && dstClip_->getPixelComponents() == OFX::ePixelComponentRGBA);
     srcClip_ = fetchClip(kOfxImageEffectSimpleSourceClipName);
-    assert(srcClip_ && srcClip_->getPixelComponents() == OFX::ePixelComponentRGBA);
+    // unconnected outside render, even if mandatory: its components are then None
+    assert(srcClip_ && (!srcClip_->isConnected() || srcClip_->getPixelComponents() == OFX::ePixelComponentRGBA));
 
     brightness_ = fetchDoubleParam(kParamBrightness);
     hue_ = fetchDoubleParam(kParamHue);
