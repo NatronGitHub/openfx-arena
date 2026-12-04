@@ -701,7 +701,7 @@ endif()
                 -DHOSTDEMO=$<TARGET_FILE:hostDemo> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR}
                 -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/render-checks -DSAMPLES=${_samples} -DREADPDF=${_readpdf}
-                -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache -DAUDIO=${BUILD_AUDIO}
+                -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache -DAUDIO=${BUILD_AUDIO} -DRICHTEXT=${RICHTEXT}
                 -DMAGICK_VERSION=${ARENA_MAGICK_VERSION}
                 -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/hostdemo/checks.cmake
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
