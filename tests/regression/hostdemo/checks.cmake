@@ -349,10 +349,12 @@ if(NOT _w STREQUAL "" AND NOT _crc5 STREQUAL "")
 endif()
 
 # The same for a convolution: the sigma of Gaussian was not scaled either (#322). With the default
-# Transparent virtual pixels, the blur makes the border of the opaque checkerboard transparent, so
-# the alpha mean decreases as the sigma grows: at 1/2, Gaussian:0x4 (the radius 0 is "auto") must
-# be between Gaussian:0x6 and Gaussian:0x2 at scale 1.
-set(_conv ${_morph} -s method=0)
+# Transparent virtual pixels, the blur makes the border of an opaque input transparent, so the alpha
+# mean decreases as the sigma grows: at 1/2, Gaussian:0x4 (the radius 0 is "auto") must be between
+# Gaussian:0x6 and Gaussian:0x2 at scale 1. The input is opaque everywhere: the checkerboard's alpha
+# is the checkerboard itself, whose mean the blur keeps at 0.5, so the three means differed by less
+# than 1e-9, which ImageMagick Q16 HDRI's float pixels can't order.
+set(_conv net.fxarena.openfx.Morphology 2 filter -i "Source=solid:1,1,1,1" -s method=0)
 render(gaussian_sigma2 ${_conv} -s kernel=Gaussian:0x2)
 mean_of(3 _high)
 render(gaussian_sigma6 ${_conv} -s kernel=Gaussian:0x6)
