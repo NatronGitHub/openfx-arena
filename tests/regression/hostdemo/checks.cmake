@@ -61,6 +61,44 @@ foreach(_d IN LISTS _describe)
   endif()
 endforeach()
 
+# TextOFX 7 and 6 with a zero scale on one or both axes: cairo can't invert the matrix, so the
+# render failed ("Render failed"). The text is flattened to a line or a point, which covers no
+# pixel: the render must succeed and draw nothing over the default transparent background
+# (PR #349).
+foreach(_c "7 0,0" "7 1,0" "6 0,1")
+  separate_arguments(_c UNIX_COMMAND "${_c}")
+  list(GET _c 0 _major)
+  list(GET _c 1 _scale)
+  string(REPLACE "," "x" _sname "${_scale}")
+  render(text${_major}_scale${_sname} net.fxarena.openfx.Text ${_major} general -s scale=${_scale})
+  mean_of(3 _alpha_mean)
+  if(NOT _alpha_mean STREQUAL "")
+    if(NOT _alpha_mean EQUAL 0)
+      message("FAIL text${_major}_scale${_sname}: alpha mean ${_alpha_mean}, expected nothing drawn")
+      math(EXPR _failed "${_failed} + 1")
+    else()
+      message("ok   text${_major}_scale${_sname}: nothing drawn")
+    endif()
+  endif()
+endforeach()
+# ... but the scale applies only without Auto size, and with Uniform only the X scale does: these
+# must still draw the text (PR #349)
+foreach(_c "autosize -s autoSize=1 -s scale=0,0" "uniform -s uniform=1 -s scale=1,0")
+  separate_arguments(_c UNIX_COMMAND "${_c}")
+  list(GET _c 0 _cname)
+  list(REMOVE_AT _c 0)
+  render(text7_scale0_${_cname} net.fxarena.openfx.Text 7 general ${_c})
+  mean_of(3 _alpha_mean)
+  if(NOT _alpha_mean STREQUAL "")
+    if(NOT _alpha_mean GREATER 0)
+      message("FAIL text7_scale0_${_cname}: nothing drawn, expected the text")
+      math(EXPR _failed "${_failed} + 1")
+    else()
+      message("ok   text7_scale0_${_cname}: the text is drawn (alpha mean ${_alpha_mean})")
+    endif()
+  endif()
+endforeach()
+
 # TextOFX 7, Auto size with a stroke: the RoD has a margin of one stroke width around the text,
 # which the stroke fits in (half a width outside the outlines, at most one at the mitred joins);
 # it used to be cut (#135, PR #206). The stroke is red and the text white by default: the red

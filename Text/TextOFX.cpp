@@ -1428,6 +1428,15 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
     cairo_set_source_rgba(cr, bg_r, bg_g, bg_b, bg_a);
     cairo_fill(cr);
 
+    // A zero scale flattens the text to a line or a point, which covers no pixel: draw nothing
+    // over the background. cairo can't use the singular matrix (its context then fails: the
+    // render failed), so the scale below is skipped, and an empty clip hides the drawing.
+    const bool zeroScale = !autoSize && (scaleX * (scaleUniform ? scaleX : scaleY) == 0.);
+    if (zeroScale) {
+        cairo_rectangle(cr, 0, 0, 0, 0);
+        cairo_clip(cr);
+    }
+
     if (!autoSize && !move) {
         switch(wrap) {
         case 1:
@@ -1459,7 +1468,7 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
         // This is done before the alignment, the scroll and the moves below, so that they are
         // transformed too: the whole layout is transformed about the Center (v6 did these
         // before the transform, which moved its pivot by the vertical alignment).
-        if ( !autoSize && ( (scaleX != 1.) || (scaleY != 1.) || (skewX != 0.) || (skewY != 0.) || (rotate != 0.) ) ) {
+        if ( !autoSize && !zeroScale && ( (scaleX != 1.) || (scaleY != 1.) || (skewX != 0.) || (skewY != 0.) || (rotate != 0.) ) ) {
             const double sx = scaleX;
             const double sy = scaleUniform ? scaleX : scaleY;
             const bool skewOrderYX = (_skewOrder->getValueAtTime(args.time) != 0);
@@ -1582,7 +1591,7 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
     if (!_v7) {
         // v6, unchanged
         if (scaleX!=1.0||scaleY!=1.0) {
-            if (!autoSize) {
+            if (!autoSize && !zeroScale) {
                 cairo_translate(cr, xtext, ytext);
                 if (scaleUniform) {
                     cairo_scale(cr, scaleX, scaleX);
