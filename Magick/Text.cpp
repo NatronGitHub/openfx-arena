@@ -244,7 +244,8 @@ TextPlugin::TextPlugin(OfxImageEffectHandle handle)
 #endif
 
     srcClip_ = fetchClip(kOfxImageEffectSimpleSourceClipName);
-    assert(!srcClip_ || srcClip_->getPixelComponents() == OFX::ePixelComponentRGB);
+    // the Source is optional: unconnected, its components are None (kOfxImageEffectPropComponents)
+    assert(!srcClip_ || !srcClip_->isConnected() || srcClip_->getPixelComponents() == OFX::ePixelComponentRGB);
 
     dstClip_ = fetchClip(kOfxImageEffectOutputClipName);
     assert(dstClip_ && dstClip_->getPixelComponents() == OFX::ePixelComponentRGBA);

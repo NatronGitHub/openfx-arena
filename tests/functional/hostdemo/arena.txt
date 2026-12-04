@@ -63,3 +63,15 @@ net.fxarena.openfx.Morphology 2 filter
 net.fxarena.openfx.Morphology 1 filter
 # RICHTEXT=ON only (#352)
 net.fxarena.openfx.RichText 0 generator -i Source=none
+# an optional Source may be unconnected: the other plug-ins that have one, rendered without it (#355)
+net.fxarena.openfx.Text 7 general -i Source=none
+net.fxarena.openfx.Text 6 general -i Source=none
+net.fxarena.openfx.Texture 3 general width=320 height=240 -i Source=none
+fr.inria.openfx.ReadCDR 1 general -s filename=@SAMPLES@/fdo65220-2.cdr -i Source=none
+net.fxarena.openfx.ReadSVG 4 general -s filename=@SAMPLES@/sample.svg -i Source=none
+net.fxarena.openfx.ReadSVG 3 general -s filename=@SAMPLES@/sample.svg -i Source=none
+fr.inria.openfx.ReadKrita 2 general -s filename=@SAMPLES@/sample.kra -i Source=none
+fr.inria.openfx.OpenRaster 2 general -s filename=@SAMPLES@/sample.ora -i Source=none
+fr.inria.openfx.ReadPDF 1 general -s filename=@SAMPLES@/sample.pdf -i Source=none
+net.fxarena.openfx.ReadPSD 2 general -s filename=@SAMPLES@/sample.psd -i Source=none
+fr.inria.openfx.ReadMisc 1 general -s filename=@SAMPLES@/sample.bmp -i Source=none
