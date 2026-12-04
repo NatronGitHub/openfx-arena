@@ -221,6 +221,18 @@ foreach(_prop INTERFACE_COMPILE_OPTIONS INTERFACE_LINK_LIBRARIES)
   endif()
 endforeach()
 message(STATUS "ImageMagick with OpenMP: ${ARENA_MAGICK_OPENMP}")
+# ARENA_MAGICK_VERSION: ImageMagick 7's version with its patch level (MagickCore/version.h, e.g.
+# 7.1.2-18; pkg-config says only 7.1.2), empty if not found, for the tests that check what some
+# ImageMagick releases do differently (tests/common/mt_unload.cmake)
+set(ARENA_MAGICK_VERSION "")
+find_file(_magick_version_h MagickCore/version.h PATHS ${MAGICK_INCLUDE_DIRS} NO_DEFAULT_PATH NO_CACHE)
+if(_magick_version_h)
+  file(STRINGS "${_magick_version_h}" _v REGEX "^#define MagickLib(VersionText|Addendum) ")
+  if(_v MATCHES "VersionText +\"([0-9.]+)\".*Addendum +\"(-[0-9]+)\"")
+    set(ARENA_MAGICK_VERSION "${CMAKE_MATCH_1}${CMAKE_MATCH_2}")
+  endif()
+endif()
+message(STATUS "ImageMagick version: ${ARENA_MAGICK_VERSION}")
 if(MINGW)
   # the libraries a static ImageMagick needs
   set_property(TARGET PkgConfig::MAGICK APPEND PROPERTY INTERFACE_LINK_LIBRARIES gdi32 freetype expat z ws2_32)
@@ -759,7 +771,7 @@ endif()
             ofx_host_stack(mt_unload)
             add_test(NAME render_Arena_mt_unload COMMAND "${CMAKE_COMMAND}"
                 -DMT_UNLOAD=$<TARGET_FILE:mt_unload> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR} -DREADPDF=${_readpdf}
-                -DMAGICK_OPENMP=${ARENA_MAGICK_OPENMP}
+                -DMAGICK_OPENMP=${ARENA_MAGICK_OPENMP} -DMAGICK_VERSION=${ARENA_MAGICK_VERSION}
                 -DSAMPLES=${_samples} -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/mt-unload
                 -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache
