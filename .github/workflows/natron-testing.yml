@@ -34,9 +34,12 @@ concurrency:
 env:
   # NatronGitHub/Natron (RB-2.6) commit of sdk_release.sh, macos_sdk.sh,
   # install_natron_pacman_repo.sh (and the package repository version it pins),
-  # build-Linux-installer.sh's SYSTEM_LIBS_RE and tools/license/components; bump it with the
-  # "uses:" lines and script_refs of the key and publish jobs
-  NATRON_CI: 112f1f754ea1c86780b1b50e45bf74ea48f0ff3f
+  # build-Linux-installer.sh's SYSTEM_LIBS_RE and collect_bundled_licenses.sh (with its
+  # tools/license lists); bump it with the "uses:" lines and script_refs of the key and publish
+  # jobs. The licence lists stay at this commit while the SDKs and MSYS2 packages roll forward: a
+  # new bundled library without a licence file that Natron's bundled-libraries.txt doesn't list
+  # fails its leg until Natron lists it and this pin is bumped
+  NATRON_CI: c0aa1356aab16e39f381c71692592d037176cd56
   # the plug-ins of Arena.ofx (with AudioCurve and ReadPDF): as ARENA_PLUGIN_COUNT in platforms.yml
   # and _n_Arena in CMakeLists.txt, which a new plug-in changes too
   ARENA_PLUGIN_COUNT: 43
@@ -118,9 +121,9 @@ jobs:
     needs: inputs
     # read-only: the build key, recorded as the weekly-key artifact on every run. Its unchanged
     # output is not used: every job here is rolling (see above), so no weekly run is skipped
-    uses: NatronGitHub/Natron/.github/workflows/weekly_key.yml@112f1f754ea1c86780b1b50e45bf74ea48f0ff3f
+    uses: NatronGitHub/Natron/.github/workflows/weekly_key.yml@c0aa1356aab16e39f381c71692592d037176cd56
     with:
-      script_ref: 112f1f754ea1c86780b1b50e45bf74ea48f0ff3f
+      script_ref: c0aa1356aab16e39f381c71692592d037176cd56
       tag: natron_testing
       # the same as the publish job's
       pattern: >-
@@ -158,7 +161,9 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github/workflows/sdk_release.sh
+            .github/workflows/collect_bundled_licenses.sh
             tools/jenkins/build-Linux-installer.sh
+            tools/license/bundled-libraries.txt
             tools/license/components
           sparse-checkout-cone-mode: false
       - name: Download the SDK
@@ -244,8 +249,11 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github/workflows/install_natron_pacman_repo.sh
+            .github/workflows/collect_bundled_licenses.sh
             tools/MINGW-packages/natron_repo_common.sh
             tools/MINGW-packages/windows_pacman_repo_version.txt
+            tools/license/bundled-libraries.txt
+            tools/license/components
           sparse-checkout-cone-mode: false
       - uses: msys2/setup-msys2@v2
         with:
@@ -318,9 +326,11 @@ jobs:
           mt=$(ls -d "/c/Program Files (x86)/Windows Kits/10/bin/"10.*/x64/mt.exe | sort -V | tail -1)
           "$mt" -nologo -manifest Arena.ofx.manifest -outputresource:"$bindir/Arena.ofx;2"
           echo "Bundled: $(cd "$bindir" && echo *.dll)"
-          # the licences of the bundled DLLs (their MSYS2 packages'), and Arena's
+          # the licences of the bundled DLLs (their MSYS2 packages', or Natron's texts of their
+          # components), with Natron's script; -s: any warning fails the job (see README.md)
+          bash natron-ci/.github/workflows/collect_bundled_licenses.sh -s -f sources.txt windows "$CMAKE_BUNDLE" "$MINGW_PREFIX"
+          # and Arena's
           licdir=$CMAKE_BUNDLE/Contents/Resources/Licenses
-          bash .github/workflows/natron_testing_licenses.sh sources.txt "$licdir"
           mkdir -p "$licdir/openfx-arena"
           cp COPYING "$licdir/openfx-arena/"
       - name: Verify that the bundle loads with only the bundle and System32 on PATH
@@ -397,12 +407,16 @@ jobs:
           path: natron-ci
           persist-credentials: false
           # macos_sdk.sh and its sdk_release.sh; restore installs MacPorts (for its macports user)
-          # with tools/tart/provision.sh, which sources tools/jenkins/macos-release.sh
+          # with tools/tart/provision.sh, which sources tools/jenkins/macos-release.sh;
+          # collect_bundled_licenses.sh and its tools/license lists
           sparse-checkout: |
             .github/workflows/macos_sdk.sh
             .github/workflows/sdk_release.sh
+            .github/workflows/collect_bundled_licenses.sh
             tools/tart/provision.sh
             tools/jenkins/macos-release.sh
+            tools/license/bundled-libraries.txt
+            tools/license/components
           sparse-checkout-cone-mode: false
       - name: Download the SDK and restore it into /opt/local (macos_sdk.sh)
         env:
@@ -455,16 +469,12 @@ jobs:
       - name: Licences
         run: |
           export PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
-          # the MacPorts files that osxDeploy.sh copied into Contents/Libraries and Contents/Frameworks
-          : > sources.txt
-          for f in "$CMAKE_BUNDLE"/Contents/Libraries/* "$CMAKE_BUNDLE"/Contents/Frameworks/*; do
-            [ -e "$f" ] || continue
-            n=$(basename "$f")
-            src=$(find /opt/local/lib /opt/local/libexec /opt/local/Library/Frameworks -name "$n" 2> /dev/null | head -1)
-            echo "$n ${src:-/opt/local/lib/$n}" >> sources.txt
-          done
+          # the licences of the MacPorts files that osxDeploy.sh copied into Contents/Libraries and
+          # Contents/Frameworks, with Natron's script, which finds each one by name in /opt/local
+          # (a warning if it finds two copies); -s: any warning fails the job (see README.md)
+          bash natron-ci/.github/workflows/collect_bundled_licenses.sh -s macos "$CMAKE_BUNDLE" /opt/local
+          # and Arena's
           licdir=$CMAKE_BUNDLE/Contents/Resources/Licenses
-          bash .github/workflows/natron_testing_licenses.sh sources.txt "$licdir"
           mkdir -p "$licdir/openfx-arena"
           cp COPYING "$licdir/openfx-arena/"
           # sealed again with the licences, as ofx_deploy_bundle() does
@@ -511,11 +521,11 @@ jobs:
     # master only; the bundles whose tests passed (a job that failed or was skipped uploaded
     # nothing, and its assets on natron_testing stay as they are)
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.inputs.result == 'success' && needs.key.result == 'success' }}
-    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@112f1f754ea1c86780b1b50e45bf74ea48f0ff3f
+    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@c0aa1356aab16e39f381c71692592d037176cd56
     permissions:
       contents: write
     with:
-      script_ref: 112f1f754ea1c86780b1b50e45bf74ea48f0ff3f
+      script_ref: c0aa1356aab16e39f381c71692592d037176cd56
       tag: natron_testing
       pattern: >-
         openfx-arena-master-Linux-x86_64- openfx-arena-master-Linux-aarch64- openfx-arena-master-Windows-x86_64-
