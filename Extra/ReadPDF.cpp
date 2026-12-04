@@ -85,18 +85,15 @@ OFXS_NAMESPACE_ANONYMOUS_ENTER
 
 static bool gHostIsNatron = false;
 
-// Open a PDF file: null if it can't be read. The URI (g_filename_to_uri() memory, which must
-// be g_free()d) is freed here.
+// Open a PDF file: null if it can't be read. The URI (g_file_get_uri() memory, which must be
+// g_free()d) is freed here. It comes from a GFile, which also takes a path relative to the working
+// directory: g_filename_to_uri() takes only absolute paths.
 static Arena::GObjectPtr<PopplerDocument>
 openDocument(const std::string& filename)
 {
+    const Arena::GObjectPtr<GFile> file(g_file_new_for_path(filename.c_str()));
+    gchar* uri = g_file_get_uri(file.get());
     GError* e = nullptr;
-    gchar* uri = g_filename_to_uri(filename.c_str(), nullptr, &e);
-    const Arena::GErrorPtr uriError(e);
-    if (uri == nullptr) {
-        return nullptr;
-    }
-    e = nullptr;
     Arena::GObjectPtr<PopplerDocument> document(poppler_document_new_from_file(uri, nullptr, &e));
     g_free(uri);
     const Arena::GErrorPtr error(e);
