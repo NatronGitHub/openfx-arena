@@ -152,7 +152,8 @@ endmacro()
 arena_pkg_check_modules(MAGICK ${MAGICK_PKG_CONFIG})
 arena_pkg_check_modules(LCMS2 lcms2)
 arena_pkg_check_modules(FONTCONFIG fontconfig)
-arena_pkg_check_modules(PANGO pangocairo)
+# pangoft2: pango_fc_font_map_set_config() (Text, pangofc-fontmap.h)
+arena_pkg_check_modules(PANGO pangocairo pangoft2)
 arena_pkg_check_modules(XML libxml-2.0)
 arena_pkg_check_modules(ZIP libzip)
 arena_pkg_check_modules(SVG librsvg-2.0)
@@ -434,21 +435,8 @@ ofx_plugin_resources(Arena ${RESOURCES})
 
 # fonts.conf
 if(BUNDLE_FONTS_CONF)
-    if (APPLE)
-        set(FC_FONTS_DIR "<dir>/System/Library/Fonts</dir><dir>/Library/Fonts</dir><dir>~/Library/Fonts</dir>")
-        set(FC_CACHE_DIR "<cachedir>~/.cache/fontconfig</cachedir>")
-    elseif(WIN32)
-        set(FC_FONTS_DIR "<dir>WINDOWSFONTDIR</dir>")
-        set(FC_CACHE_DIR "<cachedir>LOCAL_APPDATA_FONTCONFIG_CACHE</cachedir>")
-    else()
-        set(FC_FONTS_DIR "<dir>/usr/share/fonts/OTF</dir><dir>/usr/share/fonts/TTF</dir><dir>/usr/share/fonts/Type1</dir><dir>/usr/share/fonts/Speedo</dir><dir>/usr/share/fonts/cyrillic</dir><dir>/usr/share/fonts/misc</dir><dir prefix=\"xdg\">fonts</dir>")
-        set(FC_CACHE_DIR "<cachedir prefix=\"xdg\">fontconfig</cachedir><cachedir>~/.fontconfig</cachedir>")
-    endif()
-    configure_file(
-        "${CMAKE_CURRENT_SOURCE_DIR}/Text/fonts.conf.in"
-        "${CMAKE_CURRENT_BINARY_DIR}/fonts.conf"
-        @ONLY)
-    ofx_plugin_resources(Arena DESTINATION fonts "${CMAKE_CURRENT_BINARY_DIR}/fonts.conf")
+    include(Text/FontsConf.cmake)
+    arena_bundle_fonts_conf(Arena)
 endif()
 
 ofx_deploy_bundle(Arena)

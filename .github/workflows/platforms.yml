@@ -128,6 +128,14 @@ jobs:
           # the count of CMakeLists.txt's load_Arena test
           count=$(sed -n 's/^ARENA_PLUGIN_COUNT:INTERNAL=\([0-9]*\).*/\1/p' build/CMakeCache.txt)
           grep -q "^Num_plugins: ${count}$" load.txt
+      - name: Build the standalone Text bundle (Text/CMakeLists.txt)
+        run: |
+          # Text and RichText alone in Text.ofx.bundle, which nothing else builds: configure, build and load it
+          # (Text 7, Text 6 and RichText)
+          cmake -S Text -B build-text -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DRICHTEXT=ON -DBUNDLE_FONTS_CONF=ON
+          cmake --build build-text --parallel 4
+          build/verify_plugin_loads build-text/Plugins/Text.ofx.bundle/Contents/Linux-x86-64/Text.ofx | tee load-text.txt
+          grep -q "^Num_plugins: 3$" load-text.txt
       - name: Upload artifacts
         if: env.UPLOAD_ARTIFACTS == 'true'
         uses: actions/upload-artifact@v7
