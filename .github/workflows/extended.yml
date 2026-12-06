@@ -34,6 +34,8 @@ jobs:
       artifacts: false
 
   macos-cxx17:
+    # a manual c++17 dispatch already builds macOS C++17 in the build job
+    if: github.event_name == 'schedule' || inputs.cxxstd != 'c++17'
     uses: ./.github/workflows/platforms.yml
     with:
       cxxstd: c++17
