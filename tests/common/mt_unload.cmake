@@ -4,7 +4,7 @@
 #
 #   cmake -DMT_UNLOAD=<mt_unload> -DPLUGIN_PATH=<dir with Arena.ofx.bundle> -DSAMPLES=<dir>
 #         -DOCIO=<config.ocio> -DWORK=<dir> [-DCACHE=<dir>] [-DTHREADS=4] [-DREPEAT=1] [-DREADPDF=ON]
-#         [-DMAGICK_OPENMP=ON] [-DMAGICK_VERSION=7.1.2-33] [-DCASES=<files>] -P mt_unload.cmake
+#         [-DMAGICK_OPENMP=ON] [-DCASES=<files>] -P mt_unload.cmake
 #
 # openfx-gmic crashed after a successful render when the host unloaded its binary: worker threads
 # of a runtime that it links were still running, or were torn down by a static destructor of the
@@ -16,7 +16,7 @@
 # that many threads even on a machine with fewer CPUs. SAMPLES has the files of make_samples.cpp.
 # READPDF=OFF: the bundle has no ReadPDF (OFX_LICENSE=COMMERCIAL).
 # MAGICK_OPENMP=OFF: ImageMagick has no OpenMP (e.g. MacPorts' default variant), so the Magick
-# plug-ins start no thread: the unload is still tested, but not the thread check.
+# plug-ins start no thread: the unload is still tested, but not the thread checks.
 cmake_minimum_required(VERSION 3.21...3.31) # as CMakeLists.txt
 foreach(_v MT_UNLOAD PLUGIN_PATH SAMPLES OCIO WORK)
   if(NOT DEFINED ${_v})
@@ -41,16 +41,15 @@ endif()
 if(NOT DEFINED MAGICK_OPENMP)
   set(MAGICK_OPENMP ON)
 endif()
-# ImageMagick 7 before 7.1.2-32 runs a loop on one thread unless the image has thousands of rows
-# (GetMagickNumberThreads() in MagickCore/thread-private.h; 7.1.2-32 counts the pixels instead): the
-# renders here start no OpenMP thread, so the thread checks are skipped (the unload is still tested)
-set(_magick_one_thread "")
-if(MAGICK_VERSION MATCHES "^7\\.")
-  string(REPLACE "-" "." _v "${MAGICK_VERSION}")
-  if(_v VERSION_LESS 7.1.2.32)
-    set(_magick_one_thread "ImageMagick ${MAGICK_VERSION} runs these renders on one thread (it picks the thread count from the row count before 7.1.2-32)")
-  endif()
-endif()
+# the image size of the Magick thread checks (mt_unload --size, canonical; 480x8192 pixels with
+# hostDemo's PAR; #360): ImageMagick runs a loop on the whole OpenMP team only if the image is big enough
+# (GetMagickNumberThreads() in MagickCore/thread-private.h, for the loops of factor 1 that each
+# of these plug-ins runs). ImageMagick 7 before 7.1.2-32 counts the rows: one thread up to
+# 64<<factor rows, all of them from 64<<factor<<6, i.e. 8192 rows; 7.1.2-32 and later count the
+# pixels: a thread per 262144*factor pixels, i.e. 8 threads from 1835009 pixels (here 3932160,
+# 15 threads before the cap at the team, so that a factor-2 loop gets 8 too). A PAL SD image gets
+# 1 thread from 7.1.2-18 and 2 from 7.1.2-36. ImageMagick 6 runs a thread per 64 rows.
+set(_magick_size 512x8192)
 
 include("${CMAKE_CURRENT_LIST_DIR}/testenv.cmake") # native(), test_env(), check_error_logs()
 
@@ -74,9 +73,11 @@ set(ENV{KMP_BLOCKTIME} infinite)  # libomp (macOS)
 set(_ok 0)
 set(_failed "")
 set(_n_run 0)
-# the minimum number of threads in the process after the render (mt_unload --min-threads): 2 for
-# the plug-ins that leave OpenMP pool threads behind, so that the test fails instead of silently
-# testing nothing if ImageMagick has no OpenMP, or a parameter stops enabling it
+# the minimum number of threads in the process after the render (mt_unload --min-threads): the
+# whole OpenMP team for the plug-ins that leave its pool threads behind (THREADS in
+# functional/mtunload/cases.cmake, 8 in magick_threads.cmake), so that the test fails instead of
+# silently testing nothing if ImageMagick has no OpenMP, runs on fewer threads, or a parameter
+# stops enabling it
 set(_min 1)
 # more mt_unload options for the next check() calls (e.g. --interactive)
 set(_opts "")

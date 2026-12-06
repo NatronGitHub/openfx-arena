@@ -1,8 +1,8 @@
 /*
  * mt_unload: render a plug-in with several threads, then unload its binary, and exit.
  *
- *   mt_unload [--threads N] [--frames N] [--wait ms] [--min-threads N] [--interactive] <identifier> <major>
- *             <filter|general> [name=value...]
+ *   mt_unload [--threads N] [--frames N] [--wait ms] [--min-threads N] [--interactive] [--size WxH]
+ *             <identifier> <major> <filter|general> [name=value...]
  *
  * Checks that the plug-ins survive a host that unloads the binary after a multi-threaded render,
  * as openfx's hostDemo does at exit (PluginCache::clearPluginCache(), openfx #174; PR #114). openfx-gmic
@@ -40,6 +40,10 @@
  * ImageMagick on one thread for sequential renders and on several for interactive ones, so the
  * interactive render must be the first to start ImageMagick's OpenMP threads (with
  * MAGICK_THREAD_LIMIT unset: setting it bypasses the guard).
+ * --size WxH makes the inputs W×H canonical pixels instead of the project's 768x576 (hostDemo's
+ * --views main:WxH), and clips the render window to that instead of the project: ImageMagick picks
+ * its thread count from the image size, and a PAL SD image gets it only part of the OpenMP team
+ * (tests/functional/mtunload/cases.cmake).
  * The default input is hostDemo's (PAL SD, byte). Exit status: 0 if everything succeeds; a crash
  * at any point, including at exit, is a failure of the test.
  */
@@ -106,6 +110,14 @@ parseInt(const std::string& s, int* v)
     return true;
 }
 
+// parse "WxH", W and H positive
+bool
+parseSize(const std::string& s, int* w, int* h)
+{
+    const std::string::size_type x = s.find('x');
+    return x != std::string::npos && parseInt(s.substr(0, x), w) && *w >= 1 && parseInt(s.substr(x + 1), h) && *h >= 1;
+}
+
 // set a parameter from "name=value" (string, integer, choice index, double, boolean), then send
 // the instance changed actions
 bool
@@ -154,17 +166,20 @@ setParam(OFX::Host::ImageEffect::Instance* instance, const std::string& assignme
     return true;
 }
 
-// render frames 0..nFrames-1, each with its RoD clipped to the project as the render window:
-// a sequential render, or an interactive and non-sequential one
+// render frames 0..nFrames-1, each with its RoD clipped to the project (or to the inputs' size of
+// --size, if sizeW > 0) as the render window: a sequential render, or an interactive and
+// non-sequential one
 bool
-renderFrames(MyHost::MyEffectInstance* instance, int nFrames, bool interactive)
+renderFrames(MyHost::MyEffectInstance* instance, int nFrames, bool interactive, double sizeW, double sizeH)
 {
     OfxPointD scale;
     scale.x = scale.y = 1.;
     const double par = instance->getProjectPixelAspectRatio();
-    double pw = 0., ph = 0., px = 0., py = 0.;
-    instance->getProjectSize(pw, ph);
-    instance->getProjectOffset(px, py);
+    double pw = sizeW, ph = sizeH, px = 0., py = 0.;
+    if (sizeW <= 0.) {
+        instance->getProjectSize(pw, ph);
+        instance->getProjectOffset(px, py);
+    }
     OfxRectD project;
     project.x1 = px;
     project.y1 = py;
@@ -412,6 +427,7 @@ main(int argc, char** argv)
     int waitMs = 500;
     int minThreads = 1;
     bool interactive = false;
+    int sizeW = 0, sizeH = 0; // --size
     int i = 1;
     for (; i < argc && std::strncmp(argv[i], "--", 2) == 0; ++i) {
         const std::string arg = argv[i];
@@ -427,6 +443,8 @@ main(int argc, char** argv)
         } else if (arg == "--interactive") {
             interactive = true;
             continue; // no value
+        } else if (arg == "--size" && i + 1 < argc && parseSize(argv[i + 1], &sizeW, &sizeH)) {
+            // (parseSize() set sizeW and sizeH)
         } else {
             argc = 0; // usage
             break;
@@ -434,7 +452,7 @@ main(int argc, char** argv)
         ++i;
     }
     if (argc - i < 3) {
-        std::fprintf(stderr, "Usage: %s [--threads N] [--frames N] [--wait ms] [--min-threads N] [--interactive] <identifier> <major> <filter|general> [name=value...]\n", argv[0]);
+        std::fprintf(stderr, "Usage: %s [--threads N] [--frames N] [--wait ms] [--min-threads N] [--interactive] [--size WxH] <identifier> <major> <filter|general> [name=value...]\n", argv[0]);
         return 2;
     }
     const std::string pluginId = argv[i];
@@ -482,6 +500,15 @@ main(int argc, char** argv)
                 std::fprintf(stderr, "Error: could not create an instance of %s\n", what.c_str());
                 return 1;
             }
+            if (sizeW > 0) {
+#if defined(OFX_EXTENSIONS_VEGAS) || defined(OFX_EXTENSIONS_NUKE)
+                // the inputs' RoD (MyClipInstance::getRegionOfDefinition())
+                myInstance->setViews({MyHost::View{"main", "", static_cast<double>(sizeW), static_cast<double>(sizeH)}}, false);
+#else
+                std::fprintf(stderr, "Error: --size needs a host with the Nuke or Vegas extensions (views)\n");
+                return 2;
+#endif
+            }
             OfxStatus stat = instance->createInstanceAction();
             if (stat != kOfxStatOK && stat != kOfxStatReplyDefault) {
                 std::fprintf(stderr, "Error: create instance action failed (status %d)\n", (int)stat);
@@ -500,12 +527,12 @@ main(int argc, char** argv)
                 std::fprintf(stderr, "Error: get clip preferences action failed\n");
                 return 1;
             }
-            if (!renderFrames(myInstance, nFrames, /*interactive=*/false)) {
+            if (!renderFrames(myInstance, nFrames, /*interactive=*/false, sizeW, sizeH)) {
                 ret = 1;
             }
             if (interactive && ret == 0) {
                 threadsAfterSequential = threadCount();
-                if (!renderFrames(myInstance, nFrames, /*interactive=*/true)) {
+                if (!renderFrames(myInstance, nFrames, /*interactive=*/true, sizeW, sizeH)) {
                     ret = 1;
                 } else if (const int threadsAfterInteractive = threadCount(); threadsAfterInteractive <= threadsAfterSequential) {
                     std::fprintf(stderr, "Error: %d thread(s) in the process after the sequential render, and %d after the "
