@@ -547,6 +547,39 @@ _defaultProfileOption(const std::vector<std::string>& profiles, std::initializer
     return 0;
 }
 
+// An ICC profile menu: None, then this machine's profiles of the colorspace (1 RGB, 2 CMYK, 3 GRAY,
+// 4 any), by description; the default is the first of them that is one of the names (else None)
+static void
+defineICCMenu(ImageEffectDescriptor& desc,
+              PageParamDescriptor* page,
+              const char* name,
+              const char* label,
+              const char* hint,
+              int colorspace,
+              std::initializer_list<const char*> defaultNames)
+{
+    ChoiceParamDescriptor* param = desc.defineChoiceParam(name);
+    if (gHostIsNatron)
+        param->setCascading(OFX::getImageEffectHostDescription()->supportsCascadingChoices);
+    param->setLabel(label);
+    param->setHint(hint);
+    param->appendOption("None");
+    std::vector<std::string> profiles;
+    _getProFiles(profiles, true, "", colorspace);
+    for (const std::string& profile : profiles) {
+        if (gHostIsNatron) {
+            param->appendOption(profile[0] + ("/" + profile));
+        } else {
+            param->appendOption(profile);
+        }
+    }
+    const int defaultOpt = _defaultProfileOption(profiles, defaultNames);
+    if (defaultOpt > 0) {
+        param->setDefault(defaultOpt);
+    }
+    page->addChild(*param);
+}
+
 class ReadPSDPlugin : public GenericReaderPlugin
 {
 public:
@@ -1330,84 +1363,9 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
         param->setDefault(kParamICCDefault);
         page->addChild(*param);
     }
-    {
-        ChoiceParamDescriptor* param = desc.defineChoiceParam(kParamICCRGB);
-        if (gHostIsNatron)
-            param->setCascading(OFX::getImageEffectHostDescription()->supportsCascadingChoices);
-        param->setLabel(kParamICCRGBLabel);
-        param->setHint(kParamICCRGBHint);
-        param->appendOption("None");
-        std::vector<std::string> profilesRGB;
-        _getProFiles(profilesRGB, true, "",1); // get RGB profiles
-        for (unsigned int i = 0;i < profilesRGB.size();i++) {
-            std::string proItem;
-            std::string proName = profilesRGB[i];
-            if (gHostIsNatron) {
-                proItem=proName[0];
-                proItem.append("/"+proName);
-            }
-            else
-                proItem=proName;
-            param->appendOption(proItem);
-        }
-        const int defaultOpt = _defaultProfileOption(profilesRGB, kParamICCRGBDefault);
-        if (defaultOpt > 0) {
-            param->setDefault(defaultOpt);
-        }
-        page->addChild(*param);
-    }
-    {
-        ChoiceParamDescriptor* param = desc.defineChoiceParam(kParamICCCMYK);
-        if (gHostIsNatron)
-            param->setCascading(OFX::getImageEffectHostDescription()->supportsCascadingChoices);
-        param->setLabel(kParamICCCMYKLabel);
-        param->setHint(kParamICCCMYKHint);
-        param->appendOption("None");
-        std::vector<std::string> profilesCMYK;
-        _getProFiles(profilesCMYK, true, "",2); // get CMYK profiles
-        for (unsigned int i = 0;i < profilesCMYK.size();i++) {
-            std::string proItem;
-            std::string proName = profilesCMYK[i];
-            if (gHostIsNatron) {
-                proItem=proName[0];
-                proItem.append("/"+proName);
-            }
-            else
-                proItem=proName;
-            param->appendOption(proItem);
-        }
-        const int defaultOpt = _defaultProfileOption(profilesCMYK, kParamICCCMYKDefault);
-        if (defaultOpt > 0) {
-            param->setDefault(defaultOpt);
-        }
-        page->addChild(*param);
-    }
-    {
-        ChoiceParamDescriptor* param = desc.defineChoiceParam(kParamICCGRAY);
-        if (gHostIsNatron)
-            param->setCascading(OFX::getImageEffectHostDescription()->supportsCascadingChoices);
-        param->setLabel(kParamICCGRAYLabel);
-        param->setHint(kParamICCGRAYHint);
-        param->appendOption("None");
-        std::vector<std::string> profilesGRAY;
-        _getProFiles(profilesGRAY, true, "",3); // get GRAY profiles
-        for (unsigned int i = 0;i < profilesGRAY.size();i++) {
-            std::string proItem;
-            std::string proName = profilesGRAY[i];
-            if (gHostIsNatron) {
-                proItem=proName[0];
-                proItem.append("/"+proName);
-            }
-            else
-                proItem=proName;
-            param->appendOption(proItem);
-        }
-        const int defaultOpt = _defaultProfileOption(profilesGRAY, kParamICCGRAYDefault);
-        if (defaultOpt > 0) {
-            param->setDefault(defaultOpt);
-        }
-        page->addChild(*param);
-    }
+    defineICCMenu(desc, page, kParamICCRGB, kParamICCRGBLabel, kParamICCRGBHint, 1, kParamICCRGBDefault);
+    defineICCMenu(desc, page, kParamICCCMYK, kParamICCCMYKLabel, kParamICCCMYKHint, 2, kParamICCCMYKDefault);
+    defineICCMenu(desc, page, kParamICCGRAY, kParamICCGRAYLabel, kParamICCGRAYHint, 3, kParamICCGRAYDefault);
     {
         ChoiceParamDescriptor* param = desc.defineChoiceParam(kParamICCRender);
         param->setLabel(kParamICCRenderLabel);
@@ -1427,54 +1385,8 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
         param->setDefault(kParamICCBlackDefault);
         page->addChild(*param);
     }
-    {
-        ChoiceParamDescriptor* param = desc.defineChoiceParam(kParamICCIn);
-        if (gHostIsNatron)
-            param->setCascading(OFX::getImageEffectHostDescription()->supportsCascadingChoices);
-        param->setLabel(kParamICCInLabel);
-        param->setHint(kParamICCInHint);
-        param->appendOption("None");
-        std::vector<std::string> profilesIn;
-        _getProFiles(profilesIn, true, "",4); // get RGB/CMYK/GRAY profiles
-        for (unsigned int i = 0;i < profilesIn.size();i++) {
-            std::string proItem;
-            std::string proName = profilesIn[i];
-            if (gHostIsNatron) {
-                proItem=proName[0];
-                proItem.append("/"+proName);
-            }
-            else
-                proItem=proName;
-            param->appendOption(proItem);
-        }
-        page->addChild(*param);
-    }
-    {
-        ChoiceParamDescriptor* param = desc.defineChoiceParam(kParamICCOut);
-        if (gHostIsNatron)
-            param->setCascading(OFX::getImageEffectHostDescription()->supportsCascadingChoices);
-        param->setLabel(kParamICCOutLabel);
-        param->setHint(kParamICCOutHint);
-        param->appendOption("None");
-        std::vector<std::string> profilesOut;
-        _getProFiles(profilesOut, true, "",1); // get RGB profiles
-        for (unsigned int i = 0;i < profilesOut.size();i++) {
-            std::string proItem;
-            std::string proName = profilesOut[i];
-            if (gHostIsNatron) {
-                proItem=proName[0];
-                proItem.append("/"+proName);
-            }
-            else
-                proItem=proName;
-            param->appendOption(proItem);
-        }
-        const int defaultOpt = _defaultProfileOption(profilesOut, kParamICCOutDefault);
-        if (defaultOpt > 0) {
-            param->setDefault(defaultOpt);
-        }
-        page->addChild(*param);
-    }
+    defineICCMenu(desc, page, kParamICCIn, kParamICCInLabel, kParamICCInHint, 4, {});
+    defineICCMenu(desc, page, kParamICCOut, kParamICCOutLabel, kParamICCOutHint, 1, kParamICCOutDefault);
     {
         StringParamDescriptor* param = desc.defineStringParam(kParamICCInSelected);
         param->setStringType(eStringTypeSingleLine);
