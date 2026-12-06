@@ -399,10 +399,14 @@ if(NOT TARGET OpenMP::OpenMP_CXX OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "AppleCla
   endif()
 endif()
 target_compile_definitions(Arena PRIVATE OFX_IO_USING_OCIO)
+# ARENA_MAGICK_SEED: Arena can seed ImageMagick's random numbers (OFF: NOMAGICKSEED)
+set(ARENA_MAGICK_SEED ON)
 if(LEGACYIM)
     target_compile_definitions(Arena PRIVATE LEGACYIM NOMAGICKSEED)
+    set(ARENA_MAGICK_SEED OFF)
 elseif(IM STREQUAL "68")
     target_compile_definitions(Arena PRIVATE NOMAGICKSEED)
+    set(ARENA_MAGICK_SEED OFF)
 endif()
 if(OLD_POPPLER)
     target_compile_definitions(Arena PRIVATE LEGACY_POPPLER)
@@ -708,7 +712,7 @@ endif()
                 -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/render-checks -DSAMPLES=${_samples} -DREADPDF=${_readpdf}
                 -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache -DAUDIO=${BUILD_AUDIO} -DRICHTEXT=${RICHTEXT}
-                -DMAGICK_VERSION=${ARENA_MAGICK_VERSION}
+                -DMAGICK_VERSION=${ARENA_MAGICK_VERSION} -DMAGICK_SEED=${ARENA_MAGICK_SEED}
                 -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/hostdemo/checks.cmake
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
             set_tests_properties(regression_render_checks PROPERTIES LABELS regression)

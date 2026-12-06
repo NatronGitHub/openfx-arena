@@ -80,7 +80,7 @@ inline void magickInitialize()
 // entries (whole images, for distort()'s resample filters). So the limit only changes when no other
 // call in the bundle is active: to the host's thread count for an interactive render, to one
 // thread otherwise, and back to one when the last call ends; a call that overlaps others keeps the
-// current limit. The default constructor (readers, Texture) never raises it. With
+// current limit. The default constructor (readers, Texture, Sketch) never raises it. With
 // MAGICK_THREAD_LIMIT set, the limit is the user's: nothing changes.
 class MagickThreads
 {
@@ -142,6 +142,41 @@ private:
 
     const bool _counted;
 };
+
+#ifndef NOMAGICKSEED
+// Seed ImageMagick's random numbers for the calls made while it exists. The seed
+// (Magick::SetRandomSeed(), i.e. SetRandomSecretKey()) is process-wide: the plug-ins that seed it
+// (Texture, Sketch) hold one from the seeding to the end of the calls that use it, under one lock,
+// so that concurrent renders don't reseed each other. Its destructor, also when a call throws,
+// resets the seed to ~0UL, which is ImageMagick's "seed at random": the other ImageMagick calls
+// keep random numbers. A seed of ~0UL would mean the same, so it is replaced by 0.
+class MagickRandomSeed
+{
+public:
+    explicit MagickRandomSeed(unsigned long seed)
+        : _lock(getMutex())
+    {
+        Magick::SetRandomSeed(seed == ~0UL ? 0UL : seed);
+    }
+
+    ~MagickRandomSeed()
+    {
+        Magick::SetRandomSeed(~0UL);
+    }
+
+    MagickRandomSeed(const MagickRandomSeed&) = delete;
+    MagickRandomSeed& operator=(const MagickRandomSeed&) = delete;
+
+private:
+    static std::mutex& getMutex()
+    {
+        static std::mutex mutex;
+        return mutex;
+    }
+
+    std::lock_guard<std::mutex> _lock;
+};
+#endif
 
 // The base of the ImageMagick filters (MagickPluginHelperBase and the filters that render by
 // themselves): their output is premultiplied, since they composite ImageMagick's straight colour

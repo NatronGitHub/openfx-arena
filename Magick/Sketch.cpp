@@ -30,6 +30,9 @@
 #define kPluginVersionMajor 3 // 3: unpremultiply the source before ImageMagick (see PackedImage::PackedSrc)
 #define kPluginVersionMinor 0
 
+// the seed of the sketch's noise at frame 0 (see render())
+#define kSketchSeed 1UL
+
 #define kParamRadius "radius"
 #define kParamRadiusLabel "Radius"
 #define kParamRadiusHint "Adjust radius"
@@ -52,6 +55,7 @@
 #define kHostFrameThreading false
 
 #define kParamOpenMPDefault false
+#define kParamOpenMPHintSketch "Kept for old projects, and ignored: Sketch never raises ImageMagick's thread limit (usually one thread), since its seeded noise depends on the thread count, unless the MAGICK_THREAD_LIMIT environment variable is set."
 
 using namespace OFX;
 
@@ -100,7 +104,12 @@ SketchPlugin::~SketchPlugin()
 
 void SketchPlugin::render(const OFX::RenderArguments &args)
 {
-    MagickThreads threads(args);
+    // never raise the limit (as Texture): with a seed, IM7 makes the sketch's noise on up to the
+    // thread limit (one thread per 512K pixels; IM6 on one thread), and every thread restarts the
+    // same random sequence, so the noise depends on the thread count. At the default limit of one
+    // thread, a frame renders the same every time; not with MAGICK_THREAD_LIMIT above 1, or while
+    // another ImageMagick call holds a raised limit (see MagickThreads).
+    MagickThreads threads;
     // render scale
     if (!kSupportsRenderScale && (args.renderScale.x != 1. || args.renderScale.y != 1.)) {
         OFX::throwSuiteStatusException(kOfxStatFailed);
@@ -184,7 +193,15 @@ void SketchPlugin::render(const OFX::RenderArguments &args)
     // alpha, which CopyAlphaCompositeOp passes on: sketch the opaque colour, as IM6 did
     image.alpha(false);
 #endif
-    image.sketch(std::floor(radius * args.renderScale.x + 0.5),std::floor(sigma * args.renderScale.x + 0.5),angle);
+    {
+#ifndef NOMAGICKSEED
+        // ImageMagick seeds the sketch's noise at random on each call, so a frame rendered
+        // differently every time. Seed it from the frame instead: each frame renders the same, and
+        // a sequence still varies.
+        const MagickRandomSeed randomSeed(kSketchSeed + static_cast<unsigned long>(static_cast<long>(std::floor(args.time))));
+#endif
+        image.sketch(std::floor(radius * args.renderScale.x + 0.5),std::floor(sigma * args.renderScale.x + 0.5),angle);
+    }
 #if MagickLibVersion >= 0x700
     // the IM6 result is opaque
     image.alpha(false);
@@ -295,7 +312,7 @@ void SketchPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescri
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }
-    magickDefineOpenMPParam(desc, page, kParamOpenMPDefault, OFX::eLayoutHintDivider);
+    magickDefineOpenMPParam(desc, page, kParamOpenMPDefault, OFX::eLayoutHintDivider, kParamOpenMPHintSketch);
 }
 
 /** @brief The create instance function, the plugin must return an object derived from the \ref OFX::ImageEffect class */
