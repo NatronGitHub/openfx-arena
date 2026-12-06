@@ -1,6 +1,6 @@
 # OpenFX-Arena [![GPL2 License](http://img.shields.io/:license-gpl2-blue.svg?style=flat-square)](https://github.com/NatronGitHub/openfx-arena/blob/master/LICENSE) [![Open Hub](https://www.openhub.net/p/openfx-arena/widgets/project_thin_badge?format=gif&ref=Thin+badge)](https://www.openhub.net/p/openfx-arena?ref=Thin+badge) [![Continuous Integration tests](https://github.com/NatronGitHub/openfx-arena/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/NatronGitHub/openfx-arena/actions/workflows/ci.yml) [![Extended builds](https://github.com/NatronGitHub/openfx-arena/actions/workflows/extended.yml/badge.svg?branch=master)](https://github.com/NatronGitHub/openfx-arena/actions/workflows/extended.yml)
 
-A set of [OpenFX](http://openfx.sf.net) plugins designed for [Natron](https://natrongithub.github.io/).
+A set of [OpenFX](https://openeffects.org) plugins designed for [Natron](https://natrongithub.github.io/).
 
 ## Plugins
 
@@ -30,7 +30,7 @@ A set of [OpenFX](http://openfx.sf.net) plugins designed for [Natron](https://na
  * Morphology
  * AudioCurve
 
-Optional *(must be built manually)*:
+Not shipped, built in bundles of their own with a CMake option (below): the OpenCL plug-ins share ``OCL.ofx.bundle`` (``-DOCL=ON``), and HaldCLUT is in ``HaldCLUT.ofx.bundle`` (``-DHALDCLUT=ON``):
 
  * Bulge (OCL)
  * Ripple (OCL)
@@ -42,7 +42,7 @@ Optional *(must be built manually)*:
  * CLFilter (OCL)
  * HaldCLUT *(similar plugin also included in openfx-gmic)*
 
-Experimental:
+Experimental, not shipped, added to ``Arena.ofx`` with ``-DRICHTEXT=ON``:
 
  * RichText *(requires modifications to Natron)*
 
@@ -63,6 +63,8 @@ Experimental:
  * OpenCL 1.2 compatible hardware and drivers *(for optional OCL plugins)*
  * libcurl *(for optional HaldCLUT plugin)*
  * libsox *(AudioCurve)*
+ * expat *(the tests, ``-DBUILD_TESTING=ON``: openfx's hostDemo)*
+ * Python 3.6 or later with NumPy, and ImageMagick's ``magick`` or ``convert`` *(the ReadPSD layer test; without them, the configure leaves that test out)*
 
 ## Notes
 
@@ -78,7 +80,7 @@ git submodule update -i --recursive
 
 ### CMake
 
-CMake is the only build. This builds one OFX plug-in bundle, *Arena.ofx* (the plug-ins of the official Natron bundle), with CMake 3.21 or later, out of tree. It is assembled in ``build/Plugins``, and installed into ``PLUGIN_INSTALLDIR``: ``OFX/Plugins`` by default, e.g. ``/usr/OFX/Plugins/Arena.ofx.bundle`` with the prefix ``/usr``. A relative ``-DPLUGIN_INSTALLDIR`` is relative to ``CMAKE_INSTALL_PREFIX``; ``-DPLUGIN_INSTALLDIR=.`` gives the previous layout, with the bundle directly in ``CMAKE_INSTALL_PREFIX`` (e.g. ``-DCMAKE_INSTALL_PREFIX=/usr/OFX/Plugins``).
+CMake is the only build. This builds one OFX plug-in bundle, *Arena.ofx* (the plug-ins of the official Natron bundle), with CMake 3.21 or later, out of tree. It is assembled in ``build/Plugins``, and installed into ``PLUGIN_INSTALLDIR``: ``OFX/Plugins`` by default, e.g. ``/usr/OFX/Plugins/Arena.ofx.bundle`` with the prefix ``/usr``. A relative ``-DPLUGIN_INSTALLDIR`` is relative to ``CMAKE_INSTALL_PREFIX``; ``-DPLUGIN_INSTALLDIR=.`` gives the previous layout, with the bundle directly in ``CMAKE_INSTALL_PREFIX`` (e.g. ``-DCMAKE_INSTALL_PREFIX=/usr/OFX/Plugins``). ``cmake -S Text -B <build dir>`` builds the Text plug-in (and RichText, ``-DRICHTEXT=ON``) alone, in ``Text.ofx.bundle``, for a host that needs only Text (not shipped).
 
 ```
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
@@ -91,7 +93,7 @@ For an IDE, let CMake generate the project instead of maintaining one: e.g. ``cm
 Options:
 
   * ``-DAUDIO=AUTO|ON|OFF``: ``AudioCurve``; ``AUTO``, the default, builds it if pkg-config finds sox
-  * ``-DRICHTEXT=ON``: Enable ``RichText`` *(WIP, only for developers)*
+  * ``-DRICHTEXT=ON``: add the experimental ``RichText`` to ``Arena.ofx`` *(only for developers)*
   * ``-DOFX_LICENSE=COMMERCIAL``: leave out ``ReadPDF`` and poppler
   * ``-DLEGACYIM=ON``: old ImageMagick, without ``Sketch``, ``Polaroid`` and ``Edges``
   * ``-DIM=68``: ImageMagick 6.8: build ``Texture`` without the random seed. ``-DIM=7``: with MinGW, also link ``oleaut32``; elsewhere it has no effect, the ImageMagick version is detected at compile time.
@@ -108,13 +110,13 @@ Options:
 
 ### Tests
 
-A test of a contract (every plug-in loads and renders, the readers' render windows, the ReadPSD layers) goes in ``tests/functional/<suite>/``; a test that reproduces a past bug goes in ``tests/regression/<suite>/``. Most tests are cases in a list: a line of the hostDemo lists (``hostdemo/*.txt``) or of a ``cases.cmake`` file. Each regression case names its issue in a comment; a functional list names the feature it tests, and its header gives the link.
+A test of a contract (every plug-in loads and renders, the readers' render windows, the ReadPSD layers) goes in ``tests/functional/<suite>/``; a test that reproduces a past bug goes in ``tests/regression/<suite>/``. Most tests are cases in a list: a line of the hostDemo lists (``hostdemo/*.txt``) or of a ``cases.cmake`` file. Each regression case names, in its comment or in the header of its list, its issue, or the pull request that fixed it when the bug was found there and has no issue; a functional list names the feature it tests, and its header gives the link.
 The drivers that run the cases (``hostdemo.cmake``, ``reader_window.cmake``, ``reader_malformed.cmake``, ...) and the sample generator ``make_samples.cpp`` are in ``tests/common/``; the header of each driver describes its format and options.
 A new test needs the label of its directory, set with ``set_tests_properties(<test> PROPERTIES LABELS functional)`` (or ``regression``) in ``CMakeLists.txt``, and the configure fails on a test without one: CI runs ``ctest -L functional`` and ``ctest -L regression`` as two steps, and both must pass.
 
 ### Natron's testing bundles
 
-Natron's CI can test Natron with the ``Arena.ofx`` bundles of openfx-arena's [``natron_testing``](https://github.com/NatronGitHub/openfx-arena/releases/tag/natron_testing) pre-release, as it does with openfx-io's and openfx-misc's. They are built by [``natron-testing.yml``](.github/workflows/natron-testing.yml) every Saturday and on demand (not for pull requests), with Natron's prebuilt SDKs, as Natron's own packages are ([NatronGitHub/Natron#2156](https://github.com/NatronGitHub/Natron/issues/2156)). Only runs of master publish, and only the bundles whose tests passed:
+Natron's CI can test Natron with the ``Arena.ofx`` bundles of openfx-arena's [``natron_testing``](https://github.com/NatronGitHub/openfx-arena/releases/tag/natron_testing) pre-release, as it does with openfx-io's and openfx-misc's. They are built by [``natron-testing.yml``](.github/workflows/natron-testing.yml) every Saturday and on demand (not for pull requests), with Natron's prebuilt SDKs, as Natron's own packages are. Only runs of master publish, and only the bundles whose tests passed:
 
 | Stable asset | Platform | Built with |
 |--------------|----------|------------|
@@ -126,14 +128,7 @@ Natron's CI can test Natron with the ``Arena.ofx`` bundles of openfx-arena's [``
 
 Each build is also published as ``openfx-arena-master-<OS>-<arch>-<YYYYMMDD>-<sha>.zip``, with its tests log and build key, for 30 days (the two newest of each platform are kept). Each zip holds ``Arena.ofx.bundle``, with the libraries it needs and their licences in ``Contents/Resources/Licenses`` (``LIBRARIES.txt`` gives the package of each library), and a ``README.txt``. The macOS bundle has no OpenMP runtime: it uses the host's (Natron.app's ``Contents/Frameworks/libomp.dylib``, or MacPorts' ``/opt/local/lib/libomp/libomp.dylib``), so that all the plug-ins of a process share one, as on Linux with the system's libgomp. Unlike libgomp on Linux, libomp is not a macOS system library: a host without either can't load the bundle.
 
-The workflow depends on these names and paths of Natron's, which it checks (a missing Linux or macOS SDK skips that build, with a notice):
-- Linux: the newest ``natron-sdk-linux-<arch>-<hash>.tar.zst`` of the [``linux-sdk``](https://github.com/NatronGitHub/Natron/releases/tag/linux-sdk) release, unpacked to ``/opt/Natron-sdk``, with ``natron-sdk-setup.sh``, ``natron-sdk-env.sh``, ``natron-sdk.txt`` and ImageMagick 7 Q32 HDRI in ``magick7``; ``SYSTEM_LIBS_RE`` in ``tools/jenkins/build-Linux-installer.sh`` (the libraries left to the system);
-- Windows: ``natron_package_repo-<version>.zip`` of the [``windows-mingw-package-repo``](https://github.com/NatronGitHub/Natron/releases/tag/windows-mingw-package-repo) release, at the version of ``tools/MINGW-packages/windows_pacman_repo_version.txt``, installed by ``install_natron_pacman_repo.sh``, and its ``natron_imagemagick`` package;
-- macOS: the newest ``natron-sdk-macos-<arch>-<key>.tar.zst`` of the [``macos-sdk``](https://github.com/NatronGitHub/Natron/releases/tag/macos-sdk) release, restored into ``/opt/local`` by ``macos_sdk.sh``, with ImageMagick 7 in ``/opt/local/lib/ImageMagick7``.
-
-On every platform, the licences of the bundled libraries are collected by Natron's ``collect_bundled_licenses.sh``, with its lists in ``tools/license`` (``bundled-libraries.txt`` and the texts of ``components``, shipped for the libraries that have no licence file of their own, such as those of Natron's Linux SDK). It runs with ``-s``: any warning fails the build (a library without any licence text, two copies of a library found by the lookup by name, a failed SPDX download, several installed versions of a package). The licence lists are pinned with ``NATRON_CI``, while the SDKs and MSYS2 packages roll forward: a new bundled library that has no licence file and isn't in Natron's ``bundled-libraries.txt`` fails its build until Natron lists it and ``NATRON_CI`` is bumped.
-
-Natron's scripts (``sdk_release.sh``, ``macos_sdk.sh``, ``install_natron_pacman_repo.sh``, ``collect_bundled_licenses.sh``, the reusable ``weekly_key.yml`` that computes and records the build key and ``weekly_release.yml`` that publishes) are used at one Natron commit: when Natron changes one of the above, bump ``NATRON_CI`` and the ``uses:`` lines and ``script_ref``s of the ``key`` and ``publish`` jobs together.
+What the workflow takes from Natron (SDKs, scripts, licence lists), and what to bump when Natron changes it, is in the workflow's header.
 
 ## License
 

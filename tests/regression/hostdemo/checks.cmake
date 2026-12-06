@@ -1,6 +1,7 @@
 # The cases of regression_render_checks (tests/common/render_checks.cmake, which defines render()
 # and the checks): past bugs that rendered without an error, so that the renders of
-# tests/regression/hostdemo/arena.txt can't show them. Each case names its issue.
+# tests/regression/hostdemo/arena.txt can't show them. Each case names its issue, or the pull
+# request that fixed it when the bug was found there and has no issue.
 
 # ImageMagick 7.1.2-17 and -18 copy the source's intensity instead of its alpha in CopyAlpha
 # compositions (MagickCore/composite.c; fixed in 7.1.2-19), with which most Magick plug-ins write
@@ -615,7 +616,7 @@ endif()
 # cut each character to one byte, so that a profile described "Écran" was listed as the invalid
 # UTF-8 "\xC9cran" (and, in Natron's cascading menus, under the lone byte "\xC9"). Only on macOS,
 # where ReadPSD also reads the profiles of ~/Library/ColorSync/Profiles (HOME is WORK): the other
-# systems' profile folders are not under HOME. The UTF-8 description needs lcms 2.16.
+# systems' profile folders are not under HOME. The UTF-8 description needs lcms 2.16 (PR #364).
 if(NOT CMAKE_HOST_APPLE)
   message("note: readpsd_icc_utf8 runs on macOS only (ReadPSD's profile folders elsewhere are not under HOME)")
 elseif(NOT LCMS2_VERSION OR LCMS2_VERSION VERSION_LESS 2.16)

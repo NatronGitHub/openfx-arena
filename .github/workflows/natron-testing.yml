@@ -2,14 +2,39 @@ name: Natron testing bundles
 
 # The Arena.ofx bundles of the natron_testing pre-release, which Natron's CI can unzip into its
 # plug-in directory, built with Natron's prebuilt SDKs on standard GitHub runners (#309): see
-# "Natron's testing bundles" in README.md for what is published, and what this workflow takes from
-# Natron (the SDK names and paths, and what to bump). Linux x86_64 and aarch64 (Natron's Linux SDK
-# in a rockylinux/rockylinux:9 container), Windows x86-64 (MSYS2 UCRT64 with Natron's package
-# repository) and macOS arm64 and x86_64 (Natron's macOS SDK in /opt/local). A missing Linux or
-# macOS SDK skips that platform and architecture, with a notice.
+# "Natron's testing bundles" in README.md for what is published. Linux x86_64 and aarch64 (Natron's
+# Linux SDK in a rockylinux/rockylinux:9 container), Windows x86-64 (MSYS2 UCRT64 with Natron's
+# package repository) and macOS arm64 and x86_64 (Natron's macOS SDK in /opt/local).
 #
-# Natron's scripts are used at one Natron (RB-2.6) commit, written in five places that are bumped
-# together: NATRON_CI below, and the "uses:" lines and script_refs of the key and publish jobs.
+# This workflow depends on these names and paths of Natron's, which it checks (a missing Linux or
+# macOS SDK skips that platform and architecture, with a notice):
+# - Linux: the newest natron-sdk-linux-<arch>-<hash>.tar.zst of the linux-sdk release
+#   (https://github.com/NatronGitHub/Natron/releases/tag/linux-sdk), unpacked to /opt/Natron-sdk,
+#   with natron-sdk-setup.sh, natron-sdk-env.sh, natron-sdk.txt and ImageMagick 7 Q32 HDRI in
+#   magick7; SYSTEM_LIBS_RE in tools/jenkins/build-Linux-installer.sh (the libraries left to the
+#   system);
+# - Windows: natron_package_repo-<version>.zip of the windows-mingw-package-repo release
+#   (https://github.com/NatronGitHub/Natron/releases/tag/windows-mingw-package-repo), at the
+#   version of tools/MINGW-packages/windows_pacman_repo_version.txt, installed by
+#   install_natron_pacman_repo.sh, and its natron_imagemagick package;
+# - macOS: the newest natron-sdk-macos-<arch>-<key>.tar.zst of the macos-sdk release
+#   (https://github.com/NatronGitHub/Natron/releases/tag/macos-sdk), restored into /opt/local by
+#   macos_sdk.sh, with ImageMagick 7 in /opt/local/lib/ImageMagick7.
+#
+# On every platform, the licences of the bundled libraries are collected by Natron's
+# collect_bundled_licenses.sh, with its lists in tools/license (bundled-libraries.txt and the texts
+# of components, shipped for the libraries that have no licence file of their own, such as those
+# of Natron's Linux SDK). It runs with -s: any warning fails the build (a library without any
+# licence text, two copies of a library found by the lookup by name, a failed SPDX download,
+# several installed versions of a package).
+#
+# Natron's scripts (sdk_release.sh, macos_sdk.sh, install_natron_pacman_repo.sh with
+# tools/MINGW-packages/natron_repo_common.sh, tools/tart/provision.sh with
+# tools/jenkins/macos-release.sh, collect_bundled_licenses.sh with its lists, the reusable
+# weekly_key.yml that computes and records the build key and weekly_release.yml that publishes)
+# are used at one Natron (RB-2.6) commit, written in five places that are bumped together when
+# Natron changes one of the above: NATRON_CI below, and the "uses:" lines and script_refs of the
+# key and publish jobs.
 #
 # Weekly (Saturday 03:17 UTC, with extended.yml) and on demand, never on pull requests. No job is
 # pinned (NatronGitHub/Natron#2156): every job installs rolling packages (dnf in rockylinux:9,
@@ -39,7 +64,7 @@ env:
   # jobs. The licence lists stay at this commit while the SDKs and MSYS2 packages roll forward: a
   # new bundled library without a licence file that Natron's bundled-libraries.txt doesn't list
   # fails its leg until Natron lists it and this pin is bumped
-  NATRON_CI: c0aa1356aab16e39f381c71692592d037176cd56
+  NATRON_CI: e9e396d0ae98ff004a79a24b670f8969895f37fd
 
 jobs:
   inputs:
@@ -105,8 +130,8 @@ jobs:
           # Windows: the package repository that Natron's build pins (install_natron_pacman_repo.sh
           # fails if it isn't published)
           echo "sdk.windows-ucrt64=natron_package_repo-$(cat natron-ci/tools/MINGW-packages/windows_pacman_repo_version.txt)" >> key.txt
-          # the inputs of the build key (#2156): this commit, its submodules, the SDKs, this
-          # workflow and its scripts (the key job computes and records the key)
+          # the inputs of the build key (NatronGitHub/Natron#2156): this commit, its submodules, the
+          # SDKs, this workflow and its scripts (the key job computes and records the key)
           echo "workflow=$(cat .github/workflows/natron-testing.yml .github/workflows/natron_testing_*.sh | git hash-object --stdin)" >> key.txt
           { echo "linux=$linux"; echo "macos=$macos"
             # <branch>-<OS>-<arch>-<build id>: the UTC date of the build and the commit
@@ -118,9 +143,9 @@ jobs:
     needs: inputs
     # read-only: the build key, recorded as the weekly-key artifact on every run. Its unchanged
     # output is not used: every job here is rolling (see above), so no weekly run is skipped
-    uses: NatronGitHub/Natron/.github/workflows/weekly_key.yml@c0aa1356aab16e39f381c71692592d037176cd56
+    uses: NatronGitHub/Natron/.github/workflows/weekly_key.yml@e9e396d0ae98ff004a79a24b670f8969895f37fd
     with:
-      script_ref: c0aa1356aab16e39f381c71692592d037176cd56
+      script_ref: e9e396d0ae98ff004a79a24b670f8969895f37fd
       tag: natron_testing
       # the same as the publish job's
       pattern: >-
@@ -553,11 +578,11 @@ jobs:
     # master only; the bundles whose tests passed (a job that failed or was skipped uploaded
     # nothing, and its assets on natron_testing stay as they are)
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.inputs.result == 'success' && needs.key.result == 'success' }}
-    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@c0aa1356aab16e39f381c71692592d037176cd56
+    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@e9e396d0ae98ff004a79a24b670f8969895f37fd
     permissions:
       contents: write
     with:
-      script_ref: c0aa1356aab16e39f381c71692592d037176cd56
+      script_ref: e9e396d0ae98ff004a79a24b670f8969895f37fd
       tag: natron_testing
       pattern: >-
         openfx-arena-master-Linux-x86_64- openfx-arena-master-Linux-aarch64- openfx-arena-master-Windows-x86_64-
