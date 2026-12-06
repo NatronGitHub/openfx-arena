@@ -72,7 +72,7 @@ if(NOT OFX_LICENSE MATCHES "^(GPL|COMMERCIAL)$")
   message(FATAL_ERROR "OFX_LICENSE must be GPL or COMMERCIAL, not \"${OFX_LICENSE}\"")
 endif()
 
-option(BUILD_TESTING "Build a plug-in load test (ctest)" OFF)
+option(BUILD_TESTING "Build the ctest tests of tests/ (bundle loads, hostDemo renders, readers, unloads)" OFF)
 
 # Check that submodule have been initialized and updated
 if(NOT EXISTS "${PROJECT_SOURCE_DIR}/OpenFX/include" OR NOT EXISTS "${PROJECT_SOURCE_DIR}/SupportExt/cmake/SupportExt.cmake"
