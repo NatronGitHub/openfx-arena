@@ -72,7 +72,7 @@ if(NOT OFX_LICENSE MATCHES "^(GPL|COMMERCIAL)$")
   message(FATAL_ERROR "OFX_LICENSE must be GPL or COMMERCIAL, not \"${OFX_LICENSE}\"")
 endif()
 
-option(BUILD_TESTING "Build a plug-in load test (ctest)" OFF)
+option(BUILD_TESTING "Build the ctest tests of tests/ (bundle loads, hostDemo renders, readers, unloads)" OFF)
 
 # Check that submodule have been initialized and updated
 if(NOT EXISTS "${PROJECT_SOURCE_DIR}/OpenFX/include" OR NOT EXISTS "${PROJECT_SOURCE_DIR}/SupportExt/cmake/SupportExt.cmake"
@@ -152,7 +152,8 @@ endmacro()
 arena_pkg_check_modules(MAGICK ${MAGICK_PKG_CONFIG})
 arena_pkg_check_modules(LCMS2 lcms2)
 arena_pkg_check_modules(FONTCONFIG fontconfig)
-arena_pkg_check_modules(PANGO pangocairo)
+# pangoft2: pango_fc_font_map_set_config() (Text, pangofc-fontmap.h)
+arena_pkg_check_modules(PANGO pangocairo pangoft2)
 arena_pkg_check_modules(XML libxml-2.0)
 arena_pkg_check_modules(ZIP libzip)
 arena_pkg_check_modules(SVG librsvg-2.0)
@@ -434,21 +435,8 @@ ofx_plugin_resources(Arena ${RESOURCES})
 
 # fonts.conf
 if(BUNDLE_FONTS_CONF)
-    if (APPLE)
-        set(FC_FONTS_DIR "<dir>/System/Library/Fonts</dir><dir>/Library/Fonts</dir><dir>~/Library/Fonts</dir>")
-        set(FC_CACHE_DIR "<cachedir>~/.cache/fontconfig</cachedir>")
-    elseif(WIN32)
-        set(FC_FONTS_DIR "<dir>WINDOWSFONTDIR</dir>")
-        set(FC_CACHE_DIR "<cachedir>LOCAL_APPDATA_FONTCONFIG_CACHE</cachedir>")
-    else()
-        set(FC_FONTS_DIR "<dir>/usr/share/fonts/OTF</dir><dir>/usr/share/fonts/TTF</dir><dir>/usr/share/fonts/Type1</dir><dir>/usr/share/fonts/Speedo</dir><dir>/usr/share/fonts/cyrillic</dir><dir>/usr/share/fonts/misc</dir><dir prefix=\"xdg\">fonts</dir>")
-        set(FC_CACHE_DIR "<cachedir prefix=\"xdg\">fontconfig</cachedir><cachedir>~/.fontconfig</cachedir>")
-    endif()
-    configure_file(
-        "${CMAKE_CURRENT_SOURCE_DIR}/Text/fonts.conf.in"
-        "${CMAKE_CURRENT_BINARY_DIR}/fonts.conf"
-        @ONLY)
-    ofx_plugin_resources(Arena DESTINATION fonts "${CMAKE_CURRENT_BINARY_DIR}/fonts.conf")
+    include(Text/FontsConf.cmake)
+    arena_bundle_fonts_conf(Arena)
 endif()
 
 ofx_deploy_bundle(Arena)
@@ -511,10 +499,11 @@ if(OCL)
     set(OFX_PLUGIN_BUILD_DIR "${OFX_PLUGIN_BUILD_DIR}-OCL")
     add_ofx_plugin(OCL INFO_PLIST OCL/Info.plist SOURCES ${_ocl_sources})
     unset(OFX_PLUGIN_BUILD_DIR) # back to the cache variable
-    # SupportExt's include directories only: ofxsTransformInteractCustom.cpp uses the
-    # kParamTransform3x3Invert macro of ofxsTransform3x3.h, not its code
-    supportext_add_sources(OCL)
-    target_include_directories(OCL PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/OCL")
+    # SupportExt's include directories (ofxsTransformInteractCustom.cpp uses the
+    # kParamTransform3x3Invert macro of ofxsTransform3x3.h, not its code), and FILEOPEN for
+    # Magick/ReadFile.h (OCLPlugin.cpp reads the kernels)
+    supportext_add_sources(OCL COMPONENTS FILEOPEN)
+    target_include_directories(OCL PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/OCL" "${CMAKE_CURRENT_SOURCE_DIR}/Magick")
     target_link_libraries(OCL PRIVATE openfx::Support OpenCL::OpenCL)
     # ofxsTransformInteractCustom.cpp draws with OpenGL through the V1 overlay entry (OverlayDraw)
     find_package(OpenGL REQUIRED)
@@ -604,9 +593,9 @@ endif()
         target_link_libraries(make_samples PRIVATE PkgConfig::MAGICK PkgConfig::ZIP)
         ofx_target_openmp(make_samples)
         set(_sample_files sample.png sample.psd sample.bmp sample.ora sample.kra sample.pdf sample.svg sample_hald.png
-            sample_xy.png sample_xy.psd sample_xy.bmp sample_xy.ora sample_xy.kra sample_xy.pdf sample_big.ora sample_big.kra sample_offset.ora sample_noxy.ora sample_warning.bmp sample_cmap.pdf sample_layers.ora sample.wav
+            sample_xy.png sample_xy.psd sample_half.psd sample_xy.bmp sample_xy.ora sample_xy.kra sample_xy.pdf sample_big.ora sample_big.kra sample_offset.ora sample_noxy.ora sample_warning.bmp sample_cmap.pdf sample_layers.ora sample.wav
             bad_nosize.kra bad_nosize.ora bad_hugecanvas.ora bad_hugexml.kra bad_hugexml.ora bad_hugepng.kra bad_hugepng.ora
-            bad_corrupt.kra bad_corrupt.ora bad_corrupt.cdr bad_corrupt.bmp bad_empty.svg bad_pngbomb.kra bad_huge.svg
+            bad_corrupt.kra bad_corrupt.ora bad_corrupt.cdr bad_corrupt.bmp bad_corrupt.psd bad_empty.svg bad_pngbomb.kra bad_huge.svg
             fdo65220-2.cdr)
         list(TRANSFORM _sample_files PREPEND "${_samples}/")
         add_custom_command(OUTPUT ${_sample_files}

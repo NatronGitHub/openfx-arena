@@ -17,7 +17,7 @@
 */
 
 #include "RichText.h"
-#include "ReadHandles.h" // Arena::readFileUtf8
+#include "ReadFile.h" // Arena::readFileUtf8
 #include "ofxsFileOpen.h"
 
 #include <iostream>

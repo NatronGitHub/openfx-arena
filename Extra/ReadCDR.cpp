@@ -35,6 +35,7 @@
 #include "GenericReader.h"
 #include "GenericOCIO.h"
 #include "ofxsImageEffect.h"
+#include "ReadFile.h" // Arena::readFileUtf8
 #include "ReadHandles.h"
 
 #define kPluginName "ReadCDR"
