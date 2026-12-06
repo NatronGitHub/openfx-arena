@@ -556,7 +556,7 @@ if(BUILD_TESTING)
     target_link_libraries(verify_plugin_loads PRIVATE ${CMAKE_DL_LIBS})
     # the number of plug-ins each bundle must have
     # 41 without AudioCurve (BUILD_AUDIO), ReadPDF (OFX_LICENSE=GPL) and RichText; 43 with the first
-    # two, as CI builds it
+    # two (per-PR CI), 44 with RichText too (the weekly Linux build)
     set(_n_Arena 41)
     if(BUILD_AUDIO)
         math(EXPR _n_Arena "${_n_Arena} + 1")

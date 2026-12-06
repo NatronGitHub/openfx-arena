@@ -18,6 +18,10 @@ on:
         description: Build only on macOS (weekly C++17 macOS build)
         type: boolean
         default: false
+      linux-extras:
+        description: Linux also builds and tests the HaldCLUT bundle and the RichText plug-in (in Arena.ofx), which aren't shipped (weekly)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -40,6 +44,10 @@ jobs:
     defaults:
       run:
         shell: bash -eo pipefail {0}
+    env:
+      # HALDCLUT (its own bundle) and RICHTEXT (a plug-in of Arena.ofx), ON in the weekly build (extended.yml).
+      # Not OCL: it needs an OpenCL device
+      EXTRAS: ${{ inputs.linux-extras && 'ON' || 'OFF' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -66,7 +74,7 @@ jobs:
           # AUDIO=ON: fail if sox is missing, rather than check a bundle without AudioCurve (the plug-in
           # count of the load checks is CMake's)
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON -DMAGICK_PKG_CONFIG=Magick++-7.Q16HDRI \
-            -DAUDIO=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
+            -DAUDIO=ON -DHALDCLUT="$EXTRAS" -DRICHTEXT="$EXTRAS" -DCMAKE_INSTALL_PREFIX="$PWD/install"
           # readpsd_layers (#74, #78) is registered only if CMake finds python3 with NumPy and magick or convert
           # (CMakeLists.txt): fail if a runner package change dropped it, as natron_testing_linux.sh does
           grep -q 'Total Tests: 1[[:space:]]*$' <<<"$(ctest --test-dir build -N -R '^readpsd_layers$')" ||
@@ -88,7 +96,7 @@ jobs:
         run: |
           # BUILD_TESTING: for the debug-only checks below
           cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON \
-            -DMAGICK_PKG_CONFIG=Magick++-7.Q16HDRI
+            -DMAGICK_PKG_CONFIG=Magick++-7.Q16HDRI -DHALDCLUT="$EXTRAS" -DRICHTEXT="$EXTRAS"
           cmake --build build-debug --parallel 4
       - name: Functional tests (ctest -L functional, hostDemo)
         id: ctest_functional
