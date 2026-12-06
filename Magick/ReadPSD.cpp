@@ -683,7 +683,7 @@ void ReadPSDPlugin::restoreStateFromParams()
     OfxStatus st = getFilenameAtTime(startingTime, &filename);
     // always, so that clearing the file also clears its layers. A read error only sets the message:
     // this is also called from createInstance, which must not fail on a file that can't be read, or
-    // the host loses the node (changedFilename() throws instead)
+    // the host loses the node
     readFrames(st == kOfxStatOK ? filename : std::string());
 }
 
@@ -1235,7 +1235,9 @@ bool ReadPSDPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
     }
 
     if (!readFrames(filename)) {
-        OFX::throwSuiteStatusException(kOfxStatErrFormat);
+        // readFrames() set the message. GenericReader expects false "in case of error"
+        // (GenericReader.h), not an exception
+        return false;
     }
 
     *components = OFX::ePixelComponentRGBA;
@@ -1246,7 +1248,7 @@ bool ReadPSDPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
 
 void ReadPSDPlugin::changedFilename(const OFX::InstanceChangedArgs &args)
 {
-    // the file is read once during this change (see _changingFilename), also if a read error throws
+    // the file is read once during this change (see _changingFilename)
     struct ChangingFilename {
         bool& changing;
         bool& read;
@@ -1259,14 +1261,15 @@ void ReadPSDPlugin::changedFilename(const OFX::InstanceChangedArgs &args)
     int startingTime = getStartingTime();
     std::string filename;
     OfxStatus st = getFilenameAtTime(startingTime, &filename);
+    // report the error and return: throwing fails the host's parameter change, as for
+    // guessParamsFromFilename()
     if ( st != kOfxStatOK || filename.empty() ) {
         setPersistentMessage(OFX::Message::eMessageError, "", "No filename");
-        OFX::throwSuiteStatusException(kOfxStatErrFormat);
+        return;
     }
 
-    if (!readFrames(filename)) {
-        OFX::throwSuiteStatusException(kOfxStatErrFormat);
-    }
+    // readFrames() reports its errors
+    (void)readFrames(filename);
 }
 
 using namespace OFX;

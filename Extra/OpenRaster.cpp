@@ -447,6 +447,7 @@ bool OpenRasterPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
 
     if (!setImageLayers(filename)) {
         setPersistentMessage(OFX::Message::eMessageError, "", "Empty and/or corrupt image");
+        return false;
     }
 
     *components = OFX::ePixelComponentRGBA;
@@ -463,8 +464,9 @@ void OpenRasterPlugin::changedFilename(const OFX::InstanceChangedArgs &args)
     std::string filename;
     OfxStatus st = getFilenameAtTime(startingTime, &filename);
     if ( st != kOfxStatOK || filename.empty() ) {
+        // report it and return: throwing fails the host's parameter change
         setPersistentMessage(OFX::Message::eMessageError, "", "No filename");
-        OFX::throwSuiteStatusException(kOfxStatErrFormat);
+        return;
     }
     setImageLayers(filename);
 }

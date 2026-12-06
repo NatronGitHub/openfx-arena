@@ -8,6 +8,9 @@
 # SAMPLES has the files of make_samples.cpp, including the bad_ files that the cases use.
 # A failure is an exit status other than 0 (a crash is reported by execute_process() as a string,
 # e.g. "Segmentation fault", and fails the test), with no output frame, within the timeout.
+# Setting the file must not fail: a reader reports its error and returns, as GenericReader
+# expects, instead of throwing from the file change, which fails the host's parameter change
+# (hostDemo logs "instanceChanged action failed") (PR #362).
 cmake_minimum_required(VERSION 3.21...3.31) # as CMakeLists.txt
 foreach(_v HOSTDEMO PLUGIN_PATH SAMPLES OCIO WORK)
   if(NOT DEFINED ${_v})
@@ -52,6 +55,10 @@ macro(fails _id _major _file _regex)
     set(_why "failed (${_r}), but wrote an output frame")
   elseif(NOT "${_log}" MATCHES "${_regex}")
     set(_why "failed (${_r}), without the message \"${_regex}\"")
+  elseif("${_log}" MATCHES "instanceChanged action failed")
+    # the reader threw from instanceChanged: setting the file failed in the host, instead of
+    # reporting the error and returning
+    set(_why "failed (${_r}), but setting the file failed (instanceChanged action failed)")
   else()
     set(_why "")
   endif()

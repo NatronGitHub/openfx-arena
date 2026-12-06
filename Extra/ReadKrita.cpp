@@ -261,9 +261,11 @@ bool ReadKritaPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
     int width = 0;
     int height = 0;
     getImageSize(&width,&height,filename);
-    if (width==0 && height==0) {
+    if (width==0 || height==0) {
+        // GenericReader expects false "in case of error" (GenericReader.h): throwing fails the
+        // host's parameter change
         setPersistentMessage(OFX::Message::eMessageError, "", "Unable to read image");
-        OFX::throwSuiteStatusException(kOfxStatErrFormat);
+        return false;
     }
 
     *components = OFX::ePixelComponentRGBA;

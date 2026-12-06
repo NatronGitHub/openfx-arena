@@ -523,6 +523,9 @@ bool ReadPDFPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
         setPersistentMessage(OFX::Message::eMessageError, "", "Failed to read PDF");
     }
     setImageLayers(document.get());
+    if (!document) {
+        return false;
+    }
 
     *components = OFX::ePixelComponentRGBA;
     *filePremult = OFX::eImageUnPreMultiplied;
@@ -538,8 +541,9 @@ void ReadPDFPlugin::changedFilename(const OFX::InstanceChangedArgs &args)
     std::string filename;
     OfxStatus st = getFilenameAtTime(startingTime, &filename);
     if ( st != kOfxStatOK || filename.empty() ) {
+        // report it and return: throwing fails the host's parameter change
         setPersistentMessage(OFX::Message::eMessageError, "", "No filename");
-        OFX::throwSuiteStatusException(kOfxStatErrFormat);
+        return;
     }
 
     const Arena::GObjectPtr<PopplerDocument> document = openDocument(filename);

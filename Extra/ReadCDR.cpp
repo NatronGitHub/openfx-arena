@@ -301,9 +301,13 @@ bool ReadCDRPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
         return false;
     }
 
-    const std::string svg = readSVG(filename);
-
-    openSVG(svg); // throws if it can't be read
+    try {
+        openSVG(readSVG(filename));
+    } catch (const OFX::Exception::Suite&) {
+        // readSVG() or openSVG() set the message. GenericReader expects false "in case of error"
+        // (GenericReader.h): throwing fails the host's parameter change
+        return false;
+    }
 
     *components = OFX::ePixelComponentRGBA;
     *filePremult = OFX::eImagePreMultiplied;
