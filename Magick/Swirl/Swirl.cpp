@@ -113,7 +113,7 @@ SwirlPluginFactory<majorVersion>::createInstance(OfxImageEffectHandle handle, Co
 
 static SwirlPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-// version 2, kept so that existing projects render as before
+// version 2, kept for old projects: it feeds premultiplied pixels to ImageMagick (see createInstance())
 static SwirlPluginFactory<2> p2(kPluginIdentifier, 10);
 mRegisterPluginFactoryInstance(p2)
 

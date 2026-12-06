@@ -309,7 +309,7 @@ ImageEffect* ModulatePluginFactory<majorVersion>::createInstance(OfxImageEffectH
 
 static ModulatePluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-// version 1, kept so that existing projects render as before
+// version 1, kept for old projects: it feeds premultiplied pixels to ImageMagick (see createInstance())
 static ModulatePluginFactory<1> p1(kPluginIdentifier, 3);
 mRegisterPluginFactoryInstance(p1)
 

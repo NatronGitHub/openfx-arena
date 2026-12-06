@@ -536,7 +536,7 @@ ImageEffect* MorphologyPluginFactory<majorVersion>::createInstance(OfxImageEffec
 
 static MorphologyPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-// version 1, kept so that existing projects render as before
+// version 1, kept for old projects: it feeds premultiplied pixels to ImageMagick (see createInstance())
 static MorphologyPluginFactory<1> p1(kPluginIdentifier, 1);
 mRegisterPluginFactoryInstance(p1)
 

@@ -632,7 +632,7 @@ HaldCLUTPluginFactory<majorVersion>::createInstance(OfxImageEffectHandle handle,
 
 static HaldCLUTPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-// Version 1 is kept unchanged so that existing projects render as before.
+// version 1, kept for old projects: a 2.2 power function instead of the sRGB transfer, and premultiplied pixels fed to ImageMagick (see HaldCLUTPlugin)
 static HaldCLUTPluginFactory<1> p1(kPluginIdentifier, 1);
 mRegisterPluginFactoryInstance(p1)
 

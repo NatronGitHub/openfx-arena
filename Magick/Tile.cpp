@@ -454,7 +454,7 @@ ImageEffect* TilePluginFactory<majorVersion>::createInstance(OfxImageEffectHandl
 
 static TilePluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-// version 3, kept so that existing projects render as before
+// version 3, kept for old projects: it feeds premultiplied pixels to ImageMagick (see createInstance())
 static TilePluginFactory<3> p3(kPluginIdentifier, 3);
 mRegisterPluginFactoryInstance(p3)
 

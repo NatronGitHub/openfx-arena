@@ -452,7 +452,7 @@ ImageEffect* PolarPluginFactory<majorVersion>::createInstance(OfxImageEffectHand
 
 static PolarPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-// version 4, kept so that existing projects render as before
+// version 4, kept for old projects: it feeds premultiplied pixels to ImageMagick (see createInstance())
 static PolarPluginFactory<4> p4(kPluginIdentifier, 4);
 mRegisterPluginFactoryInstance(p4)
 

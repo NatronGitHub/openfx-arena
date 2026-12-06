@@ -265,7 +265,7 @@ ImageEffect* OilpaintPluginFactory<majorVersion>::createInstance(OfxImageEffectH
 
 static OilpaintPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-// version 2, kept so that existing projects render as before
+// version 2, kept for old projects: it feeds premultiplied pixels to ImageMagick (see createInstance())
 static OilpaintPluginFactory<2> p2(kPluginIdentifier, 2);
 mRegisterPluginFactoryInstance(p2)
 

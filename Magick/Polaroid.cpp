@@ -512,7 +512,7 @@ ImageEffect* PolaroidPluginFactory<majorVersion>::createInstance(OfxImageEffectH
 
 static PolaroidPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-// version 1, kept so that existing projects render as before
+// version 1, kept for old projects: it feeds premultiplied pixels to ImageMagick (see createInstance())
 static PolaroidPluginFactory<1> p1(kPluginIdentifier, 5);
 mRegisterPluginFactoryInstance(p1)
 

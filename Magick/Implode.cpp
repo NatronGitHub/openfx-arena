@@ -312,7 +312,7 @@ ImageEffect* ImplodePluginFactory<majorVersion>::createInstance(OfxImageEffectHa
 
 static ImplodePluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-// version 2, kept so that existing projects render as before
+// version 2, kept for old projects: it feeds premultiplied pixels to ImageMagick (see createInstance())
 static ImplodePluginFactory<2> p2(kPluginIdentifier, 4);
 mRegisterPluginFactoryInstance(p2)
 

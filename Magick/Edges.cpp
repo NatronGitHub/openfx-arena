@@ -487,7 +487,7 @@ ImageEffect* EdgesPluginFactory<majorVersion>::createInstance(OfxImageEffectHand
 
 static EdgesPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-// version 2, kept so that existing projects render as before
+// version 2, kept for old projects: it feeds premultiplied pixels to ImageMagick (see createInstance())
 static EdgesPluginFactory<2> p2(kPluginIdentifier, 1);
 mRegisterPluginFactoryInstance(p2)
 
