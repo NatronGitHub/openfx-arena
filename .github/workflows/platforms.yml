@@ -27,8 +27,6 @@ env:
   UPLOAD_ARTIFACTS: ${{ inputs.artifacts }}
   # the CMake install: Arena.ofx.bundle in install/OFX/Plugins
   CMAKE_BUNDLE: install/OFX/Plugins/Arena.ofx.bundle
-  # the plug-ins of Arena.ofx (with AudioCurve and ReadPDF, without RichText; see CMakeLists.txt's _n_Arena)
-  ARENA_PLUGIN_COUNT: 43
 
 jobs:
   linux:
@@ -65,8 +63,10 @@ jobs:
             libunistring-dev libmp3lame-dev libjitterentropy3-dev
       - name: Build (release, CMake)
         run: |
+          # AUDIO=ON: fail if sox is missing, rather than check a bundle without AudioCurve (the plug-in
+          # count of the load checks is CMake's)
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON -DMAGICK_PKG_CONFIG=Magick++-7.Q16HDRI \
-            -DCMAKE_INSTALL_PREFIX="$PWD/install"
+            -DAUDIO=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
           # readpsd_layers (#74, #78) is registered only if CMake finds python3 with NumPy and magick or convert
           # (CMakeLists.txt): fail if a runner package change dropped it, as natron_testing_linux.sh does
           grep -q 'Total Tests: 1[[:space:]]*$' <<<"$(ctest --test-dir build -N -R '^readpsd_layers$')" ||
@@ -117,7 +117,9 @@ jobs:
           # the installed bundle, with the CMake-built checker (RTLD_NOW, so that missing symbols
           # make loading fail; see CMakeLists.txt)
           build/verify_plugin_loads "$BUNDLE/Contents/Linux-x86-64/Arena.ofx" | tee load.txt
-          grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}$" load.txt
+          # the count of CMakeLists.txt's load_Arena test
+          count=$(sed -n 's/^ARENA_PLUGIN_COUNT:INTERNAL=\([0-9]*\).*/\1/p' build/CMakeCache.txt)
+          grep -q "^Num_plugins: ${count}$" load.txt
       - name: Upload artifacts
         if: env.UPLOAD_ARTIFACTS == 'true'
         uses: actions/upload-artifact@v7
@@ -151,7 +153,7 @@ jobs:
         run: |
           set -eo pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DIM=7 \
-            -DBUILD_TESTING=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
+            -DAUDIO=ON -DBUILD_TESTING=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
           # readpsd_layers (#74, #78) is registered only if CMake finds python3 with NumPy and magick or convert
           # (CMakeLists.txt): fail if a runner package change dropped it, as natron_testing_linux.sh does
           grep -q 'Total Tests: 1[[:space:]]*$' <<<"$(ctest --test-dir build -N -R '^readpsd_layers$')" ||
@@ -181,7 +183,9 @@ jobs:
           set -eo pipefail
           # the installed bundle, with the CMake-built checker (see CMakeLists.txt)
           build/verify_plugin_loads "$CMAKE_BUNDLE/Contents/Win64/Arena.ofx" | tee load.txt
-          grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}.\?$" load.txt
+          # the count of CMakeLists.txt's load_Arena test
+          count=$(sed -n 's/^ARENA_PLUGIN_COUNT:INTERNAL=\([0-9]*\).*/\1/p' build/CMakeCache.txt)
+          grep -q "^Num_plugins: ${count}.\?$" load.txt
       - name: Diagnose plugin load failure
         if: failure()
         run: |
@@ -258,7 +262,7 @@ jobs:
           cmake --version
           # OFX_DEPLOY_BUNDLES: osxDeploy.sh copies the MacPorts libraries into the bundle
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON \
-            -DOFX_DEPLOY_BUNDLES=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
+            -DAUDIO=ON -DOFX_DEPLOY_BUNDLES=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
           # readpsd_layers (#74, #78) is registered only if CMake finds python3 with NumPy and magick or convert
           # (CMakeLists.txt): fail if a runner package change dropped it, as natron_testing_linux.sh does
           grep -q 'Total Tests: 1[[:space:]]*$' <<<"$(ctest --test-dir build -N -R '^readpsd_layers$')" ||
@@ -290,7 +294,9 @@ jobs:
           # the installed (deployed) bundle, which has its own copies of the MacPorts libraries, checked
           # with the CMake-built checker (RTLD_NOW, so that missing symbols make loading fail; see CMakeLists.txt)
           build/verify_plugin_loads "$BUNDLE/Contents/MacOS/Arena.ofx" | tee load.txt
-          grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}$" load.txt
+          # the count of CMakeLists.txt's load_Arena test
+          count=$(sed -n 's/^ARENA_PLUGIN_COUNT:INTERNAL=\([0-9]*\).*/\1/p' build/CMakeCache.txt)
+          grep -q "^Num_plugins: ${count}$" load.txt
       - name: Upload artifacts
         if: env.UPLOAD_ARTIFACTS == 'true'
         uses: actions/upload-artifact@v7

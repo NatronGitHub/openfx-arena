@@ -556,7 +556,7 @@ if(BUILD_TESTING)
     target_link_libraries(verify_plugin_loads PRIVATE ${CMAKE_DL_LIBS})
     # the number of plug-ins each bundle must have
     # 41 without AudioCurve (BUILD_AUDIO), ReadPDF (OFX_LICENSE=GPL) and RichText; 43 with the first
-    # two, as CI builds it: ARENA_PLUGIN_COUNT in platforms.yml
+    # two, as CI builds it
     set(_n_Arena 41)
     if(BUILD_AUDIO)
         math(EXPR _n_Arena "${_n_Arena} + 1")
@@ -571,6 +571,8 @@ if(BUILD_TESTING)
     if(RICHTEXT)
         math(EXPR _n_Arena "${_n_Arena} + 1")
     endif()
+    # the workflows read it from CMakeCache.txt, to check the installed bundle
+    set(ARENA_PLUGIN_COUNT ${_n_Arena} CACHE INTERNAL "The number of plug-ins of Arena.ofx")
     set(_n_HaldCLUT 2)
     set(_n_OCL 10)
     # fail on a non-zero exit status, and unless the count is printed
