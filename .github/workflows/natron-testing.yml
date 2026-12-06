@@ -463,10 +463,22 @@ jobs:
             { echo "::error::no readpsd_layers test (python3 with NumPy, or ImageMagick's magick, not found)"; exit 1; }
           cmake --build build --parallel 4
           cmake --install build
+          # One OpenMP runtime per process: two copies of libomp crash (in __kmp_suspend_64) once
+          # two plug-ins run parallel regions. So the host supplies it: the bundled copy is removed,
+          # and Arena.ofx (@rpath/libomp.dylib) gets Natron.app's Contents/Frameworks and MacPorts'
+          # /opt/local/lib/libomp as its last rpaths. Unlike libgomp on Linux, libomp is no system
+          # library: a host with neither can't load the bundle. The /opt/local rpath deliberately
+          # breaks ofx_deploy_bundle()'s rule of no rpath into /opt/local (OpenFX.cmake), for hosts
+          # built with Natron's SDK, so it is added here, after it. The Licences step signs again.
+          rm "$CMAKE_BUNDLE/Contents/Libraries/libomp.dylib"
+          install_name_tool -add_rpath @executable_path/../Frameworks -add_rpath /opt/local/lib/libomp \
+            "$CMAKE_BUNDLE/Contents/MacOS/Arena.ofx"
           df -h / | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Tests (ctest)
         run: |
           export PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
+          # the tests load the build tree's Arena.ofx (MacPorts' libomp), not the installed bundle
+          # that the Build step changed
           mkdir out
           rc=0
           for label in functional regression; do
@@ -489,22 +501,33 @@ jobs:
           codesign --verify --strict "$CMAKE_BUNDLE"
       - name: Verify that the bundle loads with /opt/local moved away
         run: |
+          # from a host laid out as Natron.app, with libomp in Contents/Frameworks (see the Build
+          # step): the libomp that loads must be that one (DYLD_PRINT_LIBRARIES, on stderr)
+          host=$RUNNER_TEMP/host.app/Contents
+          mkdir -p "$host/MacOS" "$host/Frameworks"
+          cp build/verify_plugin_loads "$host/MacOS/"
+          cp /opt/local/lib/libomp/libomp.dylib "$host/Frameworks/"
           sudo mv /opt/local /opt/local.off
           rc=0
-          build/verify_plugin_loads "$CMAKE_BUNDLE/Contents/MacOS/Arena.ofx" > load.txt 2>&1 || rc=$?
+          DYLD_PRINT_LIBRARIES=1 "$host/MacOS/verify_plugin_loads" "$CMAKE_BUNDLE/Contents/MacOS/Arena.ofx" \
+            > load.txt 2> dyld.txt || rc=$?
           sudo mv /opt/local.off /opt/local
           cat load.txt
+          grep -v '^dyld\[' dyld.txt || true
+          grep '/libomp\.dylib$' dyld.txt || true
           [ "$rc" = 0 ]
           # the count of CMakeLists.txt's load_Arena test
           count=$(sed -n 's/^ARENA_PLUGIN_COUNT:INTERNAL=\([0-9]*\).*/\1/p' build/CMakeCache.txt)
           grep -q "^Num_plugins: ${count}$" load.txt
+          grep -q 'host\.app/Contents/Frameworks/libomp\.dylib$' dyld.txt
       - name: Make the zip
         run: |
           out=$PWD/out
           cd install/OFX/Plugins
           printf '%s\n' "macOS $(uname -m) testing build (macOS 14.0 and later, Natron's SDK $SDK), not a release." \
             "openfx-arena $GITHUB_REF_NAME ($GITHUB_SHA), built by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            "Arena.ofx.bundle has the MacPorts libraries it needs, and their licences in Contents/Resources/Licenses." \
+            "Arena.ofx.bundle has the MacPorts libraries it needs (their licences are in Contents/Resources/Licenses), except the OpenMP runtime:" \
+            "the host supplies it (Natron.app's Contents/Frameworks/libomp.dylib, or /opt/local/lib/libomp/libomp.dylib), and a host without either can't load the bundle." \
             > README.txt
           zip -qry "$out/$NAME.zip" Arena.ofx.bundle README.txt
           ls -l "$out"
