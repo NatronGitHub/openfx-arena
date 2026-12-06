@@ -206,7 +206,6 @@ public:
                               const std::string &paramName) override final;
     void generateCurves();
     void setCurveLength();
-    bool fileExists(const std::string &str);
     static bool fpsIsValid(double fps) { return fps >= kParamFPSMin && fps <= kParamFPSMax; }
 
 private:
@@ -340,7 +339,7 @@ void AudioCurvePlugin::generateCurves()
     _srcFps->getValue(fps);
     _srcFile->getValue(filename);
 
-    if (!fileExists(filename) || endFrame == 0 || startFrame == 0 || !fpsIsValid(fps)) {
+    if (!OFX::exists_utf8(filename.c_str()) || endFrame == 0 || startFrame == 0 || !fpsIsValid(fps)) {
         setPersistentMessage(Message::eMessageWarning, "", "Bad input");
         _srcCurve->deleteAllKeys();
         _srcCurve->setValue(0.0, 0.0);
@@ -438,7 +437,7 @@ void AudioCurvePlugin::setCurveLength()
     _srcFile->getValue(filename);
     _srcFrames->getValue(startFrame, endFrame);
 
-    if (!fileExists(filename)) {
+    if (!OFX::exists_utf8(filename.c_str())) {
         setPersistentMessage(Message::eMessageWarning, "", "File does not exist");
         return;
     }
@@ -474,12 +473,6 @@ void AudioCurvePlugin::setCurveLength()
     } else {
         setPersistentMessage(Message::eMessageWarning, "", "Failed to read the file");
     }
-}
-
-// the param is UTF-8, which stat() doesn't take on Windows (#352)
-bool AudioCurvePlugin::fileExists(const std::string &str)
-{
-    return OFX::exists_utf8(str.c_str());
 }
 
 mDeclarePluginFactory(AudioCurvePluginFactory, {}, {});

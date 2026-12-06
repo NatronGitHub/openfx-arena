@@ -26,17 +26,35 @@ function(test_env _work _pluginpath _ocio)
   set(ENV{OCIO} "${_n}")
   native(_n "${_work}")
   set(ENV{HOME} "${_n}")
-  set(ENV{USERPROFILE} "${_n}")
 endfunction()
 
 # test_cache(<dir>): creates <dir> and puts the caches that would otherwise go to the home
-# directory there, e.g. fontconfig's (XDG_CACHE_HOME; LOCALAPPDATA on Windows). <dir> is either a
-# directory kept between runs (so that fontconfig doesn't rebuild its cache) or the work directory.
+# directory there, e.g. fontconfig's. <dir> is either a directory kept between runs (so that
+# fontconfig doesn't rebuild its cache) or the work directory. Elsewhere fontconfig's cache is in
+# XDG_CACHE_HOME. On Windows, fonts.conf asks for the local application data folder
+# (WINDOWSUSERFONTDIR, LOCAL_APPDATA_FONTCONFIG_CACHE, its first cache directory), which Windows
+# resolves as %USERPROFILE%\AppData\Local, not from LOCALAPPDATA, and which must exist: without
+# it, every fontconfig config load printed "SHGetFolderPathA failed" and "Cannot load config
+# file" (Text, TextOFX). So USERPROFILE is <dir> there, and has that folder; the plug-ins' home
+# files go to HOME, which stays in the work directory.
 function(test_cache _dir)
   file(MAKE_DIRECTORY "${_dir}")
   native(_n "${_dir}")
   set(ENV{XDG_CACHE_HOME} "${_n}")
+  # ImageMagick takes its user config folder (policy.xml, type.xml) from the first of
+  # XDG_CONFIG_HOME, LOCALAPPDATA, APPDATA and USERPROFILE that is set (IM7 MagickCore/configure.c),
+  # and fontconfig reads $XDG_CONFIG_HOME/fontconfig: an empty folder here, so that the caller's
+  # config isn't read
+  file(MAKE_DIRECTORY "${_dir}/config")
+  native(_c "${_dir}/config")
+  set(ENV{XDG_CONFIG_HOME} "${_c}")
   if(CMAKE_HOST_WIN32)
+    set(ENV{USERPROFILE} "${_n}")
+    file(MAKE_DIRECTORY "${_dir}/AppData/Local")
+    # ImageMagick's user config and module folder, %LOCALAPPDATA%\ImageMagick, in the test cache:
+    # only a fallback, which it reads when XDG_CONFIG_HOME (XDG_CACHE_HOME for OpenCL) is unset,
+    # and both are set above
+    native(_n "${_dir}/AppData/Local")
     set(ENV{LOCALAPPDATA} "${_n}")
   endif()
 endfunction()

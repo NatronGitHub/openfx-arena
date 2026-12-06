@@ -24,6 +24,7 @@
 #include "ofxsImageEffect.h"
 #include "ofxNatron.h"
 #include "ofxsCoords.h" // Coords::fround
+#include "ofxsFileOpen.h" // OFX::exists_utf8
 #include "ofxsTransformInteract.h"
 
 #include <climits>
@@ -962,7 +963,7 @@ void TextFXPlugin::loadSRT()
         // no frame for a subtitle (start*fps could be inf*0 = NaN), or an infinite FPS
         return;
     }
-    if (!RichText::fileExists(filename)) { return; }
+    if (!OFX::exists_utf8(filename.c_str())) { return; } // UTF-8, unlike stat() on Windows (#352)
     std::vector<RichText::RichTextSubtitle> subtitles = RichText::parseSRT(filename);
     if (subtitles.size()==0) { return; }
 
