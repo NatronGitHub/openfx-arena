@@ -1,9 +1,9 @@
 # fdo65220-2.cdr: the CorelDRAW sample of the ReadCDR tests
 
 The file that the tests render with ReadCDR (`fr.inria.openfx.ReadCDR`, through libcdr): the
-hostDemo render of `tests/functional/hostdemo/arena.txt` and the render windows of
-`tests/functional/readerwindow/cases.cmake`. libcdr can only read CorelDRAW files, so the tests
-can't generate one, as they do the other samples (`tests/common/make_samples.cpp`).
+tests of `tests/functional` and `tests/regression` that read a CorelDRAW file (`git grep
+fdo65220-2.cdr tests` lists them). libcdr can only read CorelDRAW files, so the tests can't
+generate one, as they do the other samples (`tests/common/make_samples.cpp`).
 
 - Contents: a CorelDRAW X5 (version 15) drawing, A4 portrait (8.2677 x 11.6929 in, 744 x 1052 px
   at ReadCDR's default 90 DPI). It has five solid-filled shapes (#0000ff, #ff0000, #006633,
