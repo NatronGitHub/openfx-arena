@@ -286,15 +286,7 @@ void ModulatePluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDesc
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }
-    {
-        BooleanParamDescriptor *param = desc.defineBooleanParam(kParamOpenMP);
-        param->setLabel(kParamOpenMPLabel);
-        param->setHint(kParamOpenMPHint);
-        param->setDefault(kParamOpenMPDefault);
-        param->setIsSecret(true);
-        param->setAnimates(false);
-        page->addChild(*param);
-    }
+    magickDefineOpenMPParam(desc, page, kParamOpenMPDefault);
     {
         BooleanParamDescriptor *param = desc.defineBooleanParam(kParamOpenCL);
         param->setLabel(kParamOpenCLLabel);

@@ -19,10 +19,33 @@ static_assert(sizeof(off_t) == 8, "build with -D_FILE_OFFSET_BITS=64, as ImageMa
 #include "ofxsOpenMP.h"
 
 // The openmp param of the ImageMagick plug-ins: secret and ignored (#261, #266), kept so that old
-// projects load. Each plug-in defines its own kParamOpenMPDefault.
+// projects load. Each plug-in defines its own kParamOpenMPDefault
+// and passes it to magickDefineOpenMPParam().
 #define kParamOpenMP "openmp"
 #define kParamOpenMPLabel "OpenMP"
 #define kParamOpenMPHint "Kept for old projects, and ignored: ImageMagick runs on several threads for interactive renders and usually on one thread otherwise, unless the MAGICK_THREAD_LIMIT environment variable is set."
+
+// Define the openmp param. Keep each plug-in's default: saved projects store only the values that
+// differ from it.
+inline void magickDefineOpenMPParam(OFX::ImageEffectDescriptor& desc,
+                                    OFX::PageParamDescriptor* page,
+                                    bool defaultValue,
+                                    OFX::ELayoutHint layoutHint = OFX::eLayoutHintNormal,
+                                    const char* hint = kParamOpenMPHint)
+{
+    OFX::BooleanParamDescriptor* param = desc.defineBooleanParam(kParamOpenMP);
+    param->setLabel(kParamOpenMPLabel);
+    param->setHint(hint);
+    param->setDefault(defaultValue);
+    param->setIsSecret(true);
+    param->setAnimates(false);
+    if (layoutHint != OFX::eLayoutHintNormal) {
+        param->setLayoutHint(layoutHint);
+    }
+    if (page) {
+        page->addChild(*param);
+    }
+}
 
 // Initialize ImageMagick once in the process, before the first render, and set its process-wide
 // limits: no disk cache (an image over the memory limit fails to render), and one thread until a
