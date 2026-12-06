@@ -43,7 +43,7 @@ jobs:
       run:
         shell: bash -eo pipefail {0}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           persist-credentials: false
@@ -120,7 +120,7 @@ jobs:
           grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}$" load.txt
       - name: Upload artifacts
         if: env.UPLOAD_ARTIFACTS == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openfx-arena-linux-release-${{ inputs.cxxstd }}
           path: ${{ env.CMAKE_BUNDLE }}
@@ -134,7 +134,7 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           persist-credentials: false
@@ -209,7 +209,7 @@ jobs:
           done
       - name: Upload artifacts
         if: env.UPLOAD_ARTIFACTS == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openfx-arena-windows-release-${{ inputs.cxxstd }}
           path: ${{ env.CMAKE_BUNDLE }}
@@ -232,7 +232,7 @@ jobs:
       # expat: for openfx's HostSupport (hostDemo, ctest's render_Arena), which no longer bundles it
       PORTS: cmake pkgconfig gsed libomp py313-numpy ImageMagick opencolorio lcms2 fontconfig pango librsvg poppler libxml2 libzip librevenge libcdr-0.1 sox curl expat
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           persist-credentials: false
@@ -292,7 +292,7 @@ jobs:
           grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}$" load.txt
       - name: Upload artifacts
         if: env.UPLOAD_ARTIFACTS == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openfx-arena-macos-release-${{ inputs.cxxstd }}
           path: ${{ env.CMAKE_BUNDLE }}
