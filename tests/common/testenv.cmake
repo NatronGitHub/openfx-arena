@@ -41,11 +41,19 @@ function(test_cache _dir)
   file(MAKE_DIRECTORY "${_dir}")
   native(_n "${_dir}")
   set(ENV{XDG_CACHE_HOME} "${_n}")
+  # ImageMagick takes its user config folder (policy.xml, type.xml) from the first of
+  # XDG_CONFIG_HOME, LOCALAPPDATA, APPDATA and USERPROFILE that is set (IM7 MagickCore/configure.c),
+  # and fontconfig reads $XDG_CONFIG_HOME/fontconfig: an empty folder here, so that the caller's
+  # config isn't read
+  file(MAKE_DIRECTORY "${_dir}/config")
+  native(_c "${_dir}/config")
+  set(ENV{XDG_CONFIG_HOME} "${_c}")
   if(CMAKE_HOST_WIN32)
     set(ENV{USERPROFILE} "${_n}")
     file(MAKE_DIRECTORY "${_dir}/AppData/Local")
-    # ImageMagick looks for its user config (policy.xml, type.xml) and modules in
-    # %LOCALAPPDATA%\ImageMagick: keep that in the test cache too, not the user's
+    # ImageMagick's user config and module folder, %LOCALAPPDATA%\ImageMagick, in the test cache:
+    # only a fallback, which it reads when XDG_CONFIG_HOME (XDG_CACHE_HOME for OpenCL) is unset,
+    # and both are set above
     native(_n "${_dir}/AppData/Local")
     set(ENV{LOCALAPPDATA} "${_n}")
   endif()
