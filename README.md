@@ -114,7 +114,7 @@ A new test needs the label of its directory, set with ``set_tests_properties(<te
 
 ### Natron's testing bundles
 
-Natron's CI can test Natron with the ``Arena.ofx`` bundles of openfx-arena's [``natron_testing``](https://github.com/NatronGitHub/openfx-arena/releases/tag/natron_testing) pre-release, as it does with openfx-io's and openfx-misc's. They are built by [``natron-testing.yml``](.github/workflows/natron-testing.yml) every Saturday and on demand (not for pull requests), with Natron's prebuilt SDKs, as Natron's own packages are ([NatronGitHub/Natron#2156](https://github.com/NatronGitHub/Natron/issues/2156)). Only runs of master publish, and only the bundles whose tests passed:
+Natron's CI can test Natron with the ``Arena.ofx`` bundles of openfx-arena's [``natron_testing``](https://github.com/NatronGitHub/openfx-arena/releases/tag/natron_testing) pre-release, as it does with openfx-io's and openfx-misc's. They are built by [``natron-testing.yml``](.github/workflows/natron-testing.yml) every Saturday and on demand (not for pull requests), with Natron's prebuilt SDKs, as Natron's own packages are. Only runs of master publish, and only the bundles whose tests passed:
 
 | Stable asset | Platform | Built with |
 |--------------|----------|------------|
@@ -126,14 +126,7 @@ Natron's CI can test Natron with the ``Arena.ofx`` bundles of openfx-arena's [``
 
 Each build is also published as ``openfx-arena-master-<OS>-<arch>-<YYYYMMDD>-<sha>.zip``, with its tests log and build key, for 30 days (the two newest of each platform are kept). Each zip holds ``Arena.ofx.bundle``, with the libraries it needs and their licences in ``Contents/Resources/Licenses`` (``LIBRARIES.txt`` gives the package of each library), and a ``README.txt``. The macOS bundle has no OpenMP runtime: it uses the host's (Natron.app's ``Contents/Frameworks/libomp.dylib``, or MacPorts' ``/opt/local/lib/libomp/libomp.dylib``), so that all the plug-ins of a process share one, as on Linux with the system's libgomp. Unlike libgomp on Linux, libomp is not a macOS system library: a host without either can't load the bundle.
 
-The workflow depends on these names and paths of Natron's, which it checks (a missing Linux or macOS SDK skips that build, with a notice):
-- Linux: the newest ``natron-sdk-linux-<arch>-<hash>.tar.zst`` of the [``linux-sdk``](https://github.com/NatronGitHub/Natron/releases/tag/linux-sdk) release, unpacked to ``/opt/Natron-sdk``, with ``natron-sdk-setup.sh``, ``natron-sdk-env.sh``, ``natron-sdk.txt`` and ImageMagick 7 Q32 HDRI in ``magick7``; ``SYSTEM_LIBS_RE`` in ``tools/jenkins/build-Linux-installer.sh`` (the libraries left to the system);
-- Windows: ``natron_package_repo-<version>.zip`` of the [``windows-mingw-package-repo``](https://github.com/NatronGitHub/Natron/releases/tag/windows-mingw-package-repo) release, at the version of ``tools/MINGW-packages/windows_pacman_repo_version.txt``, installed by ``install_natron_pacman_repo.sh``, and its ``natron_imagemagick`` package;
-- macOS: the newest ``natron-sdk-macos-<arch>-<key>.tar.zst`` of the [``macos-sdk``](https://github.com/NatronGitHub/Natron/releases/tag/macos-sdk) release, restored into ``/opt/local`` by ``macos_sdk.sh``, with ImageMagick 7 in ``/opt/local/lib/ImageMagick7``.
-
-On every platform, the licences of the bundled libraries are collected by Natron's ``collect_bundled_licenses.sh``, with its lists in ``tools/license`` (``bundled-libraries.txt`` and the texts of ``components``, shipped for the libraries that have no licence file of their own, such as those of Natron's Linux SDK). It runs with ``-s``: any warning fails the build (a library without any licence text, two copies of a library found by the lookup by name, a failed SPDX download, several installed versions of a package). The licence lists are pinned with ``NATRON_CI``, while the SDKs and MSYS2 packages roll forward: a new bundled library that has no licence file and isn't in Natron's ``bundled-libraries.txt`` fails its build until Natron lists it and ``NATRON_CI`` is bumped.
-
-Natron's scripts (``sdk_release.sh``, ``macos_sdk.sh``, ``install_natron_pacman_repo.sh``, ``collect_bundled_licenses.sh``, the reusable ``weekly_key.yml`` that computes and records the build key and ``weekly_release.yml`` that publishes) are used at one Natron commit: when Natron changes one of the above, bump ``NATRON_CI`` and the ``uses:`` lines and ``script_ref``s of the ``key`` and ``publish`` jobs together.
+What the workflow takes from Natron (SDKs, scripts, licence lists), and what to bump when Natron changes it, is in the workflow's header.
 
 ## License
 
