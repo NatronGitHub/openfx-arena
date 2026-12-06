@@ -268,13 +268,33 @@ frameForLayerChoice(const std::vector<Magick::Image>& frames,
     return (choice >= 1 && choice <= nFrames) ? choice - 1 : kNoFrame;
 }
 
+// The length in bytes of the first character of a UTF-8 string: its first byte and the
+// continuation bytes (10xxxxxx) after it, at most 3.
+static std::size_t
+firstCharLength(const std::string& s)
+{
+    std::size_t n = s.empty() ? 0 : 1;
+    while (n < s.length() && n < 4 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) {
+        ++n;
+    }
+    return n;
+}
+
 // In Natron, the ICC menus are cascading: each profile is listed as "x/<profile>", x its first
-// character. "None" has no prefix, and must stay "None".
+// character (one to four bytes: a lone first byte of "É" would be an invalid submenu name).
+// "None" has no prefix, and must stay "None".
+static std::string
+cascadeOption(const std::string& profile)
+{
+    return profile.substr(0, firstCharLength(profile)) + "/" + profile;
+}
+
 static void
 stripCascadePrefix(std::string& option)
 {
-    if (option.length() > 2 && option[1] == '/') {
-        option.erase(0, 2);
+    const std::size_t n = firstCharLength(option);
+    if (option.length() > n + 1 && option[n] == '/') {
+        option.erase(0, n + 1);
     }
 }
 
@@ -486,8 +506,14 @@ _scanProFiles()
                     path << paths[i] << proFile;
                     lcmsProfile = cmsOpenProfileFromFile(path.str().c_str(), "r");
                     if (lcmsProfile) {
-                        // 0: no description, and buffer was not written
+                        // 0: no description, and buffer was not written. In UTF-8, as the menus
+                        // and the file params: the ASCII description cuts each character to a byte
+                        // ("\xC9cran" for "Écran"). Before lcms 2.16 there is only that one.
+#if LCMS_VERSION >= 2160
+                        if (cmsGetProfileInfoUTF8(lcmsProfile, cmsInfoDescription, "en", "US", buffer, sizeof(buffer)) > 0) {
+#else
                         if (cmsGetProfileInfoASCII(lcmsProfile, cmsInfoDescription, "en", "US", buffer, sizeof(buffer)) > 0) {
+#endif
                             profileDesc << buffer;
                         }
                         if(cmsGetColorSpace(lcmsProfile) == cmsSigRgbData)
@@ -568,7 +594,7 @@ defineICCMenu(ImageEffectDescriptor& desc,
     _getProFiles(profiles, true, "", colorspace);
     for (const std::string& profile : profiles) {
         if (gHostIsNatron) {
-            param->appendOption(profile[0] + ("/" + profile));
+            param->appendOption(cascadeOption(profile));
         } else {
             param->appendOption(profile);
         }

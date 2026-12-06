@@ -7,7 +7,7 @@
 #
 #   cmake -DHOSTDEMO=<hostDemo> -DPLUGIN_PATH=<dir with Arena.ofx.bundle> -DOCIO=<config.ocio>
 #         -DWORK=<dir> -DSAMPLES=<dir> [-DCACHE=<dir>] [-DREADPDF=ON] [-DAUDIO=ON] [-DRICHTEXT=ON]
-#         [-DMAGICK_VERSION=7.1.2-33] [-DMAGICK_SEED=OFF] [-DCASES=<files>]
+#         [-DMAGICK_VERSION=7.1.2-33] [-DMAGICK_SEED=OFF] [-DLCMS2_VERSION=2.17] [-DCASES=<files>]
 #         -P render_checks.cmake
 #
 # SAMPLES is the directory of the sample files, for the cases that read one.
@@ -15,6 +15,7 @@
 # AudioCurve. RICHTEXT: the bundle has RichText. MAGICK_VERSION: ImageMagick 7's version with its
 # patch level, if known. MAGICK_SEED=OFF: the bundle can't seed ImageMagick's random numbers
 # (NOMAGICKSEED, with IM=68 or LEGACYIM).
+# LCMS2_VERSION: the version of lcms that ReadPSD uses, if known.
 # WORK is wiped at each run; CACHE (default: WORK-cache) is not: fontconfig's cache, as in
 # hostdemo.cmake.
 cmake_minimum_required(VERSION 3.21...3.31) # as CMakeLists.txt (string(JSON) needs 3.19)
@@ -92,6 +93,28 @@ macro(describe _name _id _major)
     file(READ "${WORK}/${_name}.json" _json)
   endif()
 endmacro()
+
+# choice_options(<params> <param> <out>): <out>, the options of the choice param <param> of
+# <params> (the params array of a --describe), one list item each, or NOTFOUND if <params> has no
+# <param>. Each option on its own: string(JSON) gives an array back with \u escapes.
+function(choice_options _params _param _out)
+  set(_options NOTFOUND)
+  string(JSON _np LENGTH "${_params}")
+  math(EXPR _np "${_np} - 1")
+  foreach(_i RANGE ${_np})
+    string(JSON _pname GET "${_params}" ${_i} name)
+    if(_pname STREQUAL _param)
+      set(_options "")
+      string(JSON _no LENGTH "${_params}" ${_i} choiceOptions)
+      math(EXPR _no "${_no} - 1")
+      foreach(_k RANGE ${_no})
+        string(JSON _option GET "${_params}" ${_i} choiceOptions ${_k})
+        list(APPEND _options "${_option}")
+      endforeach()
+    endif()
+  endforeach()
+  set(${_out} "${_options}" PARENT_SCOPE)
+endfunction()
 
 # read_alpha(<name>): _hex, the alpha of the last render() as hex digits (8 per pixel, row by row,
 # bottom to top), or empty if it is not a _w x _h alpha PFM (a FAIL)

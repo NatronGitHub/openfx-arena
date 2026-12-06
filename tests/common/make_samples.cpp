@@ -5,7 +5,10 @@
 // HaldCLUT, which would otherwise download one, and a short stereo WAV file for AudioCurve
 // (libsox reads WAV without an external codec). The sample_xy files are for tests/common/reader_window.cmake,
 // the bad_ files for tests/common/reader_malformed.cmake (and bad_corrupt.psd and sample_half.psd for reader_window.cmake).
+// sample_utf8.icc (lcms) is an sRGB profile whose description starts with a non-ASCII letter, for ReadPSD's
+// ICC menus (tests/regression/hostdemo/checks.cmake).
 #include <Magick++.h>
+#include <lcms2.h>
 #include <zip.h>
 
 #include <cstdint>
@@ -227,6 +230,20 @@ int main(int argc, char** argv)
     } catch (const std::exception& e) {
         std::cerr << "ImageMagick: " << e.what() << std::endl;
         return 1;
+    }
+    // an sRGB profile described "\u00C9cran sRGB", with lcms, as ReadPSD reads profiles
+    {
+        cmsHPROFILE profile = cmsCreate_sRGBProfile();
+        cmsMLU* desc = cmsMLUalloc(nullptr, 1);
+        const bool ok = profile && desc && cmsMLUsetWide(desc, "en", "US", L"\u00C9cran sRGB") &&
+                        cmsWriteTag(profile, cmsSigProfileDescriptionTag, desc) &&
+                        cmsSaveProfileToFile(profile, (dir + "/sample_utf8.icc").c_str());
+        cmsMLUfree(desc);
+        cmsCloseProfile(profile);
+        if (!ok) {
+            std::cerr << "lcms: can't write sample_utf8.icc" << std::endl;
+            return 1;
+        }
     }
     // the samples of the render window test (tests/common/reader_window.cmake): their pixels differ along x
     // and y, unlike the vertical gradient, so that a window copied at the wrong offset shows;

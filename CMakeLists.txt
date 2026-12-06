@@ -594,10 +594,10 @@ endif()
     if(TARGET hostDemo)
         set(_samples "${CMAKE_CURRENT_BINARY_DIR}/hostdemo-samples")
         add_executable(make_samples tests/common/make_samples.cpp)
-        target_link_libraries(make_samples PRIVATE PkgConfig::MAGICK PkgConfig::ZIP)
+        target_link_libraries(make_samples PRIVATE PkgConfig::MAGICK PkgConfig::LCMS2 PkgConfig::ZIP)
         ofx_target_openmp(make_samples)
         set(_sample_files sample.png sample.psd sample.bmp sample.ora sample.kra sample.pdf sample.svg sample_hald.png
-            sample_xy.png sample_xy.psd sample_half.psd sample_xy.bmp sample_xy.ora sample_xy.kra sample_xy.pdf sample_big.ora sample_big.kra sample_offset.ora sample_noxy.ora sample_warning.bmp sample_cmap.pdf sample_layers.ora sample.wav
+            sample_xy.png sample_xy.psd sample_half.psd sample_xy.bmp sample_xy.ora sample_xy.kra sample_xy.pdf sample_big.ora sample_big.kra sample_offset.ora sample_noxy.ora sample_warning.bmp sample_cmap.pdf sample_layers.ora sample.wav sample_utf8.icc
             bad_nosize.kra bad_nosize.ora bad_hugecanvas.ora bad_hugexml.kra bad_hugexml.ora bad_hugepng.kra bad_hugepng.ora
             bad_corrupt.kra bad_corrupt.ora bad_corrupt.cdr bad_corrupt.bmp bad_corrupt.psd bad_corrupt.svg bad_empty.svg bad_pngbomb.kra bad_huge.svg
             fdo65220-2.cdr)
@@ -712,7 +712,7 @@ endif()
                 -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/render-checks -DSAMPLES=${_samples} -DREADPDF=${_readpdf}
                 -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache -DAUDIO=${BUILD_AUDIO} -DRICHTEXT=${RICHTEXT}
-                -DMAGICK_VERSION=${ARENA_MAGICK_VERSION} -DMAGICK_SEED=${ARENA_MAGICK_SEED}
+                -DMAGICK_VERSION=${ARENA_MAGICK_VERSION} -DMAGICK_SEED=${ARENA_MAGICK_SEED} -DLCMS2_VERSION=${LCMS2_VERSION}
                 -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/hostdemo/checks.cmake
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
             set_tests_properties(regression_render_checks PROPERTIES LABELS regression)
