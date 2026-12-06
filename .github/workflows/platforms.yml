@@ -250,6 +250,10 @@ jobs:
           persist-credentials: false
       - name: Install MacPorts
         uses: melusina-org/setup-macports@v1
+        with:
+          # its cache of /opt/local never saved (the ports install root-only files, which its tar can't
+          # read) and only printed a warning
+          cache: disable
       - name: Install MacPorts packages
         run: |
           # shellcheck disable=SC2086 # PORTS is a list of ports
@@ -268,7 +272,8 @@ jobs:
           export PATH=/opt/local/bin:/opt/local/sbin:$PATH
           c++ --version
           cmake --version
-          # OFX_DEPLOY_BUNDLES: osxDeploy.sh copies the MacPorts libraries into the bundle
+          # OFX_DEPLOY_BUNDLES: osxDeploy.sh copies the MacPorts libraries into the bundle. openfx then warns
+          # that the bundles won't load on macOS 14.0 (the target is the runner's macOS): expected here
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON \
             -DAUDIO=ON -DOFX_DEPLOY_BUNDLES=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
           # readpsd_layers (#74, #78) is registered only if CMake finds python3 with NumPy and magick or convert
