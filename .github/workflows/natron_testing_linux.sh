@@ -39,7 +39,7 @@ cmake --version | head -1
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DIM=7 -DAUDIO=ON \
     -DARENA_PYTHON3=/usr/bin/python3 -DARENA_MAGICK_TOOL="$magick/bin/magick" \
     -DCMAKE_INSTALL_PREFIX="$PWD/install"
-ctest --test-dir build -N -R '^readpsd_layers$' | grep -q 'Total Tests: 1$' ||
+grep -q 'Total Tests: 1$' <<<"$(ctest --test-dir build -N -R '^readpsd_layers$')" ||
     { echo "Error: no readpsd_layers test"; exit 1; }
 cmake --build build --parallel "$(nproc)"
 cmake --install build

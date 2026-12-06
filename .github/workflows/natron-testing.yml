@@ -40,9 +40,6 @@ env:
   # new bundled library without a licence file that Natron's bundled-libraries.txt doesn't list
   # fails its leg until Natron lists it and this pin is bumped
   NATRON_CI: c0aa1356aab16e39f381c71692592d037176cd56
-  # the plug-ins of Arena.ofx (with AudioCurve and ReadPDF): as ARENA_PLUGIN_COUNT in platforms.yml
-  # and _n_Arena in CMakeLists.txt, which a new plug-in changes too
-  ARENA_PLUGIN_COUNT: 43
 
 jobs:
   inputs:
@@ -196,7 +193,9 @@ jobs:
               libX11 libX11-xcb libXext libXrender libXi libXfixes libXrandr libXcursor libXinerama \
               libXcomposite libXdamage libXtst libSM libICE libxcb alsa-lib fontconfig dejavu-sans-fonts > /dev/null &&
             build/verify_plugin_loads install/OFX/Plugins/Arena.ofx.bundle/Contents/Linux-*/Arena.ofx' | tee load.txt
-          grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}$" load.txt
+          # the count of CMakeLists.txt's load_Arena test
+          count=$(sed -n 's/^ARENA_PLUGIN_COUNT:INTERNAL=\([0-9]*\).*/\1/p' build/CMakeCache.txt)
+          grep -q "^Num_plugins: ${count}$" load.txt
       - name: Make the zip
         run: |
           cd install/OFX/Plugins
@@ -293,6 +292,9 @@ jobs:
           set -eo pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DIM=7 -DAUDIO=ON -DBUILD_TESTING=ON \
             -DCMAKE_INSTALL_PREFIX="$PWD/install"
+          # readpsd_layers: registered only if CMake finds python3 with NumPy and magick, as natron_testing_linux.sh checks
+          grep -q 'Total Tests: 1[[:space:]]*$' <<<"$(ctest --test-dir build -N -R '^readpsd_layers$')" ||
+            { echo "::error::no readpsd_layers test (python3 with NumPy, or ImageMagick's magick, not found)"; exit 1; }
           cmake --build build --parallel 4
           cmake --install build
       - name: Tests (ctest)
@@ -345,7 +347,9 @@ jobs:
           # from another directory, and without the bundle on PATH: the DLLs are found through the
           # manifest of Arena.ofx only, as when Natron loads it
           (cd "$(cygpath -u "$RUNNER_TEMP")" && PATH=/c/Windows/System32 "$checker" "$ofx") | tee load.txt
-          grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}.\?$" load.txt
+          # the count of CMakeLists.txt's load_Arena test
+          count=$(sed -n 's/^ARENA_PLUGIN_COUNT:INTERNAL=\([0-9]*\).*/\1/p' build/CMakeCache.txt)
+          grep -q "^Num_plugins: ${count}.\?$" load.txt
       - name: Make the zip
         run: |
           set -eo pipefail
@@ -454,6 +458,9 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DIM=7 -DAUDIO=ON -DBUILD_TESTING=ON \
             -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
             -DOFX_DEPLOY_BUNDLES=ON -DOFX_DEPLOY_STRICT_MINOS=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
+          # readpsd_layers: registered only if CMake finds python3 with NumPy and magick, as natron_testing_linux.sh checks
+          grep -q 'Total Tests: 1[[:space:]]*$' <<<"$(ctest --test-dir build -N -R '^readpsd_layers$')" ||
+            { echo "::error::no readpsd_layers test (python3 with NumPy, or ImageMagick's magick, not found)"; exit 1; }
           cmake --build build --parallel 4
           cmake --install build
           df -h / | tee -a "$GITHUB_STEP_SUMMARY"
@@ -488,7 +495,9 @@ jobs:
           sudo mv /opt/local.off /opt/local
           cat load.txt
           [ "$rc" = 0 ]
-          grep -q "^Num_plugins: ${ARENA_PLUGIN_COUNT}$" load.txt
+          # the count of CMakeLists.txt's load_Arena test
+          count=$(sed -n 's/^ARENA_PLUGIN_COUNT:INTERNAL=\([0-9]*\).*/\1/p' build/CMakeCache.txt)
+          grep -q "^Num_plugins: ${count}$" load.txt
       - name: Make the zip
         run: |
           out=$PWD/out
