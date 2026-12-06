@@ -26,17 +26,27 @@ function(test_env _work _pluginpath _ocio)
   set(ENV{OCIO} "${_n}")
   native(_n "${_work}")
   set(ENV{HOME} "${_n}")
-  set(ENV{USERPROFILE} "${_n}")
 endfunction()
 
 # test_cache(<dir>): creates <dir> and puts the caches that would otherwise go to the home
-# directory there, e.g. fontconfig's (XDG_CACHE_HOME; LOCALAPPDATA on Windows). <dir> is either a
-# directory kept between runs (so that fontconfig doesn't rebuild its cache) or the work directory.
+# directory there, e.g. fontconfig's. <dir> is either a directory kept between runs (so that
+# fontconfig doesn't rebuild its cache) or the work directory. Elsewhere fontconfig's cache is in
+# XDG_CACHE_HOME. On Windows, fonts.conf asks for the local application data folder
+# (WINDOWSUSERFONTDIR, LOCAL_APPDATA_FONTCONFIG_CACHE, its first cache directory), which Windows
+# resolves as %USERPROFILE%\AppData\Local, not from LOCALAPPDATA, and which must exist: without
+# it, every fontconfig config load printed "SHGetFolderPathA failed" and "Cannot load config
+# file" (Text, TextOFX). So USERPROFILE is <dir> there, and has that folder; the plug-ins' home
+# files go to HOME, which stays in the work directory.
 function(test_cache _dir)
   file(MAKE_DIRECTORY "${_dir}")
   native(_n "${_dir}")
   set(ENV{XDG_CACHE_HOME} "${_n}")
   if(CMAKE_HOST_WIN32)
+    set(ENV{USERPROFILE} "${_n}")
+    file(MAKE_DIRECTORY "${_dir}/AppData/Local")
+    # ImageMagick looks for its user config (policy.xml, type.xml) and modules in
+    # %LOCALAPPDATA%\ImageMagick: keep that in the test cache too, not the user's
+    native(_n "${_dir}/AppData/Local")
     set(ENV{LOCALAPPDATA} "${_n}")
   endif()
 endfunction()
