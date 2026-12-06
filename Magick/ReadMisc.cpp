@@ -61,6 +61,38 @@ private:
     virtual bool guessParamsFromFilename(const std::string& filename, std::string *colorspace, OFX::PreMultiplicationEnum *filePremult, OFX::PixelComponentEnum *components, int *componentCount) OVERRIDE FINAL;
 };
 
+// Read (or ping) the file into image. Return false, with the message in *error, on an
+// ImageMagick error (#276), and for no file or an empty image (#129). Magick++ throws warnings
+// after the image was read: keep it (#280).
+static bool
+magickReadImage(Magick::Image& image, const std::string& filename, bool ping, std::string* error)
+{
+    assert(error);
+    if (!filename.empty()) {
+        try {
+            if (ping) {
+                image.ping(filename);
+            } else {
+                image.read(filename);
+            }
+        }
+        catch(const Magick::Warning &warning) {
+            #ifdef DEBUG
+            std::cout << warning.what() << std::endl;
+            #endif
+        }
+        catch(const Magick::Exception &e) {
+            *error = std::string("Unable to read image: ") + e.what();
+            return false;
+        }
+    }
+    if (image.columns() == 0 || image.rows() == 0) {
+        *error = "Unable to read image";
+        return false;
+    }
+    return true;
+}
+
 ReadMiscPlugin::ReadMiscPlugin(OfxImageEffectHandle handle, const std::vector<std::string>& extensions)
 : GenericReaderPlugin(handle, extensions, kSupportsRGBA, kSupportsRGB, kSupportsXY, kSupportsAlpha, kSupportsTiles, kIsMultiPlanar)
 {
@@ -100,48 +132,31 @@ ReadMiscPlugin::decode(const std::string& filename,
         #endif
         image.backgroundColor("none"); // must be set to avoid bg
     }
-    if (!filename.empty()) {
-        try {
-            image.read(filename);
-        }
-        catch(const Magick::Warning &warning) {
-            // Magick++ throws warnings after the image was read: keep it
-            #ifdef DEBUG
-            std::cout << warning.what() << std::endl;
-            #endif
-        }
-        catch(const Magick::Exception &error) {
-            // an ImageMagick error: report it, as getFrameBounds() does (#276)
-            setPersistentMessage(OFX::Message::eMessageError, "", std::string("Unable to read image: ") + error.what());
-            OFX::throwSuiteStatusException(kOfxStatErrFormat);
-        }
-    }
-    if (image.columns()>0 && image.rows()>0) {
-        // No alpha in the file: force an opaque alpha channel. Some coders
-        // (e.g. PCX in ImageMagick 6) fill the canvas with backgroundColor
-        // ("none", transparent) and do not write alpha when the image has none,
-        // so exporting "A" gave 0 and GenericReader's premultiplication made the
-        // image black (#14).
-#if MagickLibVersion >= 0x700
-        if (!image.alpha()) {
-            image.alpha(true);
-        }
-#else
-        if (!image.matte()) {
-            image.matte(true);
-        }
-#endif
-        image.flip();
-        // the frame bounds are (0,0,columns,rows), so after flip() the pixel (x,y) of the
-        // Magick image is the OFX pixel (x,y). pixelData has the given bounds and rowBytes.
-        PackedImage::PackedDst dstPixels(pixelData, bounds, rowBytes, 4, renderWindow);
-        image.write(renderWindow.x1,renderWindow.y1,renderWindow.x2 - renderWindow.x1,renderWindow.y2 - renderWindow.y1,"RGBA",Magick::FloatPixel,dstPixels.data());
-        dstPixels.commit();
-    }
-    else {
-        setPersistentMessage(OFX::Message::eMessageError, "", "Unable to read image");
+    std::string error;
+    if (!magickReadImage(image, filename, false, &error)) {
+        setPersistentMessage(OFX::Message::eMessageError, "", error);
         OFX::throwSuiteStatusException(kOfxStatErrFormat);
     }
+    // No alpha in the file: force an opaque alpha channel. Some coders
+    // (e.g. PCX in ImageMagick 6) fill the canvas with backgroundColor
+    // ("none", transparent) and do not write alpha when the image has none,
+    // so exporting "A" gave 0 and GenericReader's premultiplication made the
+    // image black (#14).
+#if MagickLibVersion >= 0x700
+    if (!image.alpha()) {
+        image.alpha(true);
+    }
+#else
+    if (!image.matte()) {
+        image.matte(true);
+    }
+#endif
+    image.flip();
+    // the frame bounds are (0,0,columns,rows), so after flip() the pixel (x,y) of the
+    // Magick image is the OFX pixel (x,y). pixelData has the given bounds and rowBytes.
+    PackedImage::PackedDst dstPixels(pixelData, bounds, rowBytes, 4, renderWindow);
+    image.write(renderWindow.x1,renderWindow.y1,renderWindow.x2 - renderWindow.x1,renderWindow.y2 - renderWindow.y1,"RGBA",Magick::FloatPixel,dstPixels.data());
+    dstPixels.commit();
 }
 
 bool ReadMiscPlugin::getFrameBounds(const std::string& filename,
@@ -158,29 +173,11 @@ bool ReadMiscPlugin::getFrameBounds(const std::string& filename,
 
     MagickThreads threads;
     Magick::Image image;
-    if (!filename.empty()) {
-        try {
-            image.ping(filename);
-        }
-        catch(const Magick::Warning &warning) {
-            // Magick++ throws warnings after the image was pinged: keep it, as decode() does (#280)
-            #ifdef DEBUG
-            std::cout << warning.what() << std::endl;
-            #endif
-        }
-        catch(const Magick::Exception &e) {
-            // an ImageMagick error: GenericReader reports it, as for guessParamsFromFilename() (#276)
-            if (error) {
-                *error = std::string("Unable to read image: ") + e.what();
-            }
-            return false;
-        }
-    }
-    if (image.columns() == 0 || image.rows() == 0) {
-        // no file, or an empty image: report it, instead of returning true with the bounds
-        // unset, from which GenericReader made a garbage RoD (#129)
+    // GenericReader reports the error; on false, it doesn't use the bounds (#129)
+    std::string message;
+    if (!magickReadImage(image, filename, true, &message)) {
         if (error) {
-            *error = "Unable to read image";
+            *error = message;
         }
         return false;
     }
@@ -213,23 +210,12 @@ bool ReadMiscPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
 
     MagickThreads threads;
     Magick::Image image;
-    try {
-        image.ping(filename);
-    }
-    catch(Magick::Warning &warning) { // ignore since warns interupt render
-        #ifdef DEBUG
-        std::cout << warning.what() << std::endl;
-        #endif
-    }
-    catch(const Magick::Exception &error) {
-        // an ImageMagick error (e.g. a corrupt file): report it, instead of letting it fail the
-        // host's action without a message (#276)
-        setPersistentMessage(OFX::Message::eMessageError, "", std::string("Unable to read image: ") + error.what());
+    std::string error;
+    if (!magickReadImage(image, filename, true, &error)) {
+        // GenericReader expects false "in case of error" (GenericReader.h), not an exception:
+        // report the error, instead of failing the host's action without a message (#276)
+        setPersistentMessage(OFX::Message::eMessageError, "", error);
         return false;
-    }
-    if (image.columns()==0 && image.rows()==0) {
-        setPersistentMessage(OFX::Message::eMessageError, "", "Unable to read image");
-        OFX::throwSuiteStatusException(kOfxStatErrFormat);
     }
 
     *components = OFX::ePixelComponentRGBA;
