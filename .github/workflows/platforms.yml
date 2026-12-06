@@ -69,7 +69,7 @@ jobs:
             -DCMAKE_INSTALL_PREFIX="$PWD/install"
           # readpsd_layers (#74, #78) is registered only if CMake finds python3 with NumPy and magick or convert
           # (CMakeLists.txt): fail if a runner package change dropped it, as natron_testing_linux.sh does
-          ctest --test-dir build -N -R '^readpsd_layers$' | grep -q 'Total Tests: 1[[:space:]]*$' ||
+          grep -q 'Total Tests: 1[[:space:]]*$' <<<"$(ctest --test-dir build -N -R '^readpsd_layers$')" ||
             { echo "::error::no readpsd_layers test (python3 with NumPy, or ImageMagick's magick or convert, not found)"; exit 1; }
           cmake --build build --parallel 4
           cmake --install build
@@ -154,7 +154,7 @@ jobs:
             -DBUILD_TESTING=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
           # readpsd_layers (#74, #78) is registered only if CMake finds python3 with NumPy and magick or convert
           # (CMakeLists.txt): fail if a runner package change dropped it, as natron_testing_linux.sh does
-          ctest --test-dir build -N -R '^readpsd_layers$' | grep -q 'Total Tests: 1[[:space:]]*$' ||
+          grep -q 'Total Tests: 1[[:space:]]*$' <<<"$(ctest --test-dir build -N -R '^readpsd_layers$')" ||
             { echo "::error::no readpsd_layers test (python3 with NumPy, or ImageMagick's magick or convert, not found)"; exit 1; }
           cmake --build build --parallel 4
           cmake --install build
@@ -240,6 +240,7 @@ jobs:
         uses: melusina-org/setup-macports@v1
       - name: Install MacPorts packages
         run: |
+          # shellcheck disable=SC2086 # PORTS is a list of ports
           sudo port -N install $PORTS
           sudo port select --set python3 python313
           # same fix as in Natron's INSTALL_MACOS.md
@@ -260,7 +261,7 @@ jobs:
             -DOFX_DEPLOY_BUNDLES=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
           # readpsd_layers (#74, #78) is registered only if CMake finds python3 with NumPy and magick or convert
           # (CMakeLists.txt): fail if a runner package change dropped it, as natron_testing_linux.sh does
-          ctest --test-dir build -N -R '^readpsd_layers$' | grep -q 'Total Tests: 1[[:space:]]*$' ||
+          grep -q 'Total Tests: 1[[:space:]]*$' <<<"$(ctest --test-dir build -N -R '^readpsd_layers$')" ||
             { echo "::error::no readpsd_layers test (python3 with NumPy, or ImageMagick's magick or convert, not found)"; exit 1; }
           cmake --build build --parallel 4
           cmake --install build
