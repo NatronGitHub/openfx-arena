@@ -278,7 +278,7 @@ void RichTextPlugin::render(const RenderArguments &args)
 }
 
 void RichTextPlugin::changedParam(const InstanceChangedArgs &args,
-                                  const std::string &paramName)
+                                  const std::string &/*paramName*/)
 {
     clearPersistentMessage();
     if (!kSupportsRenderScale &&
