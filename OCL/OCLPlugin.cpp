@@ -17,8 +17,8 @@
 */
 
 #include "OCLPlugin.h"
+#include "ReadFile.h" // Arena::readFileUtf8
 
-#include <fstream>
 #include <iostream>
 #include <sstream>
 
@@ -113,14 +113,8 @@ OCLPluginHelperBase::buildProgram(bool context, const std::string& kernelString,
         kSourcePath.append("/Contents/Resources/");
         kSourcePath.append(_plugin);
         kSourcePath.append(".cl");
-        std::ifstream f;
-        f.open(kSourcePath.c_str());
-        std::ostringstream s;
-        s << f.rdbuf();
-        f.close();
-        if (!s.str().empty()) {
-            kSource = s.str();
-        } else {
+        // the bundle path is UTF-8: readFileUtf8, not std::ifstream (#352)
+        if (!Arena::readFileUtf8(kSourcePath, "r", &kSource) || kSource.empty()) {
             return "Failed to read OpenCL kernel " + kSourcePath;
         }
     }

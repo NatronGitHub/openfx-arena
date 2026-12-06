@@ -18,7 +18,8 @@
 
 #include "MagickCommon.h"
 #include "PackedImage.h"
-#include "ReadHandles.h" // Arena::FilePtr
+#include "ReadFile.h" // Arena::FilePtr
+#include "ofxsFileOpen.h" // OFX::fopen_utf8
 
 #include <iostream>
 #include <string>

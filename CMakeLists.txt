@@ -511,10 +511,11 @@ if(OCL)
     set(OFX_PLUGIN_BUILD_DIR "${OFX_PLUGIN_BUILD_DIR}-OCL")
     add_ofx_plugin(OCL INFO_PLIST OCL/Info.plist SOURCES ${_ocl_sources})
     unset(OFX_PLUGIN_BUILD_DIR) # back to the cache variable
-    # SupportExt's include directories only: ofxsTransformInteractCustom.cpp uses the
-    # kParamTransform3x3Invert macro of ofxsTransform3x3.h, not its code
-    supportext_add_sources(OCL)
-    target_include_directories(OCL PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/OCL")
+    # SupportExt's include directories (ofxsTransformInteractCustom.cpp uses the
+    # kParamTransform3x3Invert macro of ofxsTransform3x3.h, not its code), and FILEOPEN for
+    # Magick/ReadFile.h (OCLPlugin.cpp reads the kernels)
+    supportext_add_sources(OCL COMPONENTS FILEOPEN)
+    target_include_directories(OCL PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/OCL" "${CMAKE_CURRENT_SOURCE_DIR}/Magick")
     target_link_libraries(OCL PRIVATE openfx::Support OpenCL::OpenCL)
     # ofxsTransformInteractCustom.cpp draws with OpenGL through the V1 overlay entry (OverlayDraw)
     find_package(OpenGL REQUIRED)
