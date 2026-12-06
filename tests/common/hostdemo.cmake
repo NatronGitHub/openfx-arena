@@ -6,7 +6,7 @@
 #
 #   cmake -DHOSTDEMO=<hostDemo> -DVERIFY=<verify_plugin_loads> -DBINARY=<bundle>/Contents/<arch>/<name>.ofx
 #         -DLIST=<list.txt> -DSAMPLES=<dir> -DWORK=<dir> [-DCACHE=<dir>] [-DOFX14=ON]
-#         [-DKEEP_LOADED=ON] [-DPARTIAL=ON] -P hostdemo.cmake
+#         [-DKEEP_LOADED=ON] [-DPARTIAL=ON] [-DABSENT=<id>,...] -P hostdemo.cmake
 #
 # OFX14=ON runs hostDemo with --ofx14, as an OFX 1.4 host (only the OFX 1.4 host properties
 # and suites, no OfxSetHost, no StrChoice or Bytes params, one view), to check that every
@@ -22,6 +22,10 @@
 #
 # PARTIAL=ON renders only the plug-ins that the list mentions (a regression list,
 # tests/regression/hostdemo): the others are not a failure, and each ok line shows its arguments.
+#
+# A list line that matches no plug-in of the bundle is a failure (a typo, or a major version that
+# the bundle no longer has; #360), unless its identifier is in ABSENT: the plug-ins that this build
+# leaves out (e.g. ReadPDF without OFX_LICENSE=GPL).
 #
 # WORK is wiped at each run; CACHE (default: WORK-cache) is not: it holds the caches that
 # would otherwise go to the home directory, e.g. fontconfig's.
@@ -92,6 +96,7 @@ test_cache("${CACHE}")
 set(_ok 0)
 set(_skipped 0)
 set(_failed "")
+set(_used "") # the list lines that match a plug-in
 foreach(_p IN LISTS _plugins)
   string(REGEX REPLACE "^plugin\\[[0-9]+\\] : ([^ ]+) v([0-9]+)$" "\\1;\\2" _idv "${_p}")
   list(GET _idv 0 _id)
@@ -106,6 +111,7 @@ foreach(_p IN LISTS _plugins)
       list(APPEND _matched "${_e}")
     endif()
   endforeach()
+  list(APPEND _used ${_matched})
   if(NOT _matched)
     if(PARTIAL)
       continue()
@@ -180,6 +186,14 @@ foreach(_p IN LISTS _plugins)
       list(APPEND _failed "${_id}v${_major}")
     endif()
   endforeach()
+endforeach()
+string(REPLACE "," ";" _absent "${ABSENT}")
+foreach(_e IN LISTS _entries)
+  string(REGEX REPLACE "^(skip )?([^ ]+).*$" "\\2" _eid "${_e}")
+  if(NOT _e IN_LIST _used AND NOT _eid IN_LIST _absent)
+    message("FAIL ${_e}: no plug-in of the bundle matches this line of ${LIST}")
+    list(APPEND _failed "${_eid}")
+  endif()
 endforeach()
 # the ERROR lines of a debug build's property validation
 check_error_logs("${WORK}" _bad)

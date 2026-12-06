@@ -10,9 +10,9 @@
 # @SAMPLES@ is the directory of the sample files (make_samples.cpp, sample.svg, fdo65220-2.cdr).
 # Text and the readers are rendered in the general context; AudioCurve and RichText have only the
 # generator context (hostDemo -c generator, NatronGitHub/openfx#484, #352).
-# A plug-in that the build leaves out of the bundle (AudioCurve without sox, ReadPDF with
-# OFX_LICENSE=COMMERCIAL, RichText without RICHTEXT=ON) is not listed by the load test, so its
-# lines are not used.
+# A line that matches no plug-in of the bundle fails the test, unless the build leaves its plug-in
+# out (AudioCurve without sox, ReadPDF with OFX_LICENSE=COMMERCIAL, RichText without RICHTEXT=ON,
+# Sketch, Polaroid and Edges with LEGACYIM=ON: hostdemo.cmake's ABSENT); such lines are not used.
 net.fxarena.openfx.Text 7 general
 net.fxarena.openfx.Text 6 general
 # a CorelDRAW X5 drawing from LibreOffice's libcdr tests (tests/functional/readcdr/PROVENANCE.md)
