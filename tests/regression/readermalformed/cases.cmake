@@ -1,5 +1,6 @@
 # The cases of reader_malformed (tests/common/reader_malformed.cmake, which defines fails()): the
-# readers on malformed or missing files, each a past bug (the issue is given with each file).
+# readers on malformed or missing files, each a past bug. Each case names its issue, or the pull
+# request that fixed it when the bug was found there and has no issue.
 # fails(<identifier> <major> <file> <regex of the expected message> [hostDemo arguments...])
 # The bad_ files, which make_samples.cpp writes:
 # - bad_nosize.kra/.ora: no image size in the XML. getFrameBounds() returned true with the bounds
@@ -43,7 +44,7 @@ if(READPDF)
   fails(fr.inria.openfx.ReadPDF 1 missing.pdf "Cannot load frame|No filename")
 endif()
 # ReadPSD: guessParamsFromFilename() threw on a file it couldn't read, instead of returning false
-# as GenericReader expects
+# as GenericReader expects (PR #362)
 fails(net.fxarena.openfx.ReadPSD 2 bad_corrupt.psd "Unable to read image")
 # ReadSVG and ReadPSD threw while the file was set, on a file they can't read or find, so the
 # host's parameter change failed (PR #362)
