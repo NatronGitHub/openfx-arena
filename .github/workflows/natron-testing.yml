@@ -64,7 +64,7 @@ env:
   # jobs. The licence lists stay at this commit while the SDKs and MSYS2 packages roll forward: a
   # new bundled library without a licence file that Natron's bundled-libraries.txt doesn't list
   # fails its leg until Natron lists it and this pin is bumped
-  NATRON_CI: c0aa1356aab16e39f381c71692592d037176cd56
+  NATRON_CI: e9e396d0ae98ff004a79a24b670f8969895f37fd
 
 jobs:
   inputs:
@@ -130,8 +130,8 @@ jobs:
           # Windows: the package repository that Natron's build pins (install_natron_pacman_repo.sh
           # fails if it isn't published)
           echo "sdk.windows-ucrt64=natron_package_repo-$(cat natron-ci/tools/MINGW-packages/windows_pacman_repo_version.txt)" >> key.txt
-          # the inputs of the build key (#2156): this commit, its submodules, the SDKs, this
-          # workflow and its scripts (the key job computes and records the key)
+          # the inputs of the build key (NatronGitHub/Natron#2156): this commit, its submodules, the
+          # SDKs, this workflow and its scripts (the key job computes and records the key)
           echo "workflow=$(cat .github/workflows/natron-testing.yml .github/workflows/natron_testing_*.sh | git hash-object --stdin)" >> key.txt
           { echo "linux=$linux"; echo "macos=$macos"
             # <branch>-<OS>-<arch>-<build id>: the UTC date of the build and the commit
@@ -143,9 +143,9 @@ jobs:
     needs: inputs
     # read-only: the build key, recorded as the weekly-key artifact on every run. Its unchanged
     # output is not used: every job here is rolling (see above), so no weekly run is skipped
-    uses: NatronGitHub/Natron/.github/workflows/weekly_key.yml@c0aa1356aab16e39f381c71692592d037176cd56
+    uses: NatronGitHub/Natron/.github/workflows/weekly_key.yml@e9e396d0ae98ff004a79a24b670f8969895f37fd
     with:
-      script_ref: c0aa1356aab16e39f381c71692592d037176cd56
+      script_ref: e9e396d0ae98ff004a79a24b670f8969895f37fd
       tag: natron_testing
       # the same as the publish job's
       pattern: >-
@@ -578,11 +578,11 @@ jobs:
     # master only; the bundles whose tests passed (a job that failed or was skipped uploaded
     # nothing, and its assets on natron_testing stay as they are)
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.inputs.result == 'success' && needs.key.result == 'success' }}
-    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@c0aa1356aab16e39f381c71692592d037176cd56
+    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@e9e396d0ae98ff004a79a24b670f8969895f37fd
     permissions:
       contents: write
     with:
-      script_ref: c0aa1356aab16e39f381c71692592d037176cd56
+      script_ref: e9e396d0ae98ff004a79a24b670f8969895f37fd
       tag: natron_testing
       pattern: >-
         openfx-arena-master-Linux-x86_64- openfx-arena-master-Linux-aarch64- openfx-arena-master-Windows-x86_64-
