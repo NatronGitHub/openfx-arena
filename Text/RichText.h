@@ -143,9 +143,6 @@ public:
         RichTextColor backgroundColor;
     };
 
-    /** @brief file exists? */
-    static bool fileExists(const std::string &str);
-
     /** @brief extract string from start to end */
     static const std::string extract(const std::string &str,
                                      const std::string &start,

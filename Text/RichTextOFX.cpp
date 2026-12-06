@@ -19,6 +19,7 @@
 #include "RichText.h"
 #include "PackedImage.h"
 #include "ofxsImageEffect.h"
+#include "ofxsFileOpen.h" // OFX::exists_utf8
 
 #include <iostream>
 #include <stdlib.h>
@@ -142,7 +143,7 @@ RichTextPlugin::RichTextPlugin(OfxImageEffectHandle handle)
     // the bundled fonts.conf) and races with getenv() on host threads.
     std::string fontConf = ofxPath;
     fontConf.append("/Contents/Resources/fonts/fonts.conf");
-    if (RichText::fileExists(fontConf)) {
+    if (OFX::exists_utf8(fontConf.c_str())) {
         _fc = FcConfigCreate();
         if (_fc &&
             (!FcConfigParseAndLoad(_fc, (const FcChar8*)fontConf.c_str(), FcTrue) ||

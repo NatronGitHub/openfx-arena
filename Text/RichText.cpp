@@ -18,7 +18,6 @@
 
 #include "RichText.h"
 #include "ReadFile.h" // Arena::readFileUtf8
-#include "ofxsFileOpen.h"
 
 #include <iostream>
 #include <sstream>
@@ -29,12 +28,6 @@
 #include <cstring>
 #include <memory>
 #include <stdexcept>
-
-// the file params are UTF-8, which stat() doesn't take on Windows (#352)
-bool RichText::fileExists(const std::string &str)
-{
-    return OFX::exists_utf8(str.c_str());
-}
 
 const std::string RichText::extract(const std::string &str,
                                     const std::string &start,
