@@ -1,6 +1,6 @@
 # OpenFX-Arena [![GPL2 License](http://img.shields.io/:license-gpl2-blue.svg?style=flat-square)](https://github.com/NatronGitHub/openfx-arena/blob/master/LICENSE) [![Open Hub](https://www.openhub.net/p/openfx-arena/widgets/project_thin_badge?format=gif&ref=Thin+badge)](https://www.openhub.net/p/openfx-arena?ref=Thin+badge) [![Continuous Integration tests](https://github.com/NatronGitHub/openfx-arena/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/NatronGitHub/openfx-arena/actions/workflows/ci.yml) [![Extended builds](https://github.com/NatronGitHub/openfx-arena/actions/workflows/extended.yml/badge.svg?branch=master)](https://github.com/NatronGitHub/openfx-arena/actions/workflows/extended.yml)
 
-A set of [OpenFX](http://openfx.sf.net) plugins designed for [Natron](https://natrongithub.github.io/).
+A set of [OpenFX](https://openeffects.org) plugins designed for [Natron](https://natrongithub.github.io/).
 
 ## Plugins
 
@@ -30,7 +30,7 @@ A set of [OpenFX](http://openfx.sf.net) plugins designed for [Natron](https://na
  * Morphology
  * AudioCurve
 
-Optional *(must be built manually)*:
+Not shipped, built in bundles of their own with a CMake option (below): the OpenCL plug-ins share ``OCL.ofx.bundle`` (``-DOCL=ON``), and HaldCLUT is in ``HaldCLUT.ofx.bundle`` (``-DHALDCLUT=ON``):
 
  * Bulge (OCL)
  * Ripple (OCL)
@@ -42,7 +42,7 @@ Optional *(must be built manually)*:
  * CLFilter (OCL)
  * HaldCLUT *(similar plugin also included in openfx-gmic)*
 
-Experimental:
+Experimental, not shipped, added to ``Arena.ofx`` with ``-DRICHTEXT=ON``:
 
  * RichText *(requires modifications to Natron)*
 
@@ -63,6 +63,8 @@ Experimental:
  * OpenCL 1.2 compatible hardware and drivers *(for optional OCL plugins)*
  * libcurl *(for optional HaldCLUT plugin)*
  * libsox *(AudioCurve)*
+ * expat *(the tests, ``-DBUILD_TESTING=ON``: openfx's hostDemo)*
+ * Python 3.6 or later with NumPy, and ImageMagick's ``magick`` or ``convert`` *(the ReadPSD layer test; without them, the configure leaves that test out)*
 
 ## Notes
 
@@ -78,7 +80,7 @@ git submodule update -i --recursive
 
 ### CMake
 
-CMake is the only build. This builds one OFX plug-in bundle, *Arena.ofx* (the plug-ins of the official Natron bundle), with CMake 3.21 or later, out of tree. It is assembled in ``build/Plugins``, and installed into ``PLUGIN_INSTALLDIR``: ``OFX/Plugins`` by default, e.g. ``/usr/OFX/Plugins/Arena.ofx.bundle`` with the prefix ``/usr``. A relative ``-DPLUGIN_INSTALLDIR`` is relative to ``CMAKE_INSTALL_PREFIX``; ``-DPLUGIN_INSTALLDIR=.`` gives the previous layout, with the bundle directly in ``CMAKE_INSTALL_PREFIX`` (e.g. ``-DCMAKE_INSTALL_PREFIX=/usr/OFX/Plugins``).
+CMake is the only build. This builds one OFX plug-in bundle, *Arena.ofx* (the plug-ins of the official Natron bundle), with CMake 3.21 or later, out of tree. It is assembled in ``build/Plugins``, and installed into ``PLUGIN_INSTALLDIR``: ``OFX/Plugins`` by default, e.g. ``/usr/OFX/Plugins/Arena.ofx.bundle`` with the prefix ``/usr``. A relative ``-DPLUGIN_INSTALLDIR`` is relative to ``CMAKE_INSTALL_PREFIX``; ``-DPLUGIN_INSTALLDIR=.`` gives the previous layout, with the bundle directly in ``CMAKE_INSTALL_PREFIX`` (e.g. ``-DCMAKE_INSTALL_PREFIX=/usr/OFX/Plugins``). ``cmake -S Text -B <build dir>`` builds the Text plug-in (and RichText, ``-DRICHTEXT=ON``) alone, in ``Text.ofx.bundle``, for a host that needs only Text (not shipped).
 
 ```
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
@@ -91,7 +93,7 @@ For an IDE, let CMake generate the project instead of maintaining one: e.g. ``cm
 Options:
 
   * ``-DAUDIO=AUTO|ON|OFF``: ``AudioCurve``; ``AUTO``, the default, builds it if pkg-config finds sox
-  * ``-DRICHTEXT=ON``: Enable ``RichText`` *(WIP, only for developers)*
+  * ``-DRICHTEXT=ON``: add the experimental ``RichText`` to ``Arena.ofx`` *(only for developers)*
   * ``-DOFX_LICENSE=COMMERCIAL``: leave out ``ReadPDF`` and poppler
   * ``-DLEGACYIM=ON``: old ImageMagick, without ``Sketch``, ``Polaroid`` and ``Edges``
   * ``-DIM=68``: ImageMagick 6.8: build ``Texture`` without the random seed. ``-DIM=7``: with MinGW, also link ``oleaut32``; elsewhere it has no effect, the ImageMagick version is detected at compile time.
