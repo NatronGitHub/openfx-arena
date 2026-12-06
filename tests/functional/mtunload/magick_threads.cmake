@@ -6,29 +6,27 @@
 # mt_unload --interactive renders sequentially, then interactively, and fails unless only the
 # interactive render started ImageMagick's OpenMP threads. That MAGICK_THREAD_LIMIT overrides the
 # guard is checked by cases.cmake: its renders are sequential, and leave OpenMP threads behind.
-# On Linux only (#299): MSYS2's and MacPorts' ImageMagick run these loops on 2 threads at most, so
-# the interactive render adds only 1 thread on Windows and macOS, while the process's thread count
-# moves on Windows by up to about 4 between runs, for reasons unrelated to OpenMP: the check would
-# pass or fail by chance there.
+# The renders are on an image big enough for ImageMagick to use the whole OpenMP team
+# (_magick_size, mt_unload.cmake), so that the interactive render adds 7 threads: with PAL SD
+# images it added 1 (ImageMagick 7.1.2-32 and later run them on 2 threads), within the noise of
+# the process's thread count on Windows, and the check was Linux only (#299).
 # check(<identifier> <major> <context> [name=value...])
 if(NOT MAGICK_OPENMP)
   message("note: ImageMagick has no OpenMP, so it runs on one thread whatever the render: the MagickThreads check is skipped")
-elseif(_magick_one_thread)
-  message("skipped: the MagickThreads check: ${_magick_one_thread}")
-elseif(NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
-  message("note: outside Linux, the interactive render adds only 1 thread, within the noise of the process's thread count: the MagickThreads check is skipped (#299)")
 else()
   unset(ENV{MAGICK_THREAD_LIMIT}) # it bypasses the guard
-  # 8 threads (the host's CPU count and OpenMP's), so that the OpenMP threads that the interactive
-  # render adds (7 where ImageMagick uses the whole team, as on Linux CI, which leaves 4 threads
-  # with 4) are clearly more than the threads that come and go.
+  # 8 threads (the host's CPU count and OpenMP's), so that the 7 OpenMP threads that the
+  # interactive render adds are clearly more than the threads that come and go, and at least 8
+  # threads must be left after it
   set(_threads ${THREADS})
   set(THREADS 8)
   set(ENV{OMP_NUM_THREADS} 8)
-  set(_opts --interactive)
+  set(_min 8)
+  set(_opts --interactive --size ${_magick_size})
   check(net.fxarena.openfx.Charcoal 3 filter) # its own render()
   check(net.fxarena.openfx.Swirl 3 filter) # MagickPluginHelper
   set(_opts "")
+  set(_min 1)
   set(THREADS ${_threads})
   set(ENV{OMP_NUM_THREADS} "${THREADS}")
   set(ENV{MAGICK_THREAD_LIMIT} "${THREADS}")

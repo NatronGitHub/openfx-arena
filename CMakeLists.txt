@@ -223,7 +223,7 @@ endforeach()
 message(STATUS "ImageMagick with OpenMP: ${ARENA_MAGICK_OPENMP}")
 # ARENA_MAGICK_VERSION: ImageMagick 7's version with its patch level (MagickCore/version.h, e.g.
 # 7.1.2-18; pkg-config says only 7.1.2), empty if not found, for the tests that check what some
-# ImageMagick releases do differently (tests/common/mt_unload.cmake, tests/regression/hostdemo/checks.cmake)
+# ImageMagick releases do differently (tests/regression/hostdemo/checks.cmake)
 set(ARENA_MAGICK_VERSION "")
 find_file(_magick_version_h MagickCore/version.h PATHS ${MAGICK_INCLUDE_DIRS} NO_DEFAULT_PATH NO_CACHE)
 if(_magick_version_h)
@@ -616,6 +616,20 @@ endif()
             VERBATIM)
         # hostDemo is in openfx's EXCLUDE_FROM_ALL directory: build it with the tests
         add_custom_target(hostdemo_test ALL DEPENDS ${_sample_files} hostDemo)
+        # the plug-ins of the lists that this build leaves out (hostdemo.cmake's ABSENT)
+        set(_absent_Arena "")
+        if(NOT BUILD_AUDIO)
+            list(APPEND _absent_Arena net.fxarena.openfx.AudioCurve)
+        endif()
+        if(NOT OFX_LICENSE STREQUAL "GPL")
+            list(APPEND _absent_Arena fr.inria.openfx.ReadPDF)
+        endif()
+        if(NOT RICHTEXT)
+            list(APPEND _absent_Arena net.fxarena.openfx.RichText)
+        endif()
+        if(LEGACYIM)
+            list(APPEND _absent_Arena net.fxarena.openfx.Sketch net.fxarena.openfx.Polaroid net.fxarena.openfx.Edges)
+        endif()
         # each bundle's list in tests/functional/hostdemo (every plug-in, each major version), and
         # its regression list in tests/regression/hostdemo if it has one (PARTIAL: only the
         # plug-ins it lists), each in three modes:
@@ -629,6 +643,7 @@ endif()
         foreach(_t Arena HaldCLUT OCL)
             if(TARGET ${_t})
                 string(TOLOWER "${_t}" _list)
+                list(JOIN _absent_${_t} "," _absent)
                 foreach(_kind functional regression)
                     set(_file "${CMAKE_CURRENT_SOURCE_DIR}/tests/${_kind}/hostdemo/${_list}.txt")
                     # a bundle may have no regression list; its functional list is required: a
@@ -667,7 +682,7 @@ endif()
                             -DBINARY=$<TARGET_FILE:${_t}> -DLIST=${_file}
                             -DSAMPLES=${_samples} -DWORK=${_work}${_wsuffix}
                             -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache
-                            -DOFX14=${_ofx14} -DKEEP_LOADED=${_keep} -DPARTIAL=${_partial}
+                            -DOFX14=${_ofx14} -DKEEP_LOADED=${_keep} -DPARTIAL=${_partial} -DABSENT=${_absent}
                             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/hostdemo.cmake")
                         set_tests_properties(${_name}${_suffix} PROPERTIES LABELS ${_kind})
                     endforeach()
@@ -771,8 +786,8 @@ endif()
             # on Windows, an 8 MB main-thread stack, as reader_window
             ofx_host_stack(mt_unload)
             add_test(NAME render_Arena_mt_unload COMMAND "${CMAKE_COMMAND}"
-                -DMT_UNLOAD=$<TARGET_FILE:mt_unload> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR} -DREADPDF=${_readpdf}
-                -DMAGICK_OPENMP=${ARENA_MAGICK_OPENMP} -DMAGICK_VERSION=${ARENA_MAGICK_VERSION}
+                -DMT_UNLOAD=$<TARGET_FILE:mt_unload> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR} -DREADPDF=${_readpdf} -DLEGACYIM=${LEGACYIM}
+                -DMAGICK_OPENMP=${ARENA_MAGICK_OPENMP}
                 -DSAMPLES=${_samples} -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/mt-unload
                 -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache
