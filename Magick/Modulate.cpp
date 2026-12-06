@@ -83,12 +83,10 @@ ModulatePlugin::ModulatePlugin(OfxImageEffectHandle handle, bool unpremultSrc)
 , dstClip_(NULL)
 , srcClip_(NULL)
 {
-    magickInitialize();
     dstClip_ = fetchClip(kOfxImageEffectOutputClipName);
     assert(dstClip_ && dstClip_->getPixelComponents() == OFX::ePixelComponentRGBA);
     srcClip_ = fetchClip(kOfxImageEffectSimpleSourceClipName);
-    // unconnected outside render, even if mandatory: its components are then None
-    assert(srcClip_ && (!srcClip_->isConnected() || srcClip_->getPixelComponents() == OFX::ePixelComponentRGBA));
+    assert(magickSourceIsRGBA(srcClip_));
 
     brightness_ = fetchDoubleParam(kParamBrightness);
     hue_ = fetchDoubleParam(kParamHue);
@@ -288,15 +286,7 @@ void ModulatePluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDesc
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }
-    {
-        BooleanParamDescriptor *param = desc.defineBooleanParam(kParamOpenMP);
-        param->setLabel(kParamOpenMPLabel);
-        param->setHint(kParamOpenMPHint);
-        param->setDefault(kParamOpenMPDefault);
-        param->setIsSecret(true);
-        param->setAnimates(false);
-        page->addChild(*param);
-    }
+    magickDefineOpenMPParam(desc, page, kParamOpenMPDefault);
     {
         BooleanParamDescriptor *param = desc.defineBooleanParam(kParamOpenCL);
         param->setLabel(kParamOpenCLLabel);
@@ -319,7 +309,7 @@ ImageEffect* ModulatePluginFactory<majorVersion>::createInstance(OfxImageEffectH
 
 static ModulatePluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-// version 1, kept so that existing projects render as before
+// version 1, kept for old projects: it feeds premultiplied pixels to ImageMagick (see createInstance())
 static ModulatePluginFactory<1> p1(kPluginIdentifier, 3);
 mRegisterPluginFactoryInstance(p1)
 

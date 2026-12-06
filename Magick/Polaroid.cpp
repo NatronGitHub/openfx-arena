@@ -108,8 +108,6 @@ PolaroidPlugin::PolaroidPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
 , _font(NULL)
 , has_freetype(false)
 {
-    magickInitialize();
-
     std::string delegates = MagickCore::GetMagickDelegates();
     if (delegates.find("freetype") != std::string::npos)
         has_freetype = true;
@@ -117,8 +115,7 @@ PolaroidPlugin::PolaroidPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
     dstClip_ = fetchClip(kOfxImageEffectOutputClipName);
     assert(dstClip_ && dstClip_->getPixelComponents() == OFX::ePixelComponentRGBA);
     srcClip_ = fetchClip(kOfxImageEffectSimpleSourceClipName);
-    // unconnected outside render, even if mandatory: its components are then None
-    assert(srcClip_ && (!srcClip_->isConnected() || srcClip_->getPixelComponents() == OFX::ePixelComponentRGBA));
+    assert(magickSourceIsRGBA(srcClip_));
 
     text_ = fetchStringParam(kParamText);
     angle_ = fetchDoubleParam(kParamAngle);
@@ -502,16 +499,7 @@ void PolaroidPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDesc
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }
-    {
-        BooleanParamDescriptor *param = desc.defineBooleanParam(kParamOpenMP);
-        param->setLabel(kParamOpenMPLabel);
-        param->setHint(kParamOpenMPHint);
-        param->setDefault(kParamOpenMPDefault);
-        param->setIsSecret(true);
-        param->setAnimates(false);
-        param->setLayoutHint(OFX::eLayoutHintDivider);
-        page->addChild(*param);
-    }
+    magickDefineOpenMPParam(desc, page, kParamOpenMPDefault, OFX::eLayoutHintDivider);
 }
 
 /** @brief The create instance function, the plugin must return an object derived from the \ref OFX::ImageEffect class */
@@ -524,7 +512,7 @@ ImageEffect* PolaroidPluginFactory<majorVersion>::createInstance(OfxImageEffectH
 
 static PolaroidPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-// version 1, kept so that existing projects render as before
+// version 1, kept for old projects: it feeds premultiplied pixels to ImageMagick (see createInstance())
 static PolaroidPluginFactory<1> p1(kPluginIdentifier, 5);
 mRegisterPluginFactoryInstance(p1)
 

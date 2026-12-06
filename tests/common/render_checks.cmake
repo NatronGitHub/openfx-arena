@@ -7,13 +7,14 @@
 #
 #   cmake -DHOSTDEMO=<hostDemo> -DPLUGIN_PATH=<dir with Arena.ofx.bundle> -DOCIO=<config.ocio>
 #         -DWORK=<dir> -DSAMPLES=<dir> [-DCACHE=<dir>] [-DREADPDF=ON] [-DAUDIO=ON] [-DRICHTEXT=ON]
-#         [-DMAGICK_VERSION=7.1.2-33] [-DCASES=<files>]
+#         [-DMAGICK_VERSION=7.1.2-33] [-DMAGICK_SEED=OFF] [-DCASES=<files>]
 #         -P render_checks.cmake
 #
 # SAMPLES is the directory of the sample files, for the cases that read one.
 # READPDF: the bundle has ReadPDF (not with OFX_LICENSE=COMMERCIAL). AUDIO: the bundle has
 # AudioCurve. RICHTEXT: the bundle has RichText. MAGICK_VERSION: ImageMagick 7's version with its
-# patch level, if known.
+# patch level, if known. MAGICK_SEED=OFF: the bundle can't seed ImageMagick's random numbers
+# (NOMAGICKSEED, with IM=68 or LEGACYIM).
 # WORK is wiped at each run; CACHE (default: WORK-cache) is not: fontconfig's cache, as in
 # hostdemo.cmake.
 cmake_minimum_required(VERSION 3.21...3.31) # as CMakeLists.txt (string(JSON) needs 3.19)
@@ -39,8 +40,8 @@ unset(ENV{OFX_HOSTDEMO_KEEP_LOADED})
 test_cache("${CACHE}")
 
 set(_failed 0)
-# render(<name> <identifier> <major> <context> [hostDemo arguments...]): renders t=0 (the first
-# view) to <WORK>/<name>, and sets _w, _h, _crc, _mean (the list of the mean of each component),
+# render(<name> <identifier> <major> <context> [hostDemo arguments...]): renders t=0 (or the
+# frame of a --frames argument, which overrides it; the first view) to <WORK>/<name>, and sets _w, _h, _crc, _mean (the list of the mean of each component),
 # _alpha (the alpha PFM) and _json (the report); _w is empty if the render failed. A macro parses
 # its arguments again: they must have no backslash (pass CMake paths, not native() ones)
 macro(render _name _id _major _ctx)

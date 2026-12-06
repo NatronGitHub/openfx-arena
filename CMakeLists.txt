@@ -399,10 +399,14 @@ if(NOT TARGET OpenMP::OpenMP_CXX OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "AppleCla
   endif()
 endif()
 target_compile_definitions(Arena PRIVATE OFX_IO_USING_OCIO)
+# ARENA_MAGICK_SEED: Arena can seed ImageMagick's random numbers (OFF: NOMAGICKSEED)
+set(ARENA_MAGICK_SEED ON)
 if(LEGACYIM)
     target_compile_definitions(Arena PRIVATE LEGACYIM NOMAGICKSEED)
+    set(ARENA_MAGICK_SEED OFF)
 elseif(IM STREQUAL "68")
     target_compile_definitions(Arena PRIVATE NOMAGICKSEED)
+    set(ARENA_MAGICK_SEED OFF)
 endif()
 if(OLD_POPPLER)
     target_compile_definitions(Arena PRIVATE LEGACY_POPPLER)
@@ -595,7 +599,7 @@ endif()
         set(_sample_files sample.png sample.psd sample.bmp sample.ora sample.kra sample.pdf sample.svg sample_hald.png
             sample_xy.png sample_xy.psd sample_half.psd sample_xy.bmp sample_xy.ora sample_xy.kra sample_xy.pdf sample_big.ora sample_big.kra sample_offset.ora sample_noxy.ora sample_warning.bmp sample_cmap.pdf sample_layers.ora sample.wav
             bad_nosize.kra bad_nosize.ora bad_hugecanvas.ora bad_hugexml.kra bad_hugexml.ora bad_hugepng.kra bad_hugepng.ora
-            bad_corrupt.kra bad_corrupt.ora bad_corrupt.cdr bad_corrupt.bmp bad_corrupt.psd bad_empty.svg bad_pngbomb.kra bad_huge.svg
+            bad_corrupt.kra bad_corrupt.ora bad_corrupt.cdr bad_corrupt.bmp bad_corrupt.psd bad_corrupt.svg bad_empty.svg bad_pngbomb.kra bad_huge.svg
             fdo65220-2.cdr)
         list(TRANSFORM _sample_files PREPEND "${_samples}/")
         add_custom_command(OUTPUT ${_sample_files}
@@ -708,7 +712,7 @@ endif()
                 -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/render-checks -DSAMPLES=${_samples} -DREADPDF=${_readpdf}
                 -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache -DAUDIO=${BUILD_AUDIO} -DRICHTEXT=${RICHTEXT}
-                -DMAGICK_VERSION=${ARENA_MAGICK_VERSION}
+                -DMAGICK_VERSION=${ARENA_MAGICK_VERSION} -DMAGICK_SEED=${ARENA_MAGICK_SEED}
                 -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/hostdemo/checks.cmake
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
             set_tests_properties(regression_render_checks PROPERTIES LABELS regression)

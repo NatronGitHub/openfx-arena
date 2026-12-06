@@ -4,7 +4,8 @@
  *
  * openfx-arena is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 2 as published
- * by the Free Software Foundation.
+ * by the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
  *
  * openfx-arena is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -30,6 +31,9 @@
 #define kPluginVersionMajor 3 // 3: unpremultiply the source before ImageMagick (see PackedImage::PackedSrc)
 #define kPluginVersionMinor 0
 
+// the seed of the sketch's noise at frame 0 (see render())
+#define kSketchSeed 1UL
+
 #define kParamRadius "radius"
 #define kParamRadiusLabel "Radius"
 #define kParamRadiusHint "Adjust radius"
@@ -52,6 +56,7 @@
 #define kHostFrameThreading false
 
 #define kParamOpenMPDefault false
+#define kParamOpenMPHintSketch "Kept for old projects, and ignored: Sketch never raises ImageMagick's thread limit (usually one thread), since its seeded noise depends on the thread count, unless the MAGICK_THREAD_LIMIT environment variable is set."
 
 using namespace OFX;
 
@@ -82,12 +87,10 @@ SketchPlugin::SketchPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
 , sigma_(NULL)
 , angle_(NULL)
 {
-    magickInitialize();
     dstClip_ = fetchClip(kOfxImageEffectOutputClipName);
     assert(dstClip_ && dstClip_->getPixelComponents() == OFX::ePixelComponentRGBA);
     srcClip_ = fetchClip(kOfxImageEffectSimpleSourceClipName);
-    // unconnected outside render, even if mandatory: its components are then None
-    assert(srcClip_ && (!srcClip_->isConnected() || srcClip_->getPixelComponents() == OFX::ePixelComponentRGBA));
+    assert(magickSourceIsRGBA(srcClip_));
 
     radius_ = fetchDoubleParam(kParamRadius);
     sigma_ = fetchDoubleParam(kParamSigma);
@@ -102,7 +105,12 @@ SketchPlugin::~SketchPlugin()
 
 void SketchPlugin::render(const OFX::RenderArguments &args)
 {
-    MagickThreads threads(args);
+    // never raise the limit (as Texture): with a seed, IM7 makes the sketch's noise on up to the
+    // thread limit (one thread per 512K pixels; IM6 on one thread), and every thread restarts the
+    // same random sequence, so the noise depends on the thread count. At the default limit of one
+    // thread, a frame renders the same every time; not with MAGICK_THREAD_LIMIT above 1, or while
+    // another ImageMagick call holds a raised limit (see MagickThreads).
+    MagickThreads threads;
     // render scale
     if (!kSupportsRenderScale && (args.renderScale.x != 1. || args.renderScale.y != 1.)) {
         OFX::throwSuiteStatusException(kOfxStatFailed);
@@ -186,7 +194,15 @@ void SketchPlugin::render(const OFX::RenderArguments &args)
     // alpha, which CopyAlphaCompositeOp passes on: sketch the opaque colour, as IM6 did
     image.alpha(false);
 #endif
-    image.sketch(std::floor(radius * args.renderScale.x + 0.5),std::floor(sigma * args.renderScale.x + 0.5),angle);
+    {
+#ifndef NOMAGICKSEED
+        // ImageMagick seeds the sketch's noise at random on each call, so a frame rendered
+        // differently every time. Seed it from the frame instead: each frame renders the same, and
+        // a sequence still varies.
+        const MagickRandomSeed randomSeed(kSketchSeed + static_cast<unsigned long>(static_cast<long>(std::floor(args.time))));
+#endif
+        image.sketch(std::floor(radius * args.renderScale.x + 0.5),std::floor(sigma * args.renderScale.x + 0.5),angle);
+    }
 #if MagickLibVersion >= 0x700
     // the IM6 result is opaque
     image.alpha(false);
@@ -297,16 +313,7 @@ void SketchPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescri
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }
-    {
-        BooleanParamDescriptor *param = desc.defineBooleanParam(kParamOpenMP);
-        param->setLabel(kParamOpenMPLabel);
-        param->setHint(kParamOpenMPHint);
-        param->setDefault(kParamOpenMPDefault);
-        param->setIsSecret(true);
-        param->setAnimates(false);
-        param->setLayoutHint(OFX::eLayoutHintDivider);
-        page->addChild(*param);
-    }
+    magickDefineOpenMPParam(desc, page, kParamOpenMPDefault, OFX::eLayoutHintDivider, kParamOpenMPHintSketch);
 }
 
 /** @brief The create instance function, the plugin must return an object derived from the \ref OFX::ImageEffect class */
@@ -319,7 +326,7 @@ ImageEffect* SketchPluginFactory<majorVersion>::createInstance(OfxImageEffectHan
 
 static SketchPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-// version 2, kept so that existing projects render as before
+// version 2, kept for old projects: it feeds premultiplied pixels to ImageMagick (see createInstance())
 static SketchPluginFactory<2> p2(kPluginIdentifier, 3);
 mRegisterPluginFactoryInstance(p2)
 

@@ -32,8 +32,7 @@ MagickPluginHelperBase::MagickPluginHelperBase(OfxImageEffectHandle handle)
     _dstClip = fetchClip(kOfxImageEffectOutputClipName);
     assert(_dstClip && _dstClip->getPixelComponents() == OFX::ePixelComponentRGBA);
     _srcClip = fetchClip(kOfxImageEffectSimpleSourceClipName);
-    // unconnected outside render, even if mandatory: its components are then None
-    assert(_srcClip && (!_srcClip->isConnected() || _srcClip->getPixelComponents() == OFX::ePixelComponentRGBA));
+    assert(magickSourceIsRGBA(_srcClip));
 
     _matte = fetchBooleanParam(kParamMatte);
     _vpixel = fetchChoiceParam(kParamVPixel);
@@ -64,17 +63,7 @@ MagickPluginHelperBase::describeInContextBegin(OFX::ImageEffectDescriptor &desc,
     dstClip->setSupportsTiles(false);
 
     OFX::PageParamDescriptor *page = desc.definePageParam("Controls");
-    {
-        OFX::BooleanParamDescriptor *param = desc.defineBooleanParam(kParamOpenMP);
-        param->setLabel(kParamOpenMPLabel);
-        param->setHint(kParamOpenMPHint);
-        param->setDefault(kParamOpenMPDefault);
-        param->setIsSecret(true);
-        param->setAnimates(false);
-        if (page) {
-            page->addChild(*param);
-        }
-    }
+    magickDefineOpenMPParam(desc, page, kParamOpenMPDefault);
     {
         OFX::BooleanParamDescriptor *param = desc.defineBooleanParam(kParamMatte);
         param->setLabel(kParamMatteLabel);

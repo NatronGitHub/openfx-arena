@@ -69,12 +69,10 @@ OilpaintPlugin::OilpaintPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
 , dstClip_(NULL)
 , srcClip_(NULL)
 {
-    magickInitialize();
     dstClip_ = fetchClip(kOfxImageEffectOutputClipName);
     assert(dstClip_ && dstClip_->getPixelComponents() == OFX::ePixelComponentRGBA);
     srcClip_ = fetchClip(kOfxImageEffectSimpleSourceClipName);
-    // unconnected outside render, even if mandatory: its components are then None
-    assert(srcClip_ && (!srcClip_->isConnected() || srcClip_->getPixelComponents() == OFX::ePixelComponentRGBA));
+    assert(magickSourceIsRGBA(srcClip_));
 
     radius_ = fetchDoubleParam(kParamRadius);
 
@@ -254,16 +252,7 @@ void OilpaintPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDesc
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }
-    {
-        BooleanParamDescriptor *param = desc.defineBooleanParam(kParamOpenMP);
-        param->setLabel(kParamOpenMPLabel);
-        param->setHint(kParamOpenMPHint);
-        param->setDefault(kParamOpenMPDefault);
-        param->setIsSecret(true);
-        param->setAnimates(false);
-        param->setLayoutHint(OFX::eLayoutHintDivider);
-        page->addChild(*param);
-    }
+    magickDefineOpenMPParam(desc, page, kParamOpenMPDefault, OFX::eLayoutHintDivider);
 }
 
 /** @brief The create instance function, the plugin must return an object derived from the \ref OFX::ImageEffect class */
@@ -276,7 +265,7 @@ ImageEffect* OilpaintPluginFactory<majorVersion>::createInstance(OfxImageEffectH
 
 static OilpaintPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-// version 2, kept so that existing projects render as before
+// version 2, kept for old projects: it feeds premultiplied pixels to ImageMagick (see createInstance())
 static OilpaintPluginFactory<2> p2(kPluginIdentifier, 2);
 mRegisterPluginFactoryInstance(p2)
 

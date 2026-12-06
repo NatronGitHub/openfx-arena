@@ -894,7 +894,13 @@ bool ReadSVGPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
 
     setImageLayers(filename);
 
-    openSVG(filename); // throws if it can't be read
+    try {
+        openSVG(filename);
+    } catch (const OFX::Exception::Suite&) {
+        // openSVG() set the message. GenericReader expects false "in case of error"
+        // (GenericReader.h): throwing fails the host's parameter change
+        return false;
+    }
 
     *components = OFX::ePixelComponentRGBA;
     // the output of rsvg is premultiplied, see premulttest.svg check above
@@ -913,8 +919,9 @@ void ReadSVGPlugin::changedFilename(const OFX::InstanceChangedArgs &args)
     std::string filename;
     OfxStatus st = getFilenameAtTime(startingTime, &filename);
     if ( st != kOfxStatOK || filename.empty() ) {
+        // report it and return: throwing fails the host's parameter change
         setPersistentMessage(OFX::Message::eMessageError, "", "No filename");
-        OFX::throwSuiteStatusException(kOfxStatErrFormat);
+        return;
     }
     setImageLayers(filename);
 

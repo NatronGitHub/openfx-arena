@@ -456,6 +456,7 @@ int main(int argc, char** argv)
         !writeFile(dir + "/bad_corrupt.cdr", corrupt) ||
         !writeFile(dir + "/bad_corrupt.bmp", "BM this is not a BMP file") ||
         !writeFile(dir + "/bad_corrupt.psd", "8BPS this is not a PSD file") ||
+        !writeFile(dir + "/bad_corrupt.svg", "this is not an SVG file\n") ||
         !writeFile(dir + "/bad_empty.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"0\" height=\"0\"></svg>\n") ||
         !writeFile(dir + "/bad_huge.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1e12\" height=\"1e12\"></svg>\n") ||
         !writeZip(dir + "/bad_pngbomb.kra", kraBomb)) {

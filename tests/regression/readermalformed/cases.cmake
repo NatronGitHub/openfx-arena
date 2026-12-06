@@ -10,7 +10,7 @@
 # - bad_hugecanvas.ora: a 200000000x200000000 canvas in stack.xml, which the host would allocate (#214).
 # - bad_pngbomb.kra: a merged image whose PNG header says 65535x65535 (17 GB of RGBA) (#159).
 # - bad_huge.svg: a canvas too large for an int or for cairo (#158).
-# - bad_corrupt: not a zip file (or CorelDRAW or BMP file) at all; bad_empty.svg: an empty canvas (#129);
+# - bad_corrupt: not a zip file (or CorelDRAW, BMP, PSD or SVG file) at all; bad_empty.svg: an empty canvas (#129);
 #   missing.*: no such file.
 fails(fr.inria.openfx.ReadKrita 2 bad_nosize.kra "Unable to read image")
 fails(fr.inria.openfx.ReadKrita 2 bad_hugexml.kra "Unable to read image")
@@ -42,3 +42,10 @@ fails(fr.inria.openfx.ReadMisc 1 missing.bmp "Cannot load frame|No filename")
 if(READPDF)
   fails(fr.inria.openfx.ReadPDF 1 missing.pdf "Cannot load frame|No filename")
 endif()
+# ReadPSD: guessParamsFromFilename() threw on a file it couldn't read, instead of returning false
+# as GenericReader expects
+fails(net.fxarena.openfx.ReadPSD 2 bad_corrupt.psd "Unable to read image")
+# ReadSVG and ReadPSD threw while the file was set, on a file they can't read or find, so the
+# host's parameter change failed (PR #362)
+fails(net.fxarena.openfx.ReadSVG 4 bad_corrupt.svg "Failed to read SVG")
+fails(net.fxarena.openfx.ReadPSD 2 missing.psd "Cannot load frame|No filename")

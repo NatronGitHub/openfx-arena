@@ -109,7 +109,8 @@ static inline parametrization_t* parametrize_path(cairo_path_t* path) {
 		case CAIRO_PATH_CLOSE_PATH:
 			/* Make it look like it's a line_to to last_move_to. */
 			data = (&last_move_to) - 1;
-			
+			[[fallthrough]];
+
 		case CAIRO_PATH_LINE_TO:
 			parametrization[i] = two_points_distance(&current_point, &data[1]);
 			current_point      = data[1];
@@ -148,6 +149,7 @@ inline static void transform_path(cairo_path_t* path, transform_point_func_t f, 
 		case CAIRO_PATH_CURVE_TO:
 			f(closure, &data[3].point.x, &data[3].point.y);
 			f(closure, &data[2].point.x, &data[2].point.y);
+			[[fallthrough]];
 
 		case CAIRO_PATH_MOVE_TO:
 		case CAIRO_PATH_LINE_TO:
@@ -243,6 +245,7 @@ inline static void point_on_path(parametrized_path_t* param, double* x, double* 
 	case CAIRO_PATH_CLOSE_PATH:
 		/* Make it look like it's a line_to to last_move_to. */
 		data = (&last_move_to) - 1;
+		[[fallthrough]];
 
 	case CAIRO_PATH_LINE_TO:
 		/* A zero-length segment has no direction: the_x / 0 and the_y / 0 gave NaN or inf

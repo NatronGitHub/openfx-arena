@@ -19,10 +19,33 @@ static_assert(sizeof(off_t) == 8, "build with -D_FILE_OFFSET_BITS=64, as ImageMa
 #include "ofxsOpenMP.h"
 
 // The openmp param of the ImageMagick plug-ins: secret and ignored (#261, #266), kept so that old
-// projects load. Each plug-in defines its own kParamOpenMPDefault.
+// projects load. Each plug-in defines its own kParamOpenMPDefault
+// and passes it to magickDefineOpenMPParam().
 #define kParamOpenMP "openmp"
 #define kParamOpenMPLabel "OpenMP"
 #define kParamOpenMPHint "Kept for old projects, and ignored: ImageMagick runs on several threads for interactive renders and usually on one thread otherwise, unless the MAGICK_THREAD_LIMIT environment variable is set."
+
+// Define the openmp param. Keep each plug-in's default: saved projects store only the values that
+// differ from it.
+inline void magickDefineOpenMPParam(OFX::ImageEffectDescriptor& desc,
+                                    OFX::PageParamDescriptor* page,
+                                    bool defaultValue,
+                                    OFX::ELayoutHint layoutHint = OFX::eLayoutHintNormal,
+                                    const char* hint = kParamOpenMPHint)
+{
+    OFX::BooleanParamDescriptor* param = desc.defineBooleanParam(kParamOpenMP);
+    param->setLabel(kParamOpenMPLabel);
+    param->setHint(hint);
+    param->setDefault(defaultValue);
+    param->setIsSecret(true);
+    param->setAnimates(false);
+    if (layoutHint != OFX::eLayoutHintNormal) {
+        param->setLayoutHint(layoutHint);
+    }
+    if (page) {
+        page->addChild(*param);
+    }
+}
 
 // Initialize ImageMagick once in the process, before the first render, and set its process-wide
 // limits: no disk cache (an image over the memory limit fails to render), and one thread until a
@@ -57,7 +80,7 @@ inline void magickInitialize()
 // entries (whole images, for distort()'s resample filters). So the limit only changes when no other
 // call in the bundle is active: to the host's thread count for an interactive render, to one
 // thread otherwise, and back to one when the last call ends; a call that overlaps others keeps the
-// current limit. The default constructor (readers, Texture) never raises it. With
+// current limit. The default constructor (readers, Texture, Sketch) never raises it. With
 // MAGICK_THREAD_LIMIT set, the limit is the user's: nothing changes.
 class MagickThreads
 {
@@ -120,6 +143,41 @@ private:
     const bool _counted;
 };
 
+#ifndef NOMAGICKSEED
+// Seed ImageMagick's random numbers for the calls made while it exists. The seed
+// (Magick::SetRandomSeed(), i.e. SetRandomSecretKey()) is process-wide: the plug-ins that seed it
+// (Texture, Sketch) hold one from the seeding to the end of the calls that use it, under one lock,
+// so that concurrent renders don't reseed each other. Its destructor, also when a call throws,
+// resets the seed to ~0UL, which is ImageMagick's "seed at random": the other ImageMagick calls
+// keep random numbers. A seed of ~0UL would mean the same, so it is replaced by 0.
+class MagickRandomSeed
+{
+public:
+    explicit MagickRandomSeed(unsigned long seed)
+        : _lock(getMutex())
+    {
+        Magick::SetRandomSeed(seed == ~0UL ? 0UL : seed);
+    }
+
+    ~MagickRandomSeed()
+    {
+        Magick::SetRandomSeed(~0UL);
+    }
+
+    MagickRandomSeed(const MagickRandomSeed&) = delete;
+    MagickRandomSeed& operator=(const MagickRandomSeed&) = delete;
+
+private:
+    static std::mutex& getMutex()
+    {
+        static std::mutex mutex;
+        return mutex;
+    }
+
+    std::lock_guard<std::mutex> _lock;
+};
+#endif
+
 // The base of the ImageMagick filters (MagickPluginHelperBase and the filters that render by
 // themselves): their output is premultiplied, since they composite ImageMagick's straight colour
 // over black and copy its alpha back, whatever the source's premultiplication. Say so in the clip
@@ -127,6 +185,7 @@ private:
 // any of the inputs are unpremultiplied", OFX 1.5.1, ofxClipPreferences.rst), so that the nodes
 // that follow (the (Un)premult checkbox of a colour node, a writer) took it as unpremultiplied.
 // A filter that overrides getClipPreferences must call MagickFilterEffect::getClipPreferences.
+// The constructor initializes ImageMagick for the filter.
 class MagickFilterEffect
     : public OFX::ImageEffect
 {
@@ -134,6 +193,7 @@ public:
     explicit MagickFilterEffect(OfxImageEffectHandle handle)
         : OFX::ImageEffect(handle)
     {
+        magickInitialize();
     }
 
     virtual void getClipPreferences(OFX::ClipPreferencesSetter &clipPreferences) OVERRIDE
@@ -141,5 +201,13 @@ public:
         clipPreferences.setOutputPremultiplication(OFX::eImagePreMultiplied);
     }
 };
+
+// For the filters' constructors: their mandatory Source is RGBA. It is unconnected outside render,
+// even if mandatory, and its components are then None. Each filter asserts it in its own
+// constructor, so that a failure reports the filter's file and line.
+inline bool magickSourceIsRGBA(const OFX::Clip* srcClip)
+{
+    return srcClip && (!srcClip->isConnected() || srcClip->getPixelComponents() == OFX::ePixelComponentRGBA);
+}
 
 #endif // MagickCommon_h

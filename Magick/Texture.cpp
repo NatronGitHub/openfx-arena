@@ -80,12 +80,6 @@ OFXS_NAMESPACE_ANONYMOUS_ENTER
 
 static bool gHostIsNatron = false;
 
-#ifndef NOMAGICKSEED
-// Magick::SetRandomSeed() is process-global and the plug-in is eRenderFullySafe:
-// serialise seeding and generation, so concurrent renders don't reseed each other
-static std::mutex gRandomSeedMutex;
-#endif
-
 static unsigned int hash(unsigned int a)
 {
     a = (a ^ 61) ^ (a >> 16);
@@ -233,8 +227,7 @@ void TexturePlugin::render(const OFX::RenderArguments &args)
     // Set seed
 #ifndef NOMAGICKSEED
     // held until the end of render (the output copy is cheap next to the generation)
-    std::lock_guard<std::mutex> randomSeedLock(gRandomSeedMutex);
-    Magick::SetRandomSeed(hash((unsigned)(args.time)^seed));
+    const MagickRandomSeed randomSeed(hash((unsigned)(args.time)^seed));
 #endif
 
     // generate background
@@ -504,16 +497,7 @@ void TexturePluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
     }
-    {
-        BooleanParamDescriptor *param = desc.defineBooleanParam(kParamOpenMP);
-        param->setLabel(kParamOpenMPLabel);
-        param->setHint(kParamOpenMPHintTexture);
-        param->setDefault(kParamOpenMPDefault);
-        param->setIsSecret(true);
-        param->setAnimates(false);
-        param->setLayoutHint(OFX::eLayoutHintDivider);
-        page->addChild(*param);
-    }
+    magickDefineOpenMPParam(desc, page, kParamOpenMPDefault, OFX::eLayoutHintDivider, kParamOpenMPHintTexture);
     // range
     if (context == eContextGeneral) {
         Int2DParamDescriptor *param = desc.defineInt2DParam(kParamGeneratorRange);

@@ -145,7 +145,7 @@ WavePluginFactory<majorVersion>::createInstance(OfxImageEffectHandle handle, Con
 
 static WavePluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-// Version 2 is kept unchanged so that existing projects render as before.
+// version 2, kept for old projects: an unaligned, uncropped output, and premultiplied pixels fed to ImageMagick (see WavePlugin)
 static WavePluginFactory<2> p2(kPluginIdentifier, 10);
 mRegisterPluginFactoryInstance(p2)
 
