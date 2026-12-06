@@ -786,7 +786,7 @@ endif()
             # on Windows, an 8 MB main-thread stack, as reader_window
             ofx_host_stack(mt_unload)
             add_test(NAME render_Arena_mt_unload COMMAND "${CMAKE_COMMAND}"
-                -DMT_UNLOAD=$<TARGET_FILE:mt_unload> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR} -DREADPDF=${_readpdf}
+                -DMT_UNLOAD=$<TARGET_FILE:mt_unload> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR} -DREADPDF=${_readpdf} -DLEGACYIM=${LEGACYIM}
                 -DMAGICK_OPENMP=${ARENA_MAGICK_OPENMP}
                 -DSAMPLES=${_samples} -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/mt-unload

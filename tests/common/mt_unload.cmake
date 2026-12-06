@@ -3,7 +3,7 @@
 # without crashing, even at exit (PR #114; the cases are in tests/functional/mtunload).
 #
 #   cmake -DMT_UNLOAD=<mt_unload> -DPLUGIN_PATH=<dir with Arena.ofx.bundle> -DSAMPLES=<dir>
-#         -DOCIO=<config.ocio> -DWORK=<dir> [-DCACHE=<dir>] [-DTHREADS=4] [-DREPEAT=1] [-DREADPDF=ON]
+#         -DOCIO=<config.ocio> -DWORK=<dir> [-DCACHE=<dir>] [-DTHREADS=4] [-DREPEAT=1] [-DREADPDF=ON] [-DLEGACYIM=OFF]
 #         [-DMAGICK_OPENMP=ON] [-DCASES=<files>] -P mt_unload.cmake
 #
 # openfx-gmic crashed after a successful render when the host unloaded its binary: worker threads
@@ -15,6 +15,7 @@
 # render, and unloaded before exit). OMP_NUM_THREADS is THREADS, so that the OpenMP runtime has
 # that many threads even on a machine with fewer CPUs. SAMPLES has the files of make_samples.cpp.
 # READPDF=OFF: the bundle has no ReadPDF (OFX_LICENSE=COMMERCIAL).
+# LEGACYIM=ON: the bundle has no Sketch (CMake's LEGACYIM).
 # MAGICK_OPENMP=OFF: ImageMagick has no OpenMP (e.g. MacPorts' default variant), so the Magick
 # plug-ins start no thread: the unload is still tested, but not the thread checks.
 cmake_minimum_required(VERSION 3.21...3.31) # as CMakeLists.txt
@@ -37,6 +38,9 @@ if(NOT DEFINED REPEAT)
 endif()
 if(NOT DEFINED READPDF)
   set(READPDF ON)
+endif()
+if(NOT DEFINED LEGACYIM)
+  set(LEGACYIM OFF)
 endif()
 if(NOT DEFINED MAGICK_OPENMP)
   set(MAGICK_OPENMP ON)
