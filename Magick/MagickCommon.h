@@ -127,6 +127,7 @@ private:
 // any of the inputs are unpremultiplied", OFX 1.5.1, ofxClipPreferences.rst), so that the nodes
 // that follow (the (Un)premult checkbox of a colour node, a writer) took it as unpremultiplied.
 // A filter that overrides getClipPreferences must call MagickFilterEffect::getClipPreferences.
+// The constructor initializes ImageMagick for the filter.
 class MagickFilterEffect
     : public OFX::ImageEffect
 {
@@ -134,6 +135,7 @@ public:
     explicit MagickFilterEffect(OfxImageEffectHandle handle)
         : OFX::ImageEffect(handle)
     {
+        magickInitialize();
     }
 
     virtual void getClipPreferences(OFX::ClipPreferencesSetter &clipPreferences) OVERRIDE
@@ -141,5 +143,13 @@ public:
         clipPreferences.setOutputPremultiplication(OFX::eImagePreMultiplied);
     }
 };
+
+// For the filters' constructors: their mandatory Source is RGBA. It is unconnected outside render,
+// even if mandatory, and its components are then None. Each filter asserts it in its own
+// constructor, so that a failure reports the filter's file and line.
+inline bool magickSourceIsRGBA(const OFX::Clip* srcClip)
+{
+    return srcClip && (!srcClip->isConnected() || srcClip->getPixelComponents() == OFX::ePixelComponentRGBA);
+}
 
 #endif // MagickCommon_h

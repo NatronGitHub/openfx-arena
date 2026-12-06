@@ -82,12 +82,10 @@ SketchPlugin::SketchPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
 , sigma_(NULL)
 , angle_(NULL)
 {
-    magickInitialize();
     dstClip_ = fetchClip(kOfxImageEffectOutputClipName);
     assert(dstClip_ && dstClip_->getPixelComponents() == OFX::ePixelComponentRGBA);
     srcClip_ = fetchClip(kOfxImageEffectSimpleSourceClipName);
-    // unconnected outside render, even if mandatory: its components are then None
-    assert(srcClip_ && (!srcClip_->isConnected() || srcClip_->getPixelComponents() == OFX::ePixelComponentRGBA));
+    assert(magickSourceIsRGBA(srcClip_));
 
     radius_ = fetchDoubleParam(kParamRadius);
     sigma_ = fetchDoubleParam(kParamSigma);

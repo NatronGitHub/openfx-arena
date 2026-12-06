@@ -108,8 +108,6 @@ PolaroidPlugin::PolaroidPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
 , _font(NULL)
 , has_freetype(false)
 {
-    magickInitialize();
-
     std::string delegates = MagickCore::GetMagickDelegates();
     if (delegates.find("freetype") != std::string::npos)
         has_freetype = true;
@@ -117,8 +115,7 @@ PolaroidPlugin::PolaroidPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
     dstClip_ = fetchClip(kOfxImageEffectOutputClipName);
     assert(dstClip_ && dstClip_->getPixelComponents() == OFX::ePixelComponentRGBA);
     srcClip_ = fetchClip(kOfxImageEffectSimpleSourceClipName);
-    // unconnected outside render, even if mandatory: its components are then None
-    assert(srcClip_ && (!srcClip_->isConnected() || srcClip_->getPixelComponents() == OFX::ePixelComponentRGBA));
+    assert(magickSourceIsRGBA(srcClip_));
 
     text_ = fetchStringParam(kParamText);
     angle_ = fetchDoubleParam(kParamAngle);

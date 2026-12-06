@@ -70,9 +70,6 @@ public:
     {
         _renderscale = SupportsRenderScale;
         _unpremultSrc = unpremultSrc;
-
-        // set ImageMagick resources
-        magickInitialize();
     }
 
     virtual void render(const OFX::RenderArguments &args) OVERRIDE FINAL;
