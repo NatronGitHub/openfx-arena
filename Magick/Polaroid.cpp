@@ -230,29 +230,13 @@ void PolaroidPlugin::render(const OFX::RenderArguments &args)
     }
 
     // get params
-    std::string text, font;
+    std::string text;
     double angle;
     int fontSize;
     text_->getValueAtTime(args.time, text);
     angle_->getValueAtTime(args.time, angle);
     fontSize_->getValueAtTime(args.time, fontSize);
-    _font->getValueAtTime(args.time, font);
-    if ( font.empty() ) { // always prefer font, use fontName if empty
-        int fontID;
-        _fontName->getValueAtTime(args.time, fontID);
-        int fontCount = _fontName->getNOptions();
-        if (fontID >= 0 && fontID < fontCount) {
-            _fontName->getOption(fontID, font);
-            // cascade menu
-            if (font.length() > 2 && font[1] == '/' && gHostIsNatron) {
-                font.erase(0,2);
-            }
-        }
-    }
-    // cascade menu
-    if (font.length() > 2 && font[1] == '/' && gHostIsNatron) {
-        font.erase(0,2);
-    }
+    const std::string font = magickFontForRender(*this, *_fontName, *_font, args.time, gHostIsNatron, kParamFontNameDefault);
 
     // setup
     int width = srcRod.x2-srcRod.x1;
@@ -269,11 +253,6 @@ void PolaroidPlugin::render(const OFX::RenderArguments &args)
     }
     //if (!image.alpha())
         //image.alpha(true);
-
-    // no fonts?
-    if ( font.empty() ) {
-        font = kParamFontNameDefault;
-    }
 
     // polaroid
     image.flip();

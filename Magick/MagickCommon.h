@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstdlib>
 #include <mutex>
+#include <string>
 #include <Magick++.h>
 #ifdef __MINGW32__
 // CMakeLists.txt defines _FILE_OFFSET_BITS=64 for MinGW: a 32-bit off_t means a struct stat smaller
@@ -14,6 +15,7 @@ static_assert(sizeof(off_t) == 8, "build with -D_FILE_OFFSET_BITS=64, as ImageMa
 #undef IsNaN
 #endif
 #include "ofxsImageEffect.h"
+#include "ofxsChoiceToEnum.h"
 #include "ofxsMacros.h"
 #include "ofxsMultiThread.h"
 #include "ofxsOpenMP.h"
@@ -200,6 +202,14 @@ public:
     {
         clipPreferences.setOutputPremultiplication(OFX::eImagePreMultiplied);
     }
+
+    // A render fails with a persistent message on a Choice value that is not an option
+    // (ofxsRenderFailsUnless): a change clears it, since Nuke doesn't render again after an error.
+    // A filter that overrides changedParam clears it too.
+    virtual void changedParam(const OFX::InstanceChangedArgs &/*args*/, const std::string &/*paramName*/) OVERRIDE
+    {
+        clearPersistentMessage();
+    }
 };
 
 // For the filters' constructors: their mandatory Source is RGBA. It is unconnected outside render,
@@ -208,6 +218,56 @@ public:
 inline bool magickSourceIsRGBA(const OFX::Clip* srcClip)
 {
     return srcClip && (!srcClip->isConnected() || srcClip->getPixelComponents() == OFX::ePixelComponentRGBA);
+}
+
+// The font that Text and Polaroid render at time: the Font string, or, if it is empty, the option of
+// the Font family menu, without the prefix of Natron's cascading menu ("A/Arial"), or defaultFont if
+// there is neither (no font installed). For render only: it fails the render (ofxsRenderFailsUnless)
+// if the menu's value is not one of its options while the Font string is empty (the render reads the
+// menu only then), or if the font is not the name of a font of ImageMagick's type list (a project saved
+// on another machine). ImageMagick's draw looks a font up by that name only (not by its family) and
+// substitutes nothing: for any other name, a generic family (sans-serif) or defaultFont included, it
+// fails with the warning UnableToReadFont.
+inline std::string
+magickFontForRender(OFX::ImageEffect& effect,
+                    const OFX::ChoiceParam& fontMenu,
+                    const OFX::StringParam& fontString,
+                    double time,
+                    bool hostIsNatron,
+                    const char* defaultFont)
+{
+    std::string font = fontString.getValueAtTime(time);
+    if ( font.empty() ) {
+        const int nOptions = fontMenu.getNOptions();
+        const int option = fontMenu.getValueAtTime(time);
+        const bool known = (option >= 0) && (option < nOptions);
+        // (a menu without options, if no font is installed, selects nothing)
+        OFX::ofxsRenderFailsUnless(effect, known || (nOptions == 0), "Unknown font family option");
+        if (known) {
+            fontMenu.getOption(option, font);
+        }
+    }
+    if (hostIsNatron && (font.length() > 2) && (font[1] == '/')) {
+        font.erase(0, 2);
+    }
+    if ( font.empty() ) {
+        font = defaultFont;
+    }
+    bool installed = false;
+    MagickCore::ExceptionInfo* exception = MagickCore::AcquireExceptionInfo();
+    std::size_t n = 0;
+    const MagickCore::TypeInfo** types = MagickCore::GetTypeInfoList("*", &n, exception);
+    for (std::size_t i = 0; types && (i < n) && !installed; ++i) {
+        // as ImageMagick compares the names, regardless of case
+        installed = types[i]->name && ( MagickCore::LocaleCompare( types[i]->name, font.c_str() ) == 0 );
+    }
+    if (types) {
+        MagickCore::RelinquishMagickMemory( static_cast<void*>(types) );
+    }
+    MagickCore::DestroyExceptionInfo(exception);
+    OFX::ofxsRenderFailsUnless(effect, installed, ("Font family '" + font + "' is not installed").c_str());
+
+    return font;
 }
 
 #endif // MagickCommon_h

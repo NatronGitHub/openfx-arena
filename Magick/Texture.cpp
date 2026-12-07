@@ -110,6 +110,11 @@ public:
     virtual bool getRegionOfDefinition(const OFX::RegionOfDefinitionArguments &args, OfxRectD &rod) OVERRIDE FINAL;
     virtual bool getTimeDomain(OfxRangeD &range) OVERRIDE FINAL;
     virtual void getClipPreferences(OFX::ClipPreferencesSetter &clipPreferences) OVERRIDE FINAL;
+    // clears the message of a render that failed (ofxsRenderFailsUnless), as MagickFilterEffect
+    virtual void changedParam(const OFX::InstanceChangedArgs &/*args*/, const std::string &/*paramName*/) OVERRIDE FINAL
+    {
+        clearPersistentMessage();
+    }
 private:
     OFX::Clip *dstClip_;
     OFX::ChoiceParam *effect_;
@@ -215,6 +220,7 @@ void TexturePlugin::render(const OFX::RenderArguments &args)
     int effect,seed;
     std::string fromColor, toColor;
     effect_->getValueAtTime(args.time, effect);
+    ofxsRenderFailsUnless(*this, (effect >= 0) && ( effect < effect_->getNOptions() ), "Unknown effect");
     seed_->getValueAtTime(args.time, seed);
     fromColor_->getValueAtTime(args.time, fromColor);
     toColor_->getValueAtTime(args.time, toColor);

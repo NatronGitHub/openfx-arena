@@ -177,6 +177,7 @@ void PolarPlugin::render(const OFX::RenderArguments &args)
     bool dePolar = false;
     bool matte = false;
     vpixel_->getValueAtTime(args.time, vpixel);
+    ofxsRenderFailsUnless(*this, (vpixel >= 0) && ( vpixel < vpixel_->getNOptions() ), "Unknown virtual pixel method");
     polarFlip_->getValueAtTime(args.time, polarFlip);
     dePolar_->getValueAtTime(args.time, dePolar);
     matte_->getValueAtTime(args.time, matte);

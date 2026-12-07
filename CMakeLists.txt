@@ -76,6 +76,7 @@ option(BUILD_TESTING "Build the ctest tests of tests/ (bundle loads, hostDemo re
 # CI: a runner whose packages lost python3, NumPy or magick would otherwise drop the ReadPSD layer
 # test without a failure
 option(ARENA_REQUIRE_READPSD_LAYERS "BUILD_TESTING: fail the configure if the ReadPSD layer test (readpsd_layers) is not registered" OFF)
+option(ARENA_ALLOW_NON_HDRI "Build with an ImageMagick without HDRI: a warning instead of an error (some effects render wrongly)" OFF)
 
 # Check that submodule have been initialized and updated
 if(NOT EXISTS "${PROJECT_SOURCE_DIR}/OpenFX/include" OR NOT EXISTS "${PROJECT_SOURCE_DIR}/SupportExt/cmake/SupportExt.cmake"
@@ -231,20 +232,40 @@ message(STATUS "ImageMagick with OpenMP: ${ARENA_MAGICK_OPENMP}")
 include(CheckCXXSourceCompiles)
 set(CMAKE_REQUIRED_LIBRARIES PkgConfig::MAGICK)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
-unset(ARENA_MAGICK_HDRI CACHE) # checked again at each configure: MAGICK_PKG_CONFIG may change
+# checked again at each configure: MAGICK_PKG_CONFIG may change. A Magick++.h that doesn't compile
+# stops the configure; ARENA_ALLOW_NON_HDRI only turns the missing HDRI into a warning (#372).
+unset(ARENA_MAGICK_COMPILES CACHE)
+unset(ARENA_MAGICK_HDRI CACHE)
 check_cxx_source_compiles("
+#include <Magick++.h>
+int main() { return 0; }" ARENA_MAGICK_COMPILES)
+if(ARENA_MAGICK_COMPILES)
+  check_cxx_source_compiles("
 #include <Magick++.h>
 #if !defined(MAGICKCORE_HDRI_SUPPORT)
 #error ImageMagick without HDRI
 #endif
 int main() { return 0; }" ARENA_MAGICK_HDRI)
+endif()
 unset(CMAKE_REQUIRED_LIBRARIES)
 unset(CMAKE_TRY_COMPILE_TARGET_TYPE)
-if(NOT ARENA_MAGICK_HDRI)
-  message(FATAL_ERROR "${MAGICK_PKG_CONFIG} ${MAGICK_VERSION} is not an HDRI build of ImageMagick, "
-    "which the plug-ins require (README.md), or Magick++.h doesn't compile (see CMakeConfigureLog.yaml). "
-    "Pick another ImageMagick with -DMAGICK_PKG_CONFIG (e.g. Magick++-7.Q16HDRI), or with PKG_CONFIG_PATH "
-    "in a new build directory.")
+if(NOT ARENA_MAGICK_COMPILES)
+  message(FATAL_ERROR "Magick++.h of ${MAGICK_PKG_CONFIG} ${MAGICK_VERSION} doesn't compile "
+    "(see CMakeConfigureLog.yaml). Pick another ImageMagick with -DMAGICK_PKG_CONFIG, or with "
+    "PKG_CONFIG_PATH in a new build directory.")
+elseif(NOT ARENA_MAGICK_HDRI)
+  if(ARENA_ALLOW_NON_HDRI)
+    set(_level WARNING)
+    set(_what "Some effects will render wrongly (Sketch, and every result above 1 is clamped).")
+  else()
+    set(_level FATAL_ERROR)
+    set(_what "Configure with -DARENA_ALLOW_NON_HDRI=ON to build anyway, with some effects rendering wrongly.")
+  endif()
+  message(${_level} "${MAGICK_PKG_CONFIG} ${MAGICK_VERSION} is not an HDRI build of ImageMagick, "
+    "which the plug-ins require (README.md). Pick another ImageMagick with -DMAGICK_PKG_CONFIG "
+    "(e.g. Magick++-7.Q16HDRI), or with PKG_CONFIG_PATH in a new build directory. ${_what}")
+  unset(_level)
+  unset(_what)
 endif()
 # ARENA_MAGICK_VERSION: ImageMagick 7's version with its patch level (MagickCore/version.h, e.g.
 # 7.1.2-18; pkg-config says only 7.1.2), empty if not found, for the tests that check what some
