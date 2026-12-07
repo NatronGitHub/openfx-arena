@@ -16,7 +16,9 @@ endmacro()
 # test_env(<work> <plugin path> <ocio config>): wipes and creates the work directory, and sets
 # the environment of the programs under test (they are run directly, so that a crash is reported
 # as such): OFX_PLUGIN_PATH, OCIO, and HOME in the work directory, so that the plug-ins' files in
-# the home directory (e.g. HaldCLUT's ~/.clut) stay in the build tree
+# the home directory (e.g. HaldCLUT's ~/.clut) stay in the build tree. On Windows, HaldCLUT takes
+# its home from HOMEDRIVE and HOMEPATH instead, so these are the work directory too (a drive-letter
+# path, as CI's are)
 function(test_env _work _pluginpath _ocio)
   file(REMOVE_RECURSE "${_work}")
   file(MAKE_DIRECTORY "${_work}")
@@ -26,6 +28,10 @@ function(test_env _work _pluginpath _ocio)
   set(ENV{OCIO} "${_n}")
   native(_n "${_work}")
   set(ENV{HOME} "${_n}")
+  if(CMAKE_HOST_WIN32 AND _n MATCHES "^([A-Za-z]:)(.*)$")
+    set(ENV{HOMEDRIVE} "${CMAKE_MATCH_1}")
+    set(ENV{HOMEPATH} "${CMAKE_MATCH_2}")
+  endif()
 endfunction()
 
 # test_cache(<dir>): creates <dir> and puts the caches that would otherwise go to the home
@@ -36,7 +42,7 @@ endfunction()
 # resolves as %USERPROFILE%\AppData\Local, not from LOCALAPPDATA, and which must exist: without
 # it, every fontconfig config load printed "SHGetFolderPathA failed" and "Cannot load config
 # file" (Text, TextOFX). So USERPROFILE is <dir> there, and has that folder; the plug-ins' home
-# files go to HOME, which stays in the work directory.
+# files go to HOME (HaldCLUT's to HOMEDRIVE and HOMEPATH), which stay in the work directory.
 function(test_cache _dir)
   file(MAKE_DIRECTORY "${_dir}")
   native(_n "${_dir}")

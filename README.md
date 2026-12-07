@@ -107,6 +107,7 @@ Options:
   * ``-DBUNDLE_FONTS_CONF=ON``: Bundle fonts.conf *(If not using Natron and on Windows/macOS)*
   * ``-DOLD_POPPLER=ON``: poppler < 0.83
   * ``-DBUILD_TESTING=ON``: ``ctest`` loads the bundles and renders the plug-ins (the tests of ``tests/``); ``ctest -L functional`` and ``ctest -L regression`` run the tests of ``tests/functional`` and ``tests/regression``
+  * ``-DARENA_REQUIRE_READPSD_LAYERS=ON``: with ``BUILD_TESTING``, fail the configure if the ReadPSD layer test can't be registered (it needs hostDemo, Python 3.6 or later with NumPy, and ImageMagick's ``magick`` or ``convert``); CI sets it
 
 ### Tests
 
