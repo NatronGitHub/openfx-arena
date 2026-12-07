@@ -18,7 +18,6 @@
 
 #include "MagickCommon.h"
 #include "PackedImage.h"
-#include "ReadFile.h" // Arena::FilePtr
 #include "ofxsFileOpen.h" // OFX::fopen_utf8
 
 #include <iostream>
@@ -36,6 +35,7 @@
 #include <ofxNatron.h>
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
@@ -160,8 +160,9 @@ layerOffset(const Magick::Image& frame, int* x, int* y)
 static bool
 readXCFCanvas(const std::string& filename, int* width, int* height)
 {
+    struct FileCloser { void operator()(std::FILE* p) const { if (p) { std::fclose(p); } } };
     // fopen_utf8: std::ifstream takes the ANSI code page on Windows, not the UTF-8 path (#352)
-    const Arena::FilePtr f(OFX::fopen_utf8(filename.c_str(), "rb"));
+    const std::unique_ptr<std::FILE, FileCloser> f(OFX::fopen_utf8(filename.c_str(), "rb"));
     unsigned char h[22];
     if ( !f || std::fread(h, 1, sizeof(h), f.get()) != sizeof(h) || std::memcmp(h, "gimp xcf ", 9) != 0 || h[13] != 0 ) {
         return false;

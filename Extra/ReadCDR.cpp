@@ -35,7 +35,7 @@
 #include "GenericReader.h"
 #include "GenericOCIO.h"
 #include "ofxsImageEffect.h"
-#include "ReadFile.h" // Arena::readFileUtf8
+#include "ofxsFileOpen.h" // OFX::read_file_utf8
 #include "ReadHandles.h"
 
 #define kPluginName "ReadCDR"
@@ -101,7 +101,7 @@ ReadCDRPlugin::readSVG(const std::string& filename)
     // read through fopen_utf8: librevenge's file stream opens the UTF-8 path with the narrow
     // fopen, which on Windows takes the ANSI code page (#352)
     std::string data;
-    if (!Arena::readFileUtf8(filename, "rb", &data) || data.size() > UINT_MAX) {
+    if (!OFX::read_file_utf8(filename.c_str(), "rb", &data) || data.size() > UINT_MAX) {
         setPersistentMessage(OFX::Message::eMessageError, "", "Cannot read the file");
         OFX::throwSuiteStatusException(kOfxStatErrFormat);
     }

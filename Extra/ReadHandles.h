@@ -19,7 +19,7 @@
 // Owning handles for the C objects of the readers (#132, #185), so that they are released on every
 // path, including the throws of the OFX Support library. The deleters accept NULL. Also the size
 // conversion and the cairo surface copy of the vector readers. The read of a file at a UTF-8 path
-// is in ReadFile.h.
+// is SupportExt's OFX::read_file_utf8 (ofxsFileOpen.h).
 
 #ifndef Arena_ReadHandles_h
 #define Arena_ReadHandles_h

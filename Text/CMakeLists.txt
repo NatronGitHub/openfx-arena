@@ -74,11 +74,11 @@ endif()
 
 add_ofx_plugin(Text INFO_PLIST Info.plist SOURCES ${_sources})
 # TRANSFORM_INTERACT: TextOFX's transform interact; FILEOPEN: the files at UTF-8 paths
-# (RichText.cpp, Magick/ReadFile.h, #352)
+# (RichText.cpp, #352)
 supportext_add_sources(Text COMPONENTS TRANSFORM_INTERACT FILEOPEN)
 target_include_directories(Text PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${_arena}/Magick") # PackedImage.h, ReadFile.h
+    "${_arena}/Magick") # PackedImage.h
 target_link_libraries(Text PRIVATE openfx::Support PkgConfig::FONTCONFIG PkgConfig::PANGO)
 # warnings in Debug builds, as the root CMakeLists.txt
 target_compile_options(Text PRIVATE "$<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-Wall;-Wextra>")
