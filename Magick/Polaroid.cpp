@@ -132,7 +132,7 @@ PolaroidPlugin::PolaroidPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
     if (fontCount > 0) {
         int fontID;
         _fontName->getValue(fontID);
-        if (fontID < fontCount) {
+        if (fontID >= 0 && fontID < fontCount) {
             _fontName->getOption(fontID, fontName);
             // cascade menu
             if (fontName.length() > 2 && fontName[1] == '/' && gHostIsNatron) {
@@ -241,7 +241,7 @@ void PolaroidPlugin::render(const OFX::RenderArguments &args)
         int fontID;
         _fontName->getValueAtTime(args.time, fontID);
         int fontCount = _fontName->getNOptions();
-        if (fontID < fontCount) {
+        if (fontID >= 0 && fontID < fontCount) {
             _fontName->getOption(fontID, font);
             // cascade menu
             if (font.length() > 2 && font[1] == '/' && gHostIsNatron) {
@@ -327,7 +327,7 @@ void PolaroidPlugin::changedParam(const OFX::InstanceChangedArgs &args, const st
         if (fontCount > 0) {
             int fontID;
             _fontName->getValueAtTime(args.time, fontID);
-            if (fontID < fontCount) {
+            if (fontID >= 0 && fontID < fontCount) {
                 std::string fontName;
                 _fontName->getOption(fontID, fontName);
                 // cascade menu
