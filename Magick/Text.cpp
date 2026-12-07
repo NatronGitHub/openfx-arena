@@ -375,7 +375,7 @@ void TextPlugin::render(const OFX::RenderArguments &args)
     // Get params
     double x, y, r, g, b, a, r_s, g_s, b_s, a_s, strokeWidth, shadowOpacity, shadowSigma, interlineSpacing, interwordSpacing, textSpacing, shadowR, shadowG, shadowB, shadowBlur;
     int fontSize, shadowX, shadowY, gravity,cwidth,cheight;
-    std::string text, fontOverride, font;
+    std::string text, fontOverride;
 
     position_->getValueAtTime(args.time, x, y);
     text_->getValueAtTime(args.time, text);
@@ -396,38 +396,16 @@ void TextPlugin::render(const OFX::RenderArguments &args)
     gravity_->getValueAtTime(args.time, gravity);
     width_->getValueAtTime(args.time, cwidth);
     height_->getValueAtTime(args.time, cheight);
-    _font->getValueAtTime(args.time, font);
-    if ( font.empty() ) { // always prefer font, use fontName if empty
-        int fontID;
-        _fontName->getValueAtTime(args.time, fontID);
-        int fontCount = _fontName->getNOptions();
-        if (fontID >= 0 && fontID < fontCount) {
-            _fontName->getOption(fontID, font);
-            // cascade menu
-            if (font.length() > 2 && font[1] == '/' && gHostIsNatron) {
-                font.erase(0,2);
-            }
-        }
-    }
-    // cascade menu
-    if (font.length() > 2 && font[1] == '/' && gHostIsNatron) {
-        font.erase(0,2);
-    }
-
-    // use custom font
-    if (!fontOverride.empty()) {
-        font = fontOverride;
-    }
+    // the Custom font, else the Font family (checked)
+    const std::string font = fontOverride.empty()
+                             ? magickFontForRender(*this, *_fontName, *_font, args.time, gHostIsNatron, kParamFontNameDefault)
+                             : fontOverride;
+    ofxsRenderFailsUnless(*this, (gravity >= 0) && ( gravity < gravity_->getNOptions() ), "Unknown gravity");
     // Generate empty image
     int width = dstRod.x2-dstRod.x1;
     int height = dstRod.y2-dstRod.y1;
     Magick::Image image(Magick::Geometry(width,height),Magick::Color("rgba(0,0,0,0)"));
     Magick::Image output(Magick::Geometry(width,height),Magick::Color("rgba(0,0,0,1)"));
-
-    // no fonts?
-    if ( font.empty() ) {
-        font = kParamFontNameDefault;
-    }
 
     // Convert colors to int
     int rI = ((uint8_t)(255.0f *CLAMP(r, 0.0, 1.0)));
@@ -479,8 +457,7 @@ void TextPlugin::render(const OFX::RenderArguments &args)
         ytext = 0;
         draw.push_back(Magick::DrawableGravity(Magick::CenterGravity));
         break;
-    default:
-        //
+    default: // None
         break;
     }
     draw.push_back(Magick::DrawableFont(font));

@@ -153,6 +153,7 @@ void MagickPluginHelper<SupportsRenderScale>::render(const OFX::RenderArguments 
     int vpixel;
     _matte->getValueAtTime(args.time, matte);
     _vpixel->getValueAtTime(args.time, vpixel);
+    OFX::ofxsRenderFailsUnless(*this, (vpixel >= 0) && ( vpixel < _vpixel->getNOptions() ), "Unknown virtual pixel method");
 
     // render
     Magick::Image image(Magick::Geometry(width, height), Magick::Color("rgba(0,0,0,0)"));

@@ -303,6 +303,7 @@ public:
         int methodValue,iterations;
         _iterations->getValueAtTime(args.time, iterations);
         _method->getValueAtTime(args.time, methodValue);
+        ofxsRenderFailsUnless(*this, (methodValue >= 0) && ( methodValue < _method->getNOptions() ), "Unknown method");
         _kernel->getValueAtTime(args.time, kernel);
         MagickCore::MorphologyMethod method = MagickCore::UndefinedMorphology;
         switch (methodValue) {
@@ -372,8 +373,6 @@ public:
         case 21:
             method = MagickCore::IterativeDistanceMorphology;
             break;
-        default:
-            method = MagickCore::UndefinedMorphology;
         }
         if (args.renderScale.x != 1.) {
             kernel = scaleKernel(kernel, args.renderScale.x,

@@ -324,8 +324,8 @@ removeMissingOption(const ICCMenu& icc)
 // Show the hidden profile name in the menu. The menus list the profiles of this machine: a project
 // saved elsewhere may have an index past the end (Natron keeps it when the option is missing), or, on
 // a host that restores a choice by its index, the index of another profile (#342). A name that this
-// machine doesn't have shows as an extra option, "<name> (not installed)", which renders as None
-// (decodePlane() reports the missing profile, #331): the user sees which profile is missing, and
+// machine doesn't have shows as an extra option, "<name> (not installed)", with which the render fails
+// when colour management is on (decodePlane(), #331): the user sees which profile is missing, and
 // picking None or a profile is a change, which sets the name. The name is kept until then, so the
 // project uses it again on a machine that has it. On a host that doesn't let an instance change its
 // options, the menu shows None.
@@ -640,6 +640,8 @@ private:
     virtual void changedParam(const OFX::InstanceChangedArgs &args, const std::string &paramName) OVERRIDE FINAL;
     virtual bool guessParamsFromFilename(const std::string& filename, std::string *colorspace, OFX::PreMultiplicationEnum *filePremult, OFX::PixelComponentEnum *components, int *componentCount) OVERRIDE FINAL;
     virtual void changedFilename(const OFX::InstanceChangedArgs &args) OVERRIDE FINAL;
+    virtual void checkChoiceParams(double time) OVERRIDE FINAL;
+    virtual bool isOutputFrameVarying() const OVERRIDE FINAL;
     void genLayerMenu(const std::vector<Magick::Image>& frames);
     bool readFrames(const std::string& filename);
     void getFrames(std::vector<Magick::Image>* frames, std::string* filename = NULL, int* xcfWidth = NULL, int* xcfHeight = NULL);
@@ -793,7 +795,8 @@ bool ReadPSDPlugin::readFrames(const std::string& filename)
         return !_readError;
     }
     int layer = 0;
-    _imageLayer->getValue(layer);
+    // (at the current time, as changedParam() reads it at the time of the change)
+    _imageLayer->getValueAtTime(timeLineGetTime(), layer);
     if (frameForLayerChoice(current, layer) == kNoFrame) {
         setPersistentMessage(OFX::Message::eMessageError, "", "Layer not found in image");
     }
@@ -873,7 +876,7 @@ OfxStatus ReadPSDPlugin::getClipComponents(const OFX::ClipComponentsArguments& a
     return kOfxStatOK;
 }
 
-void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /*view*/, const OfxRectI& renderWindow, const OfxPointD& renderScale, float *pixelData, const OfxRectI& bounds,
+void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime /*time*/, int /*view*/, const OfxRectI& renderWindow, const OfxPointD& renderScale, float *pixelData, const OfxRectI& bounds,
                                  OFX::PixelComponentEnum /*pixelComponents*/, OFX::PixelComponentEnum /*remappedComponents*/, int /*pixelComponentCount*/, const std::string& rawComponents, int rowBytes)
 {
     assert(renderScale.x == 1. && renderScale.y == 1.);
@@ -896,17 +899,20 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
     OFX::MultiPlane::ImagePlaneDesc plane, paiedPlane;
     OFX::MultiPlane::ImagePlaneDesc::mapOFXComponentsTypeStringToPlanes(rawComponents, &plane, &paiedPlane);
 
+    // the params animate: evaluate them at the render time (as checkChoiceParams() does), not at the
+    // time in the file sequence (`time`), which is constant for a still image
+    const double paramTime = getRenderTime();
     std::string iccProfileIn, iccProfileOut, iccProfileRGB, iccProfileCMYK, iccProfileGRAY;
-    _iccInSelected->getValueAtTime(time, iccProfileIn);
-    _iccOutSelected->getValueAtTime(time, iccProfileOut);
-    _iccRGBSelected->getValueAtTime(time, iccProfileRGB);
-    _iccCMYKSelected->getValueAtTime(time, iccProfileCMYK);
-    _iccGRAYSelected->getValueAtTime(time, iccProfileGRAY);
-    _doICC->getValueAtTime(time, color);
-    _iccRender->getValueAtTime(time, iccRender);
-    _iccBlack->getValueAtTime(time, iccBlack);
-    _imageLayer->getValueAtTime(time, imageLayer);
-    _offsetLayer->getValueAtTime(time, offsetLayer);
+    _iccInSelected->getValueAtTime(paramTime, iccProfileIn);
+    _iccOutSelected->getValueAtTime(paramTime, iccProfileOut);
+    _iccRGBSelected->getValueAtTime(paramTime, iccProfileRGB);
+    _iccCMYKSelected->getValueAtTime(paramTime, iccProfileCMYK);
+    _iccGRAYSelected->getValueAtTime(paramTime, iccProfileGRAY);
+    _doICC->getValueAtTime(paramTime, color);
+    _iccRender->getValueAtTime(paramTime, iccRender);
+    _iccBlack->getValueAtTime(paramTime, iccBlack);
+    _imageLayer->getValueAtTime(paramTime, imageLayer);
+    _offsetLayer->getValueAtTime(paramTime, offsetLayer);
 
     // the frames of the file: a copy of _psd, or (for a filename that varies with time) those of this
     // frame's file
@@ -1024,27 +1030,27 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
         case 4: // RelativeIntent
             image.renderingIntent(Magick::RelativeIntent);
             break;
-        default:
-            //
+        default: // Undefined
             break;
         }
-        // A saved profile that this machine doesn't have (a project saved on another machine) is not
-        // applied: say so, after GenericReader's render() cleared the message (#331)
+        // A saved profile that this machine doesn't have (a project saved on another machine) fails
+        // the render, rather than render without it (#331): look them all up before applying any
         std::vector<std::pair<std::string, std::string> > missing; // (profile name, param label)
-        auto noteMissing = [&missing](const std::vector<std::string>& found, const std::string& name,
-                                      const char* label) {
-            if ( found.empty() && !name.empty() && name != "None" ) {
+        auto findProfile = [&missing](const std::string& name, int colorspace, const char* label) {
+            std::vector<std::string> found;
+            _getProFiles(found, false, name, colorspace);
+            if ( found.empty() ) {
                 missing.emplace_back(name, label);
+                return std::string();
             }
+            return found[0];
         };
         const bool useIn = !iccProfileIn.empty() && iccProfileIn != "None";
         const bool useOut = !iccProfileOut.empty() && iccProfileOut != "None";
-        // a missing input profile is not applied: the output then converts as with None
-        bool inApplied = false;
-        // default profile
+        // the default profile of the image's colorspace (1 RGB, 2 CMYK, 3 GRAY), if it has none: only
+        // used with an input or an output profile
         std::string defaultProfile;
-        if (image.iccColorProfile().length()==0) {
-            // the default profile of the image's colorspace (1 RGB, 2 CMYK, 3 GRAY)
+        if ( (useIn || useOut) && image.iccColorProfile().length() == 0 ) {
             std::string defaultName;
             const char* defaultLabel = "";
             int defaultColorspace = 0;
@@ -1072,91 +1078,52 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
                 //
                 break;
             }
-            std::vector<std::string> profileDef;
-            if (!defaultName.empty())
-                _getProFiles(profileDef, false, defaultName, defaultColorspace);
-            if (!profileDef.empty())
-                defaultProfile=profileDef[0];
-            // the default profile is only used with an input or an output profile
-            if (useIn || useOut)
-                noteMissing(profileDef, defaultName, defaultLabel);
-        }
-        // ICC input
-        if (useIn) {
-            std::vector<std::string> profile;
-            _getProFiles(profile, false, iccProfileIn,4);
-            noteMissing(profile, iccProfileIn, kParamICCInLabel);
-            if (!profile.empty()) {
-                if (!profile[0].empty()) {
-                    if (!defaultProfile.empty()) { // apply default profile if not exist
-                        Magick::Blob iccBlobDef;
-                        Magick::Image iccExtractDef(defaultProfile);
-                        iccExtractDef.write(&iccBlobDef);
-                        if (iccBlobDef.length()>0)
-                            image.profile("ICC",iccBlobDef);
-                    }
-                    Magick::Blob iccBlob;
-                    Magick::Image iccExtract(profile[0]);
-                    iccExtract.write(&iccBlob);
-                    inApplied = true; // set before profile(): if it throws a Magick::Error, the render fails below
-                    try { // catch final convert errors, like wrong profile compared to colorspace etc
-                        image.profile("ICC",iccBlob);
-                    }
-                    catch(const Magick::Warning &) {
-                        // the profile was applied
-                    }
-                    catch(const Magick::Error &error) {
-                        setPersistentMessage(OFX::Message::eMessageError, "", error.what());
-                        OFX::throwSuiteStatusException(kOfxStatFailed);
-                    }
-                }
+            if ( !defaultName.empty() && defaultName != "None" ) {
+                defaultProfile = findProfile(defaultName, defaultColorspace, defaultLabel);
             }
         }
-        // ICC output
-        if (useOut) {
-            std::vector<std::string> profile;
-            _getProFiles(profile, false, iccProfileOut,1);
-            noteMissing(profile, iccProfileOut, kParamICCOutLabel);
-            if (!profile.empty()) {
-                if (!profile[0].empty()) {
-                    if (!defaultProfile.empty() && !inApplied) { // apply default profile if not exist
-                        Magick::Blob iccBlobDef;
-                        Magick::Image iccExtractDef(defaultProfile);
-                        iccExtractDef.write(&iccBlobDef);
-                        if (iccBlobDef.length()>0)
-                            image.profile("ICC",iccBlobDef);
-                    }
-                    Magick::Blob iccBlob;
-                    Magick::Image iccExtract(profile[0]);
-                    iccExtract.write(&iccBlob);
-                    if (iccBlob.length()>0) {
-                        try { // catch final convert errors, like wrong profile compared to colorspace etc
-                            image.profile("ICC",iccBlob);
-                        }
-                        catch(const Magick::Warning &) {
-                            // the profile was applied
-                        }
-                        catch(const Magick::Error &error) {
-                            setPersistentMessage(OFX::Message::eMessageError, "", error.what());
-                            OFX::throwSuiteStatusException(kOfxStatFailed);
-                        }
-                    }
-                }
-            }
-        }
+        const std::string inProfile = useIn ? findProfile(iccProfileIn, 4, kParamICCInLabel) : std::string();
+        const std::string outProfile = useOut ? findProfile(iccProfileOut, 1, kParamICCOutLabel) : std::string();
         if (missing.size() == 1) {
-            setPersistentMessage(OFX::Message::eMessageWarning, "", missing[0].second + " \"" + missing[0].first +
-                                 "\" is not installed: not applied");
+            persistentErrorAndThrow(*this, missing[0].second + " \"" + missing[0].first + "\" is not installed");
         } else if ( !missing.empty() ) {
             std::string text;
             for (size_t i = 0; i < missing.size(); ++i) {
                 text += (i > 0 ? ", \"" : "\"") + missing[i].first + "\" (" + missing[i].second + ")";
             }
-            setPersistentMessage(OFX::Message::eMessageWarning, "", text + " are not installed: not applied");
+            persistentErrorAndThrow(*this, text + " are not installed");
+        }
+        // the default profile, then the input and output profiles
+        auto applyProfile = [this, &image](const std::string& path) {
+            Magick::Blob iccBlob;
+            Magick::Image iccExtract(path);
+            iccExtract.write(&iccBlob);
+            if (iccBlob.length() == 0) {
+                return;
+            }
+            try { // catch final convert errors, like wrong profile compared to colorspace etc
+                image.profile("ICC", iccBlob);
+            }
+            catch(const Magick::Warning &) {
+                // the profile was applied
+            }
+            catch(const Magick::Error &error) {
+                persistentErrorAndThrow(*this, error.what());
+            }
+        };
+        if ( !defaultProfile.empty() ) {
+            applyProfile(defaultProfile);
+        }
+        if (useIn) {
+            applyProfile(inProfile);
+        }
+        if (useOut) {
+            applyProfile(outProfile);
         }
     }
     else if (color && !_hasLCMS) {
-        setPersistentMessage(OFX::Message::eMessageError, "", "LCMS support missing in ImageMagick, unable to use color management");
+        // as for a missing profile: the image is not rendered unmanaged
+        persistentErrorAndThrow(*this, "LCMS support missing in ImageMagick, unable to use color management");
     }
 
     // Return image
@@ -1166,6 +1133,37 @@ void ReadPSDPlugin::decodePlane(const std::string& filename, OfxTime time, int /
     PackedImage::PackedDst dstPixels(pixelData, bounds, rowBytes, 4, renderWindow);
     container.write(renderWindow.x1,renderWindow.y1,renderWindow.x2 - renderWindow.x1,renderWindow.y2 - renderWindow.y1,"RGBA",Magick::FloatPixel,dstPixels.data());
     dstPixels.commit();
+}
+
+// decodePlane() reads its params at the render time: a still image renders differently over time if
+// one of them animates. They are clip preferences slave params (describeInContext()), so that the host
+// asks again when they change.
+bool ReadPSDPlugin::isOutputFrameVarying() const
+{
+    const OFX::ValueParam* params[] = { _iccInSelected, _iccOutSelected, _iccRGBSelected, _iccCMYKSelected,
+                                        _iccGRAYSelected, _doICC, _iccRender, _iccBlack, _imageLayer, _offsetLayer };
+    for (const OFX::ValueParam* param : params) {
+        if (param->getNumKeys() > 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Image layer, and Rendering intent with colour management on, as decodePlane() reads them (Image
+// layer is checked also for a layer plane, which decodePlane() finds by its label: checkChoiceParams()
+// doesn't get the plane). The five ICC menus are a safety net only: decodePlane() reads the hidden
+// profile names, and _setupChoice() puts an unknown index back to the option of its name.
+void ReadPSDPlugin::checkChoiceParams(double time)
+{
+    checkChoiceValue(*this, *_imageLayer, _imageLayer->getValueAtTime(time));
+    if ( _hasLCMS && _doICC->getValueAtTime(time) ) {
+        for (const ICCMenu& icc : _iccMenus) {
+            checkChoiceValue(*this, *icc.menu, icc.menu->getValueAtTime(time));
+        }
+        checkChoiceValue(*this, *_iccRender, _iccRender->getValueAtTime(time));
+    }
+    GenericReaderPlugin::checkChoiceParams(time);
 }
 
 void ReadPSDPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std::string &paramName)
@@ -1186,6 +1184,9 @@ void ReadPSDPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std
                 // removes the extra option once the name is installed (a host may not report the
                 // plug-in's change of the name)
                 _setupChoice(icc);
+                // the error of a render with the previous profile (decodePlane()): Nuke doesn't
+                // render again after an error
+                clearPersistentMessage();
             }
             return;
         }
@@ -1228,10 +1229,11 @@ bool ReadPSDPlugin::getFrameBounds(const std::string& filename,
     std::cout << "getFrameBounds ..." << std::endl;
     #endif
 
-    int layer = 0;
+    // The bounds are the image's, whatever the Image layer: it is not read here. getFrameBounds() gets
+    // the time in the file sequence, not the host time at which decodePlane() reads Image layer, so it
+    // could not tell which layer is rendered; decodePlane() fails on a layer past the last.
     int maxWidth = 0;
     int maxHeight = 0;
-    _imageLayer->getValue(layer);
     std::vector<Magick::Image> frames;
     std::string framesFilename;
     int xcfWidth = 0, xcfHeight = 0;
@@ -1253,10 +1255,8 @@ bool ReadPSDPlugin::getFrameBounds(const std::string& filename,
             }
         }
     }
-    if ( xcfHeaderOnly || frameForLayerChoice(frames, layer) != kNoFrame ) {
-        // XCF: the canvas. PSD (or an XCF whose header couldn't be read): the largest frame, i.e. the composite
-        imageSize(frames, xcfWidth, xcfHeight, &maxWidth, &maxHeight);
-    }
+    // XCF: the canvas. PSD (or an XCF whose header couldn't be read): the largest frame, i.e. the composite
+    imageSize(frames, xcfWidth, xcfHeight, &maxWidth, &maxHeight);
     if (maxWidth>0 && maxHeight>0) {
         bounds->x1 = 0;
         bounds->x2 = maxWidth;
@@ -1266,10 +1266,9 @@ bool ReadPSDPlugin::getFrameBounds(const std::string& filename,
         *par = 1.0;
     } else {
         // bounds and format were not set: report failure instead of
-        // returning garbage bounds to GenericReader. With the file loaded,
-        // it is the layer choice that is past the last layer
+        // returning garbage bounds to GenericReader
         if (error) {
-            *error = frames.empty() ? "Unable to read image" : "Layer not found in image";
+            *error = "Unable to read image";
         }
         return false;
     }
@@ -1478,6 +1477,16 @@ void ReadPSDPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, C
         #endif
         param->setLayoutHint(OFX::eLayoutHintDivider);
         page->addChild(*param);
+    }
+    // the params that decodePlane() reads (see isOutputFrameVarying())
+    for (const char* name : { kParamICCInSelected, kParamICCOutSelected, kParamICCRGBSelected, kParamICCCMYKSelected,
+                              kParamICCGRAYSelected, kParamICC, kParamICCRender, kParamICCBlack, kParamImageLayer,
+                              kParamOffsetLayer }) {
+        OFX::ParamDescriptor* param = desc.getParamDescriptor(name);
+        assert(param);
+        if (param) {
+            desc.addClipPreferencesSlaveParam(*param);
+        }
     }
     GenericReaderDescribeInContextEnd(desc, context, page, "reference", "scene_linear");
 }

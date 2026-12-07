@@ -23,6 +23,7 @@
 #include "ofxsMacros.h"
 #include "ofxsImageEffect.h"
 #include "ofxNatron.h"
+#include "ofxsChoiceToEnum.h"
 #include "ofxsCoords.h" // Coords::fround
 #include "ofxsFileOpen.h" // OFX::exists_utf8
 #include "ofxsTransformInteract.h"
@@ -33,6 +34,8 @@
 #include <memory>
 #include <mutex>
 #include <sstream>
+#include <string>
+#include <utility>
 
 #ifdef __APPLE__
 #ifndef GL_SILENCE_DEPRECATION
@@ -313,6 +316,7 @@ struct CairoDeleter { void operator()(cairo_t* p) const { cairo_destroy(p); } };
 struct CairoFontOptionsDeleter { void operator()(cairo_font_options_t* p) const { cairo_font_options_destroy(p); } };
 struct PangoLayoutDeleter { void operator()(PangoLayout* p) const { g_object_unref(p); } };
 struct PangoAttrListDeleter { void operator()(PangoAttrList* p) const { pango_attr_list_unref(p); } };
+struct FcConfigDeleter { void operator()(FcConfig* p) const { FcConfigDestroy(p); } };
 
 static
 std::list<std::string> _genFonts(OFX::ChoiceParam *fontName, OFX::StringParam *fontOverride, FcConfig *fontConfig, bool properMenu, const std::string& fontNameDefault, const std::string& fontNameAltDefault)
@@ -474,6 +478,15 @@ public:
     FcConfig* fcConfigRef();
 
 private:
+    /** @brief The font family at time: the Font family string, or, if it is empty, the option of the menu
+        (without the prefix of Natron's cascading menu), or the default font. knownOption: out, whether the
+        menu's value is one of its options, or the menu is not read (the string is set), or it has no options
+        (no font is installed) */
+    std::string getFontFamily(double time, bool* knownOption) const;
+    /** @brief Fails the render (ofxsRenderFailsUnless) if a Choice param that it uses has a value at time that
+        is not one of its options, or if fcConfig has no font of the font family; the other actions use the
+        default option (makeLayout() sets nothing for an unknown value) */
+    void checkRenderParams(double time, FcConfig* fcConfig);
     // The font size in the unit of the size param (scaled by renderScale in render).
     double getFontSize(double time, bool autoSize) const;
     void convertSizeUnit(double time, int sizeUnit);
@@ -1069,6 +1082,132 @@ void TextFXPlugin::setFontDesc(int stretch, int weight, PangoFontDescription* de
     }
 }
 
+std::string
+TextFXPlugin::getFontFamily(double time, bool* knownOption) const
+{
+    const int fontCount = _fontName->getNOptions();
+    const int fontID = _fontName->getValueAtTime(time);
+    std::string font = _font->getValueAtTime(time);
+    // (the menu is read only if the string is empty)
+    *knownOption = !font.empty() || (fontID >= 0 && fontID < fontCount) || (fontCount == 0);
+    if ( font.empty() && (fontID >= 0) && (fontID < fontCount) ) { // always prefer font, use fontName if empty
+        _fontName->getOption(fontID, font);
+    }
+    // cascade menu (the Font family string or the menu option)
+    if (font.length() > 2 && font[1] == '/' && gHostIsNatron) {
+        font.erase(0,2);
+    }
+    // no fonts?
+    if ( font.empty() ) {
+        font = kParamFontNameDefault;
+    }
+    return font;
+}
+
+// The family of the font that fontconfig matches for the family (as Pango asks it), with fcConfig (or
+// fontconfig's current config, if it is NULL), or "" if it matches none
+static std::string
+matchedFamily(FcConfig* fcConfig, const char* family)
+{
+    std::string matched;
+    FcPattern* pattern = FcPatternCreate();
+    if ( pattern && FcPatternAddString( pattern, FC_FAMILY, reinterpret_cast<const FcChar8*>(family) ) &&
+         FcConfigSubstitute(fcConfig, pattern, FcMatchPattern) ) {
+        FcDefaultSubstitute(pattern);
+        FcResult result = FcResultNoMatch;
+        FcPattern* font = FcFontMatch(fcConfig, pattern, &result);
+        FcChar8* name = NULL;
+        if ( font && (FcPatternGetString(font, FC_FAMILY, 0, &name) == FcResultMatch) && name ) {
+            matched = reinterpret_cast<const char*>(name);
+        }
+        if (font) {
+            FcPatternDestroy(font);
+        }
+    }
+    if (pattern) {
+        FcPatternDestroy(pattern);
+    }
+    return matched;
+}
+
+// Whether the family renders with a font of its own: fcConfig (or fontconfig's current config, if it
+// is NULL) has a font of the family, which fontconfig compares regardless of case; or fontconfig's
+// alias rules map it to an installed font (e.g. Helvetica to Nimbus Sans, Liberation Sans to Arial);
+// or it is a generic family (CSS's, which fontconfig maps to an installed font), or the default font.
+// A missing family that matches fontconfig's last resort (the match of a name that no rule names), or
+// the default of a generic class (fontconfig classes a missing Garamond as serif, and gives it the
+// serif default), is not installed: that is a substitute, not an alias. The cost: a real alias whose
+// target is also its class's default (e.g. Bitstream Vera Sans to DejaVu Sans on Linux) is rejected too.
+static bool
+fontFamilyIsInstalled(FcConfig* fcConfig, const std::string& family)
+{
+    for (const char* generic : { "sans-serif", "serif", "monospace", "cursive", "fantasy", "system-ui", "sans", "mono",
+                                kParamFontNameDefault }) {
+        if ( FcStrCmpIgnoreCase( reinterpret_cast<const FcChar8*>( family.c_str() ), reinterpret_cast<const FcChar8*>(generic) ) == 0 ) {
+            return true;
+        }
+    }
+    FcPattern* pattern = FcPatternCreate();
+    FcObjectSet* os = FcObjectSetBuild(FC_FAMILY, static_cast<char*>(nullptr));
+    FcFontSet* fs = NULL;
+    if ( pattern && os && FcPatternAddString( pattern, FC_FAMILY, reinterpret_cast<const FcChar8*>( family.c_str() ) ) ) {
+        fs = FcFontList(fcConfig, pattern, os);
+    }
+    const bool listed = fs && (fs->nfont > 0);
+    if (fs) {
+        FcFontSetDestroy(fs);
+    }
+    if (os) {
+        FcObjectSetDestroy(os);
+    }
+    if (pattern) {
+        FcPatternDestroy(pattern);
+    }
+    if (listed) {
+        return true;
+    }
+    // an alias: the match is neither the last resort nor the default of a generic class
+    const std::string matched = matchedFamily( fcConfig, family.c_str() );
+    if ( matched.empty() ) {
+        return false;
+    }
+    for (const char* substitute : { "openfx-arena: no such family", "sans-serif", "serif", "monospace", "cursive", "fantasy" }) {
+        const std::string fallback = matchedFamily(fcConfig, substitute);
+        if ( FcStrCmpIgnoreCase( reinterpret_cast<const FcChar8*>( matched.c_str() ), reinterpret_cast<const FcChar8*>( fallback.c_str() ) ) == 0 ) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void
+TextFXPlugin::checkRenderParams(double time, FcConfig* fcConfig)
+{
+    // (v6 has no Size unit, and ignores the Skew order)
+    const std::pair<OFX::ChoiceParam*, const char*> choices[] = {
+        { _sizeUnit, "Unknown size unit" }, { _wrap, "Unknown wrap" }, { _align, "Unknown horizontal align" },
+        { _valign, "Unknown vertical align" }, { _style, "Unknown style" }, { stretch_, "Unknown stretch" },
+        { weight_, "Unknown weight" }, { fontAA_, "Unknown antialiasing" }, { subpixel_, "Unknown subpixel order" },
+        { _hintStyle, "Unknown hint style" }, { _hintMetrics, "Unknown hint metrics" },
+        { _v7 ? _skewOrder : NULL, "Unknown skew order" }
+    };
+    for (const auto& choice : choices) {
+        if (choice.first) {
+            const int value = choice.first->getValueAtTime(time);
+            ofxsRenderFailsUnless(*this, (value >= 0) && ( value < choice.first->getNOptions() ), choice.second);
+        }
+    }
+    if (_v7) {
+        // the state that the render uses (getSizeUnit())
+        ofxsRenderFailsUnless(*this, ofxsChoiceToEnum(_sizeUnitState->getValueAtTime(time), eSizeUnitFrameHeight).has_value(),
+                              "Unknown size unit");
+    }
+    bool knownOption;
+    const std::string family = getFontFamily(time, &knownOption);
+    ofxsRenderFailsUnless(*this, knownOption, "Unknown font family option");
+    ofxsRenderFailsUnless(*this, fontFamilyIsInstalled(fcConfig, family), ("Font family '" + family + "' is not installed").c_str());
+}
+
 std::unique_ptr<PangoLayout, PangoLayoutDeleter>
 TextFXPlugin::makeLayout(cairo_t* cr, double time, bool autoSize, const OfxPointD& renderScale, LayoutUseEnum use, bool* markup)
 {
@@ -1077,19 +1216,8 @@ TextFXPlugin::makeLayout(cairo_t* cr, double time, bool autoSize, const OfxPoint
 
     _text->getValueAtTime(time, text);
     _fontSize->getValueAtTime(time, fontSize);
-    _font->getValueAtTime(time, font);
-    if ( font.empty() ) { // always prefer font, use fontName if empty
-        int fontID;
-        _fontName->getValueAtTime(time, fontID);
-        int fontCount = _fontName->getNOptions();
-        if (fontID >= 0 && fontID < fontCount) {
-            _fontName->getOption(fontID, font);
-       }
-    }
-    // cascade menu (the Font family string or the menu option)
-    if (font.length() > 2 && font[1] == '/' && gHostIsNatron) {
-        font.erase(0,2);
-    }
+    bool knownOption; // (checked in render)
+    font = getFontFamily(time, &knownOption);
     _markup->getValueAtTime(time, *markup);
     _style->getValueAtTime(time, style);
     stretch_->getValueAtTime(time, stretch);
@@ -1110,11 +1238,6 @@ TextFXPlugin::makeLayout(cairo_t* cr, double time, bool autoSize, const OfxPoint
         if (!txt_tmp.empty()) {
             text = txt_tmp;
         }
-    }
-
-    // no fonts?
-    if ( font.empty() ) {
-        font = kParamFontNameDefault;
     }
 
     double size; // in points, an integer
@@ -1392,10 +1515,10 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
 
     {
         FcConfig* fcConfig = fcConfigRef();
-        setupFontmap(fcConfig);
-        if (fcConfig) {
-            FcConfigDestroy(fcConfig); // the fontmap holds its own reference
-        }
+        // released also when the check fails the render
+        const std::unique_ptr<FcConfig, FcConfigDeleter> fcConfigOwner(fcConfig);
+        checkRenderParams(args.time, fcConfig);
+        setupFontmap(fcConfig); // the fontmap holds its own reference
     }
 
     // the owners release the handles, also when this throws; the raw pointers don't own them

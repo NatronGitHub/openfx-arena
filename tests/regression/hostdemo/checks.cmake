@@ -472,144 +472,152 @@ reflection_is_opaque(reflection_row_offset2)
 render(reflection_row_offset-2 ${_refl} -s offset=-2)
 reflection_is_opaque(reflection_row_offset-2)
 
-# ReadPSD with color management on and an output ICC profile that this machine doesn't have (a project
-# saved on another machine, which sets the hidden name): the profile was silently not applied (#331).
-# The render must end with a warning that names it (GenericReader clears the message before each
-# render), and without it once another profile (here None) is picked. Without lcms in ImageMagick,
-# the render reports that instead. The menu then shows the missing name, as an extra option past this
-# machine's profiles, rather than the default sRGB or another profile that a host restored by its
-# index, and the name is kept (#342).
-set(_psd net.fxarena.openfx.ReadPSD 2 general -s icc=1 -s iccOutSelected=NoSuchProfile -s "filename=${SAMPLES}/sample.psd")
-# The missing case: the menu shows the extra option, and the render cleared the message, then warned.
-# Picking the extra option (hostDemo finds it by its label) keeps the name and the warning.
-set(_extra "")
-foreach(_case missing repick)
-  if(_case STREQUAL "missing")
-    render(readpsd_icc_${_case} ${_psd})
+# A Font family string that names no installed font (a project saved on another machine): TextOFX 7
+# and 6, Text and Polaroid rendered another font, the substitute of Pango or ImageMagick, without
+# saying so. The render must fail with an error that names the family. TextOFX must still render a
+# generic family (sans-serif), and a family that a fontconfig alias maps to an installed font (not
+# tested: the aliases and fonts differ between the CI systems); ImageMagick doesn't (it
+# fails with UnableToReadFont), so Text and Polaroid report it as not installed (#373).
+foreach(_c "text7 net.fxarena.openfx.Text 7 general font"
+           "text6 net.fxarena.openfx.Text 6 general font"
+           "text5 net.fxarena.openfx.Text 5 general font -i Source=none -s width=64 -s height=48"
+           "polaroid net.fxarena.openfx.Polaroid 2 filter selectedFont")
+  separate_arguments(_c UNIX_COMMAND "${_c}")
+  list(POP_FRONT _c _cname _id _major _ctx _param)
+  render_report(${_cname}_nosuchfont ${_id} ${_major} ${_ctx} ${_c} -s ${_param}=NoSuchFont)
+  render_fails(${_cname}_nosuchfont "^Font family 'NoSuchFont' is not installed$")
+  if(_id STREQUAL "net.fxarena.openfx.Text" AND NOT _major EQUAL 5)
+    render(${_cname}_sansserif ${_id} ${_major} ${_ctx} ${_c} -s ${_param}=sans-serif)
+    if(NOT _w STREQUAL "")
+      message("ok   ${_cname}_sansserif: renders")
+    endif()
   else()
-    render(readpsd_icc_${_case} ${_psd} -s "iccOut=NoSuchProfile (not installed)")
+    render_report(${_cname}_sansserif ${_id} ${_major} ${_ctx} ${_c} -s ${_param}=sans-serif)
+    render_fails(${_cname}_sansserif "^Font family 'sans-serif' is not installed$")
   endif()
-  last_message(persistentMessage "^Output color profile .NoSuchProfile. is not installed: not applied$" _warned)
-  last_message(clearPersistentMessage "" _cleared)
-  last_message(persistentMessage "^LCMS support missing" _nolcms)
+endforeach()
+
+# ReadPSD with color management on, in an ImageMagick without lcms: the image was rendered unmanaged,
+# with an error message. The render must fail, as for a missing profile (#373); the colour-managed
+# cases below are skipped then.
+render_report(readpsd_icc_lcms net.fxarena.openfx.ReadPSD 2 general -s icc=1 -s "filename=${SAMPLES}/sample.psd")
+set(_nolcms OFF)
+if(NOT "${_r}" STREQUAL "0" AND _pmsg MATCHES "^LCMS support missing")
+  set(_nolcms ON)
+  message("ok   readpsd_icc_lcms: ImageMagick has no lcms, and the render fails; the colour-managed cases are skipped")
+elseif(NOT "${_r}" STREQUAL "0")
+  message("FAIL readpsd_icc_lcms: the render failed (${_r}) with the message \"${_pmsg}\"\n${_log}")
+  math(EXPR _failed "${_failed} + 1")
+else()
+  message("ok   readpsd_icc_lcms: ImageMagick has lcms")
+endif()
+if(NOT _nolcms)
+  # ReadPSD with color management on and an output ICC profile that this machine doesn't have (a
+  # project saved on another machine, which sets the hidden name): the profile was silently not
+  # applied (#331). The render must fail with an error that names it (#373), and render once another
+  # profile (here None) is picked. The menu then shows the missing name, as an extra option past this
+  # machine's profiles, rather than the default sRGB or another profile that a host restored by its
+  # index, and the name is kept (#342).
+  set(_psd net.fxarena.openfx.ReadPSD 2 general -s icc=1 -s iccOutSelected=NoSuchProfile -s "filename=${SAMPLES}/sample.psd")
+  # The missing case: the menu shows the extra option, and the render fails. Picking the extra option
+  # (hostDemo finds it by its label) keeps the name and the error.
+  set(_extra "")
+  foreach(_case missing repick)
+    if(_case STREQUAL "missing")
+      render_report(readpsd_icc_${_case} ${_psd})
+    else()
+      render_report(readpsd_icc_${_case} ${_psd} -s "iccOut=NoSuchProfile (not installed)")
+    endif()
+    if(NOT _json STREQUAL "")
+      string(JSON _menu GET "${_json}" params iccOut value)
+      string(JSON _name GET "${_json}" params iccOutSelected value)
+      if(_case STREQUAL "missing")
+        set(_extra "${_menu}")
+      endif()
+      if(NOT _menu GREATER 0 OR NOT _menu EQUAL _extra OR NOT _name STREQUAL "NoSuchProfile")
+        message("FAIL readpsd_icc_${_case}: the menu is ${_menu} and the name \"${_name}\", expected the extra option (${_extra}, not None) and \"NoSuchProfile\"")
+        math(EXPR _failed "${_failed} + 1")
+      else()
+        render_fails(readpsd_icc_${_case} "^Output color profile .NoSuchProfile. is not installed$")
+      endif()
+    else()
+      message("FAIL readpsd_icc_${_case}: no report (${_r})\n${_log}")
+      math(EXPR _failed "${_failed} + 1")
+    endif()
+  endforeach()
+  # The changed case: picking None sets the name, and renders.
+  render(readpsd_icc_changed ${_psd} -s iccOut=0)
   if(NOT _w STREQUAL "")
     string(JSON _menu GET "${_json}" params iccOut value)
     string(JSON _name GET "${_json}" params iccOutSelected value)
-    if(_case STREQUAL "missing")
-      set(_extra "${_menu}")
-    endif()
-    if(NOT _menu GREATER 0 OR NOT _menu EQUAL _extra OR NOT _name STREQUAL "NoSuchProfile")
-      message("FAIL readpsd_icc_${_case}: the menu is ${_menu} and the name \"${_name}\", expected the extra option (${_extra}, not None) and \"NoSuchProfile\"")
+    if(NOT _menu EQUAL 0 OR NOT _name STREQUAL "None")
+      message("FAIL readpsd_icc_changed: the menu is ${_menu} and the name \"${_name}\", expected 0 and \"None\"")
       math(EXPR _failed "${_failed} + 1")
-    elseif(_nolcms GREATER_EQUAL 0)
-      message("ok   readpsd_icc_${_case}: the menu shows the missing name; the warning is not checked, ImageMagick has no lcms")
-    elseif(_cleared GREATER_EQUAL 0 AND _warned GREATER _cleared)
-      message("ok   readpsd_icc_${_case}")
     else()
-      message("FAIL readpsd_icc_${_case}: the render doesn't clear the message, then report the missing profile")
-      math(EXPR _failed "${_failed} + 1")
+      message("ok   readpsd_icc_changed")
     endif()
   endif()
-endforeach()
-# The changed case: picking None sets the name, and leaves no warning after the render's clear.
-render(readpsd_icc_changed ${_psd} -s iccOut=0)
-last_message(persistentMessage "^Output color profile .NoSuchProfile. is not installed: not applied$" _warned)
-last_message(clearPersistentMessage "" _cleared)
-last_message(persistentMessage "^LCMS support missing" _nolcms)
-if(NOT _w STREQUAL "")
-  string(JSON _menu GET "${_json}" params iccOut value)
-  string(JSON _name GET "${_json}" params iccOutSelected value)
-  if(NOT _menu EQUAL 0 OR NOT _name STREQUAL "None")
-    message("FAIL readpsd_icc_changed: the menu is ${_menu} and the name \"${_name}\", expected 0 and \"None\"")
-    math(EXPR _failed "${_failed} + 1")
-  elseif(_nolcms GREATER_EQUAL 0)
-    message("ok   readpsd_icc_changed: the name is None; the warning is not checked, ImageMagick has no lcms")
-  elseif(_warned GREATER _cleared)
-    message("FAIL readpsd_icc_changed: the render still reports the profile after None is picked")
-    math(EXPR _failed "${_failed} + 1")
-  else()
-    message("ok   readpsd_icc_changed")
-  endif()
-endif()
 
-# ReadPSD with an input ICC profile that this machine doesn't have: it is not applied, and the output
-# profile must then convert the image as with None (from the default RGB profile, sample.psd has
-# none); it converted from no profile, so the image differed (found in #340). Only checked with the
-# default output and RGB profiles (sRGB) installed: without them, nothing is converted.
-set(_psdin net.fxarena.openfx.ReadPSD 2 general -s icc=1 -s "filename=${SAMPLES}/sample.psd")
-render(readpsd_icc_in_none ${_psdin})
-set(_crcnone "")
-if(NOT _w STREQUAL "")
-  set(_crcnone "${_crc}")
-  # The output and RGB menus default to sRGB, by its whole description: the default was the last
-  # profile whose description contained "sRGB" (ghostscript's e-sRGB, for example), and None when
-  # sRGB was listed first (found in #340). The menus list the profiles that ReadPSD found, wherever
-  # the system keeps them (on Linux /usr/share/color/icc, where ghostscript and colord install
-  # sRGB): None is only right if no option is sRGB. The options are those of hostDemo's --describe.
-  set(_srgbnames "^(sRGB|sRGB IEC61966-2\\.1|Artifex Software sRGB ICC Profile)$")
-  # describe() sets _json: keep the render's report
-  set(_report "${_json}")
-  describe(readpsd_icc_describe net.fxarena.openfx.ReadPSD 2)
-  set(_params "")
-  if(NOT _json STREQUAL "")
-    string(JSON _params GET "${_json}" contexts OfxImageEffectContextGeneral params)
-  endif()
-  set(_json "${_report}")
-  foreach(_p iccOut iccRGB)
-    # the first option of the menu that is sRGB, from the description
-    set(_srgb "")
-    set(_found OFF)
-    if(NOT _params STREQUAL "")
-      choice_options("${_params}" ${_p} _options)
-      if(NOT _options STREQUAL "NOTFOUND")
-        set(_found ON)
-        foreach(_option IN LISTS _options)
-          if(_srgb STREQUAL "" AND _option MATCHES "${_srgbnames}")
-            set(_srgb "${_option}")
-          endif()
-        endforeach()
+  # ReadPSD with color management on: the default profiles (#340).
+  set(_psdin net.fxarena.openfx.ReadPSD 2 general -s icc=1 -s "filename=${SAMPLES}/sample.psd")
+  render(readpsd_icc_in_none ${_psdin})
+  if(NOT _w STREQUAL "")
+    # The output and RGB menus default to sRGB, by its whole description: the default was the last
+    # profile whose description contained "sRGB" (ghostscript's e-sRGB, for example), and None when
+    # sRGB was listed first (found in #340). The menus list the profiles that ReadPSD found, wherever
+    # the system keeps them (on Linux /usr/share/color/icc, where ghostscript and colord install
+    # sRGB): None is only right if no option is sRGB. The options are those of hostDemo's --describe.
+    set(_srgbnames "^(sRGB|sRGB IEC61966-2\\.1|Artifex Software sRGB ICC Profile)$")
+    # describe() sets _json: keep the render's report
+    set(_report "${_json}")
+    describe(readpsd_icc_describe net.fxarena.openfx.ReadPSD 2)
+    set(_params "")
+    if(NOT _json STREQUAL "")
+      string(JSON _params GET "${_json}" contexts OfxImageEffectContextGeneral params)
+    endif()
+    set(_json "${_report}")
+    foreach(_p iccOut iccRGB)
+      # the first option of the menu that is sRGB, from the description
+      set(_srgb "")
+      set(_found OFF)
+      if(NOT _params STREQUAL "")
+        choice_options("${_params}" ${_p} _options)
+        if(NOT _options STREQUAL "NOTFOUND")
+          set(_found ON)
+          foreach(_option IN LISTS _options)
+            if(_srgb STREQUAL "" AND _option MATCHES "${_srgbnames}")
+              set(_srgb "${_option}")
+            endif()
+          endforeach()
+        endif()
       endif()
-    endif()
-    string(JSON _menu GET "${_json}" params ${_p} value)
-    string(JSON _name GET "${_json}" params ${_p}Selected value)
-    if(NOT _params STREQUAL "" AND NOT _found)
-      message("FAIL readpsd_icc_default_${_p}: not in hostDemo's --describe")
-      math(EXPR _failed "${_failed} + 1")
-    elseif(_menu EQUAL 0 AND NOT _srgb STREQUAL "")
-      message("FAIL readpsd_icc_default_${_p}: the menu defaults to None, but it lists \"${_srgb}\"")
-      math(EXPR _failed "${_failed} + 1")
-    elseif(_menu EQUAL 0 AND NOT _params STREQUAL "")
-      # None is right then, but the sRGB default is not checked (e.g. Rocky 9 has no profile)
-      message("skipped: readpsd_icc_default_${_p}: no sRGB profile is installed, so the sRGB default is not checked (the menu is at None)")
-    elseif(_menu EQUAL 0)
-      # (the describe failed, a FAIL above)
-    elseif(NOT _name MATCHES "${_srgbnames}")
-      message("FAIL readpsd_icc_default_${_p}: the menu defaults to \"${_name}\", not sRGB")
-      math(EXPR _failed "${_failed} + 1")
-    else()
-      message("ok   readpsd_icc_default_${_p}: ${_name}")
-    endif()
-  endforeach()
-endif()
-render(readpsd_icc_in_missing ${_psdin} -s iccInSelected=NoSuchProfile)
-last_message(persistentMessage "^Input color profile .NoSuchProfile. is not installed: not applied$" _warned)
-last_message(persistentMessage "^LCMS support missing" _nolcms)
-if(NOT _w STREQUAL "" AND NOT _crcnone STREQUAL "")
-  string(JSON _menu GET "${_json}" params iccOut value)
-  string(JSON _rgb GET "${_json}" params iccRGB value)
-  if(_nolcms GREATER_EQUAL 0)
-    message("skipped: readpsd_icc_in_missing: ImageMagick has no lcms, so the image is not checked")
-  elseif(_warned LESS 0)
-    message("FAIL readpsd_icc_in_missing: the render doesn't report the missing input profile")
-    math(EXPR _failed "${_failed} + 1")
-  elseif(_menu EQUAL 0 OR _rgb EQUAL 0)
-    message("skipped: readpsd_icc_in_missing: no sRGB profile is installed, so the image is not checked (the menus are at None)")
-  elseif(NOT _crc STREQUAL _crcnone)
-    message("FAIL readpsd_icc_in_missing: crc32 ${_crc}, not that of readpsd_icc_in_none (${_crcnone})")
-    math(EXPR _failed "${_failed} + 1")
-  else()
-    message("ok   readpsd_icc_in_missing")
+      string(JSON _menu GET "${_json}" params ${_p} value)
+      string(JSON _name GET "${_json}" params ${_p}Selected value)
+      if(NOT _params STREQUAL "" AND NOT _found)
+        message("FAIL readpsd_icc_default_${_p}: not in hostDemo's --describe")
+        math(EXPR _failed "${_failed} + 1")
+      elseif(_menu EQUAL 0 AND NOT _srgb STREQUAL "")
+        message("FAIL readpsd_icc_default_${_p}: the menu defaults to None, but it lists \"${_srgb}\"")
+        math(EXPR _failed "${_failed} + 1")
+      elseif(_menu EQUAL 0 AND NOT _params STREQUAL "")
+        # None is right then, but the sRGB default is not checked (e.g. Rocky 9 has no profile)
+        message("skipped: readpsd_icc_default_${_p}: no sRGB profile is installed, so the sRGB default is not checked (the menu is at None)")
+      elseif(_menu EQUAL 0)
+        # (the describe failed, a FAIL above)
+      elseif(NOT _name MATCHES "${_srgbnames}")
+        message("FAIL readpsd_icc_default_${_p}: the menu defaults to \"${_name}\", not sRGB")
+        math(EXPR _failed "${_failed} + 1")
+      else()
+        message("ok   readpsd_icc_default_${_p}: ${_name}")
+      endif()
+    endforeach()
   endif()
+
+  # ReadPSD with an input ICC profile that this machine doesn't have: it was not applied, and the output
+  # profile then converted the image as with None (#340). The render must fail with an error that names
+  # it, as for the output profile above (#373).
+  render_report(readpsd_icc_in_missing ${_psdin} -s iccInSelected=NoSuchProfile)
+  render_fails(readpsd_icc_in_missing "NoSuchProfile.* not installed$")
 endif()
 
 # ReadPSD's ICC menus list the profiles by their description, in UTF-8: lcms's ASCII description

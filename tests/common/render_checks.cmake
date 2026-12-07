@@ -75,6 +75,68 @@ macro(render _name _id _major _ctx)
   endif()
 endmacro()
 
+# render_report(<name> <identifier> <major> <context> [hostDemo arguments...]): renders as render()
+# does, for a render that may fail, and judges nothing: sets _r (hostDemo's exit status), _json (the
+# report, which hostDemo writes even if the render failed, or "" if there is none) and _pmsg (the
+# persistent message that the run ended with, or ""). Its debug log has its own name: a failed render
+# logs "ERROR : Caught ..." (Support's mainEntry), which check_error_logs() would count; the other
+# ERROR lines are reported here (a FAIL).
+macro(render_report _name _id _major _ctx)
+  set(_prefix "${WORK}/${_name}")
+  native(_nprefix "${_prefix}")
+  set(ENV{OFX_PLUGIN_LOGFILE} "${_nprefix}.report.log")
+  execute_process(
+    COMMAND "${HOSTDEMO}" --quiet --no-std-paths --no-cache -p ${_id} -m ${_major} -c ${_ctx}
+            --frames 0 -o "${_nprefix}" --format pfm --report "${_nprefix}.json" ${ARGN}
+    WORKING_DIRECTORY "${WORK}"
+    RESULT_VARIABLE _r OUTPUT_VARIABLE _log ERROR_VARIABLE _log
+    TIMEOUT 300)
+  set(_json "")
+  set(_pmsg "")
+  if(EXISTS "${_prefix}.json")
+    file(READ "${_prefix}.json" _json)
+    string(JSON _nmsg ERROR_VARIABLE _jerr LENGTH "${_json}" messages)
+    if(_jerr STREQUAL "NOTFOUND" AND _nmsg GREATER 0)
+      math(EXPR _imax "${_nmsg} - 1")
+      foreach(_i RANGE ${_imax})
+        string(JSON _k GET "${_json}" messages ${_i} kind)
+        if(_k STREQUAL "persistentMessage")
+          string(JSON _pmsg GET "${_json}" messages ${_i} text)
+        elseif(_k STREQUAL "clearPersistentMessage")
+          set(_pmsg "")
+        endif()
+      endforeach()
+    endif()
+  endif()
+  set(_errors "")
+  if(EXISTS "${_prefix}.report.log")
+    file(STRINGS "${_prefix}.report.log" _errors REGEX "ERROR : ")
+    list(FILTER _errors EXCLUDE REGEX "ERROR : Caught ")
+  endif()
+  if(_errors)
+    list(JOIN _errors "\n" _errors)
+    message("FAIL ${_name}: ERROR lines in ${_prefix}.report.log:\n${_errors}")
+    math(EXPR _failed "${_failed} + 1")
+  endif()
+endmacro()
+
+# render_fails(<name> <regex>): the last render_report() failed cleanly (an exit status other than 0,
+# not a crash), and ended with a persistent message that matches regex; prints ok or FAIL
+macro(render_fails _name _regex)
+  if(NOT "${_r}" MATCHES "^[0-9]+$")
+    message("FAIL ${_name}: crashed or timed out (${_r})\n${_log}")
+    math(EXPR _failed "${_failed} + 1")
+  elseif("${_r}" STREQUAL "0")
+    message("FAIL ${_name}: the render succeeded, expected an error \"${_regex}\"")
+    math(EXPR _failed "${_failed} + 1")
+  elseif(NOT _pmsg MATCHES "${_regex}")
+    message("FAIL ${_name}: the render failed (${_r}) with the message \"${_pmsg}\", expected \"${_regex}\"\n${_log}")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   ${_name}: fails with \"${_pmsg}\"")
+  endif()
+endmacro()
+
 # describe(<name> <identifier> <major>): describes the plug-in with hostDemo --describe (no
 # instance, no render) to <WORK>/<name>.json, and sets _json to that JSON, or to "" if it failed
 macro(describe _name _id _major)

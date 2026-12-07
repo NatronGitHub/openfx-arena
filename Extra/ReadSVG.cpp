@@ -165,6 +165,7 @@ public:
     virtual bool isIdentity(const OFX::IsIdentityArguments &args, OFX::Clip* &identityClip, double &identityTime, int& view, std::string& plane) OVERRIDE FINAL;
 private:
     virtual bool isOutputFrameVarying() const OVERRIDE FINAL { return isTransformAnimated(); }
+    virtual void checkChoiceParams(double time) OVERRIDE FINAL;
     virtual bool isVideoStream(const std::string& /*filename*/) OVERRIDE FINAL { return false; }
     virtual void decode(const std::string& filename, OfxTime time, int view, const OfxRectI& renderWindow, const OfxPointD& renderScale, float *pixelData, const OfxRectI& bounds, OFX::PixelComponentEnum pixelComponents, int pixelComponentCount, int rowBytes) OVERRIDE FINAL
     {
@@ -322,6 +323,16 @@ ReadSVGPlugin::isTransformAnimated() const
             _skewOrder->getNumKeys() > 0 || _center->getNumKeys() > 0);
 }
 
+void
+ReadSVGPlugin::checkChoiceParams(double time)
+{
+    if (_v4) { // (version 3 has no transform)
+        // (read as getTransformCanonical() reads it)
+        checkChoiceValue(*this, *_skewOrder, _skewOrder->getValueAtTime(time));
+    }
+    GenericReaderPlugin::checkChoiceParams(time);
+}
+
 // Returns false if the transform is the identity, or in version 3, which has no transform.
 // Same conventions and matrix as the Transform node (openfx-misc) and its overlay (ofxsTransformInteract).
 bool
@@ -337,14 +348,15 @@ ReadSVGPlugin::getTransformCanonical(double time, Matrix3x3* transform) const
     const double rotate = _rotate->getValueAtTime(time);
     const double skewX = _skewX->getValueAtTime(time);
     const double skewY = _skewY->getValueAtTime(time);
-    const int skewOrder = _skewOrder->getValueAtTime(time);
+    // Y then X, or the default (X then Y) for a value out of range (checkChoiceParams())
+    const bool skewOrderYX = (_skewOrder->getValueAtTime(time) == 1);
     _center->getValueAtTime(time, center.x, center.y);
     OfxPointD scale;
     ofxsTransformGetScale(scaleParam, scaleUniform, &scale);
     if (translate.x == 0. && translate.y == 0. && rotate == 0. && scale.x == 1. && scale.y == 1. && skewX == 0. && skewY == 0.) {
         return false;
     }
-    *transform = ofxsMatTransformCanonical(translate.x, translate.y, scale.x, scale.y, skewX, skewY, (bool)skewOrder,
+    *transform = ofxsMatTransformCanonical(translate.x, translate.y, scale.x, scale.y, skewX, skewY, skewOrderYX,
                                            ofxsToRadians(rotate), center.x, center.y);
     return true;
 }
@@ -415,7 +427,7 @@ ReadSVGPlugin::resetCenter(double time, bool keepImageFixed)
         ofxsTransformGetScale(scaleParam, _scaleUniform->getValueAtTime(time), &scale);
         const double rot = ofxsToRadians(_rotate->getValueAtTime(time));
         const Matrix3x3 Rinv = (ofxsMatRotation(-rot) *
-                                ofxsMatSkewXY(_skewX->getValueAtTime(time), _skewY->getValueAtTime(time), _skewOrder->getValueAtTime(time) != 0) *
+                                ofxsMatSkewXY(_skewX->getValueAtTime(time), _skewY->getValueAtTime(time), _skewOrder->getValueAtTime(time) == 1) *
                                 ofxsMatScale(scale.x, scale.y));
         const double dxrot = newCenter.x - center.x;
         const double dyrot = newCenter.y - center.y;

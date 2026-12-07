@@ -190,6 +190,7 @@ void ArcPlugin::render(const OFX::RenderArguments &args)
     bool matte = false;
     bool flip = false;
     vpixel_->getValueAtTime(args.time, vpixel);
+    ofxsRenderFailsUnless(*this, (vpixel >= 0) && ( vpixel < vpixel_->getNOptions() ), "Unknown virtual pixel method");
     arcAngle_->getValueAtTime(args.time, arcAngle);
     arcRotate_->getValueAtTime(args.time, arcRotate);
     arcTopRadius_->getValueAtTime(args.time, arcTopRadius);

@@ -180,6 +180,7 @@ void EdgesPlugin::render(const OFX::RenderArguments &args)
     width_->getValueAtTime(args.time, edge);
     gray_->getValueAtTime(args.time, gray);
     kernel_->getValueAtTime(args.time, kernel);
+    ofxsRenderFailsUnless(*this, (kernel >= 0) && ( kernel < kernel_->getNOptions() ), "Unknown kernel");
 
     // setup
     int width = srcRod.x2-srcRod.x1;

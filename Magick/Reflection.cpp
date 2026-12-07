@@ -183,6 +183,7 @@ void ReflectionPlugin::render(const OFX::RenderArguments &args)
     bool matte = false;
     bool reflection = false;
     mirror_->getValueAtTime(args.time, mirror);
+    ofxsRenderFailsUnless(*this, (mirror >= 0) && ( mirror < mirror_->getNOptions() ), "Unknown mirror mode");
     spacing_->getValueAtTime(args.time, spacing);
     offset_->getValueAtTime(args.time, offset);
     matte_->getValueAtTime(args.time, matte);
