@@ -17,7 +17,7 @@
 */
 
 #include "RichText.h"
-#include "ReadFile.h" // Arena::readFileUtf8
+#include "ofxsFileOpen.h" // OFX::read_file_utf8
 
 #include <iostream>
 #include <sstream>
@@ -897,7 +897,7 @@ std::vector<RichText::RichTextSubtitle> RichText::parseSRT(const std::string &fi
     std::string delimiter = " --> ";
     std::vector<RichTextSubtitle> sdata;
     std::string contents;
-    if (Arena::readFileUtf8(filename, "r", &contents)) {
+    if (OFX::read_file_utf8(filename.c_str(), "r", &contents)) {
         std::istringstream file(contents);
         bool found = false;
         RichTextSubtitle tdata = { -1., -1., std::string() }; // start/end < 0 means "no cue yet"
@@ -1012,6 +1012,6 @@ std::list<std::string> RichText::getFontFamilyList(FcConfig *fc,
 std::string RichText::readTextFile(const std::string &txt)
 {
     std::string result;
-    if (txt.empty() || !Arena::readFileUtf8(txt, "r", &result)) { return std::string(); }
+    if (txt.empty() || !OFX::read_file_utf8(txt.c_str(), "r", &result)) { return std::string(); }
     return result;
 }
