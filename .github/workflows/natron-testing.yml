@@ -32,9 +32,9 @@ name: Natron testing bundles
 # tools/MINGW-packages/natron_repo_common.sh, tools/tart/provision.sh with
 # tools/jenkins/macos-release.sh, collect_bundled_licenses.sh with its lists, the reusable
 # weekly_key.yml that computes and records the build key and weekly_release.yml that publishes)
-# are used at one Natron (RB-2.6) commit, written in five places that are bumped together when
-# Natron changes one of the above: NATRON_CI below, and the "uses:" lines and script_refs of the
-# key and publish jobs.
+# are used at one Natron (RB-2.6) commit, written in six places that are bumped together when
+# Natron changes one of the above: NATRON_CI below, the "uses:" lines and script_refs of the
+# key and publish jobs, and the NATRON_CI of platforms.yml's macOS job.
 #
 # Weekly (Saturday 03:17 UTC, with extended.yml) and on demand, never on pull requests. No job is
 # pinned (NatronGitHub/Natron#2156): every job installs rolling packages (dnf in rockylinux:9,
@@ -61,9 +61,9 @@ env:
   # install_natron_pacman_repo.sh (and the package repository version it pins),
   # build-Linux-installer.sh's SYSTEM_LIBS_RE and collect_bundled_licenses.sh (with its
   # tools/license lists); bump it with the "uses:" lines and script_refs of the key and publish
-  # jobs. The licence lists stay at this commit while the SDKs and MSYS2 packages roll forward: a
-  # new bundled library without a licence file that Natron's bundled-libraries.txt doesn't list
-  # fails its leg until Natron lists it and this pin is bumped
+  # jobs, and platforms.yml's macOS job. The licence lists stay at this commit while the SDKs
+  # and MSYS2 packages roll forward: a new bundled library without a licence file that Natron's
+  # bundled-libraries.txt doesn't list fails its leg until Natron lists it and this pin is bumped
   NATRON_CI: e9e396d0ae98ff004a79a24b670f8969895f37fd
 
 jobs:

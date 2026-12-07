@@ -225,6 +225,27 @@ foreach(_prop INTERFACE_COMPILE_OPTIONS INTERFACE_LINK_LIBRARIES)
   endif()
 endforeach()
 message(STATUS "ImageMagick with OpenMP: ${ARENA_MAGICK_OPENMP}")
+# HDRI is required (README.md): the plug-ins pass floating-point pixels to ImageMagick, and
+# without HDRI it clamps every value, the results of its operations included, to the quantum
+# range. ImageMagick 6 and 7 define MAGICKCORE_HDRI_SUPPORT when HDRI is on.
+include(CheckCXXSourceCompiles)
+set(CMAKE_REQUIRED_LIBRARIES PkgConfig::MAGICK)
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+unset(ARENA_MAGICK_HDRI CACHE) # checked again at each configure: MAGICK_PKG_CONFIG may change
+check_cxx_source_compiles("
+#include <Magick++.h>
+#if !defined(MAGICKCORE_HDRI_SUPPORT)
+#error ImageMagick without HDRI
+#endif
+int main() { return 0; }" ARENA_MAGICK_HDRI)
+unset(CMAKE_REQUIRED_LIBRARIES)
+unset(CMAKE_TRY_COMPILE_TARGET_TYPE)
+if(NOT ARENA_MAGICK_HDRI)
+  message(FATAL_ERROR "${MAGICK_PKG_CONFIG} ${MAGICK_VERSION} is not an HDRI build of ImageMagick, "
+    "which the plug-ins require (README.md), or Magick++.h doesn't compile (see CMakeConfigureLog.yaml). "
+    "Pick another ImageMagick with -DMAGICK_PKG_CONFIG (e.g. Magick++-7.Q16HDRI), or with PKG_CONFIG_PATH "
+    "in a new build directory.")
+endif()
 # ARENA_MAGICK_VERSION: ImageMagick 7's version with its patch level (MagickCore/version.h, e.g.
 # 7.1.2-18; pkg-config says only 7.1.2), empty if not found, for the tests that check what some
 # ImageMagick releases do differently (tests/regression/hostdemo/checks.cmake)
