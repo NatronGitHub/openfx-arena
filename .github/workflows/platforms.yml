@@ -1,7 +1,7 @@
 name: Platform builds
 
 # Reusable workflow: the three builds (Linux, Windows UCRT64, macOS 15 arm64 with
-# Xcode clang and MacPorts), called by ci.yml (per push/PR, C++17) and
+# Xcode clang and Natron's macOS SDK), called by ci.yml (per push/PR, C++17) and
 # extended.yml (weekly/on demand, C++20, plus a weekly macOS C++17 build). They
 # build with CMake (BUILD_TESTING: ctest loads the bundle).
 
@@ -231,76 +231,105 @@ jobs:
     # only requires Linux and Windows; macOS is also built weekly (extended.yml).
     needs: [linux, windows]
     if: ${{ !cancelled() && (inputs.macos-only || (needs.linux.result == 'success' && needs.windows.result == 'success')) }}
-    # System (Xcode) clang with MacPorts libraries, as for Natron's macOS SDK.
-    name: macOS 15 arm64 (Xcode clang, MacPorts)
+    # System (Xcode) clang with Natron's macOS SDK (MacPorts and Natron's ImageMagick 7 Q32 HDRI),
+    # as natron-testing.yml: the default variants of MacPorts' ImageMagick ports are built without
+    # HDRI, which the plug-ins require (README.md)
+    name: macOS 15 arm64 (Xcode clang, Natron macOS SDK)
     runs-on: macos-15
     timeout-minutes: 120
     defaults:
       run:
         shell: bash -eo pipefail {0}
     env:
-      # libomp: Apple clang has no OpenMP runtime; Natron builds with -Xpreprocessor -fopenmp
-      # py313-numpy, and python3 selected: for ctest's readpsd_layers (tests/functional/readpsd)
-      # expat: for openfx's HostSupport (hostDemo, ctest's render_Arena), which no longer bundles it
-      PORTS: cmake pkgconfig gsed libomp py313-numpy ImageMagick opencolorio lcms2 fontconfig pango librsvg poppler libxml2 libzip librevenge libcdr-0.1 sox curl expat
+      # NatronGitHub/Natron (RB-2.6) commit of macos_sdk.sh and sdk_release.sh: natron-testing.yml's
+      # NATRON_CI, bumped with it (see there)
+      NATRON_CI: e9e396d0ae98ff004a79a24b670f8969895f37fd
+      # the target of Natron's macOS packages, which the SDK is built for
+      MACOSX_DEPLOYMENT_TARGET: '14.0'
+      # Natron's ImageMagick 7 +natron: its own prefix, separate from MacPorts' ImageMagick 6 in /opt/local
+      PKG_CONFIG_PATH: /opt/local/lib/ImageMagick7/lib/pkgconfig
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
           persist-credentials: false
-      - name: Install MacPorts
-        uses: melusina-org/setup-macports@v1
+      - uses: actions/checkout@v7
         with:
-          # its cache of /opt/local never saved (the ports install root-only files, which its tar can't
-          # read) and only printed a warning
-          cache: disable
-      - name: Install MacPorts packages
+          repository: NatronGitHub/Natron
+          ref: ${{ env.NATRON_CI }}
+          path: natron-ci
+          persist-credentials: false
+          # macos_sdk.sh and its sdk_release.sh; restore installs MacPorts (for its macports user)
+          # with tools/tart/provision.sh, which sources tools/jenkins/macos-release.sh
+          sparse-checkout: |
+            .github/workflows/macos_sdk.sh
+            .github/workflows/sdk_release.sh
+            tools/tart/provision.sh
+            tools/jenkins/macos-release.sh
+          sparse-checkout-cone-mode: false
+      - name: Download the newest SDK and restore it into /opt/local (macos_sdk.sh)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # the repository of the macos-sdk release (macos_sdk.sh calls sdk_release.sh without -R)
+          GH_REPO: NatronGitHub/Natron
         run: |
-          # shellcheck disable=SC2086 # PORTS is a list of ports
-          sudo port -N install $PORTS
-          sudo port select --set python3 python313
-          # same fix as in Natron's INSTALL_MACOS.md
-          sudo sed -i '' -e 's/Zstd::Zstd/zstd/' /opt/local/lib/pkgconfig/libzip.pc
-      - name: Target the runner's macOS
-        # CI builds aren't shipped: target the runner's macOS, whose MacPorts libraries the
-        # bundles link. Set after the MacPorts install, so that MacPorts installs the runner's
-        # binary archives as is. Release bundles target 14.0 and are built on a macOS 14 machine.
-        run: echo "MACOSX_DEPLOYMENT_TARGET=$(sw_vers -productVersion | cut -d. -f1).0" >> "$GITHUB_ENV"
+          # sdk_release.sh find reports a failure to read the release (an API or token error too)
+          # as no archive: fail here first, so that an empty result below is a missing archive
+          gh release view macos-sdk --json tagName > /dev/null
+          # the newest complete arm64 archive ("<upload date> <ID>" lines, newest first)
+          sdk=$(natron-ci/.github/workflows/sdk_release.sh find macos-sdk natron-sdk-macos-arm64- | awk 'NR == 1 {print $2}')
+          [ -n "$sdk" ] || { echo "::error::no natron-sdk-macos-arm64- archive on NatronGitHub/Natron's macos-sdk release"; exit 1; }
+          echo "SDK: $sdk" | tee -a "$GITHUB_STEP_SUMMARY"
+          tool=natron-ci/.github/workflows/macos_sdk.sh
+          "$tool" download "$sdk" release "$RUNNER_TEMP/sdk"
+          "$tool" restore "$RUNNER_TEMP/sdk/natron-sdk.tar.zst"
+          rm -rf "$RUNNER_TEMP/sdk"
+          # the Xcode that Natron's SDK is built with
+          "$tool" select-xcode
+          # osxDeploy.sh must only find MacPorts' libraries: /usr/local and /opt/homebrew moved away
+          "$tool" hide-homebrew
+          export PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
+          libname=$(pkg-config --variable=libname Magick++)
+          echo "Magick++ $(pkg-config --modversion Magick++) ($libname)"
+          case "$(pkg-config --modversion Magick++):$libname" in 7.*:*Q32HDRI*) ;; *) echo "::error::not Natron's ImageMagick 7"; exit 1 ;; esac
       - name: Build (release, CMake)
         run: |
-          # MacPorts' cmake and pkg-config, the system (Xcode) clang
-          export PATH=/opt/local/bin:/opt/local/sbin:$PATH
-          c++ --version
+          # the SDK's cmake and pkg-config, the system (Xcode) clang
+          export PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
+          /usr/bin/clang++ --version
           cmake --version
-          # OFX_DEPLOY_BUNDLES: osxDeploy.sh copies the MacPorts libraries into the bundle. openfx then warns
-          # that the bundles won't load on macOS 14.0 (the target is the runner's macOS): expected here
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON \
-            -DAUDIO=ON -DOFX_DEPLOY_BUNDLES=ON -DARENA_REQUIRE_READPSD_LAYERS=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
+          # OFX_DEPLOY_BUNDLES: osxDeploy.sh copies the SDK's libraries into the bundle;
+          # OFX_DEPLOY_STRICT_MINOS: every bundled file must load on macOS 14.0
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON -DIM=7 \
+            -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
+            -DAUDIO=ON -DOFX_DEPLOY_BUNDLES=ON -DOFX_DEPLOY_STRICT_MINOS=ON -DARENA_REQUIRE_READPSD_LAYERS=ON \
+            -DCMAKE_INSTALL_PREFIX="$PWD/install"
           cmake --build build --parallel 4
           cmake --install build
       - name: Build (debug, CMake)
         run: |
-          export PATH=/opt/local/bin:/opt/local/sbin:$PATH
-          cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug -DOFX_CXX_STANDARD="${CXXSTD#c++}"
+          export PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
+          cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DIM=7 \
+            -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++
           cmake --build build-debug --parallel 4
       - name: Functional tests (ctest -L functional, hostDemo)
         id: ctest_functional
         # -V: print every test's output (the per-plug-in load and render results), not only on failure.
         # The labels are the tests' directories, tests/functional and tests/regression
         run: |
-          export PATH=/opt/local/bin:/opt/local/sbin:$PATH
+          export PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
           ctest --test-dir build -V --output-on-failure --no-tests=error -L functional
       - name: Regression tests (ctest -L regression, hostDemo)
         # also when the functional tests failed: both kinds are required, each in its own step
         if: ${{ !cancelled() && (steps.ctest_functional.outcome == 'success' || steps.ctest_functional.outcome == 'failure') }}
         run: |
-          export PATH=/opt/local/bin:/opt/local/sbin:$PATH
+          export PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
           ctest --test-dir build -V --output-on-failure --no-tests=error -L regression
       - name: Verify that the plugins load
         env:
           BUNDLE: ${{ env.CMAKE_BUNDLE }}
         run: |
-          # the installed (deployed) bundle, which has its own copies of the MacPorts libraries, checked
+          # the installed (deployed) bundle, which has its own copies of the SDK's libraries, checked
           # with the CMake-built checker (RTLD_NOW, so that missing symbols make loading fail; see CMakeLists.txt)
           build/verify_plugin_loads "$BUNDLE/Contents/MacOS/Arena.ofx" | tee load.txt
           # the count of CMakeLists.txt's load_Arena test
