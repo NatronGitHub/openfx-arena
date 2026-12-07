@@ -59,7 +59,7 @@ Experimental, not shipped, added to ``Arena.ofx`` with ``-DRICHTEXT=ON``:
  * librevenge *(ReadCDR)*
  * poppler-glib 0.83+ *(ReadPDF)*
  * lcms 2.x *(ReadPSD)*
- * ImageMagick (Magick++) 7, or 6.9.2 or later (older ImageMagick 6 with ``-DIM=68`` or ``-DLEGACYIM=ON``, below), Q16 or Q32, with HDRI, lcms2, zlib, freetype, libpng. HDRI is required, since the plug-ins pass floating-point pixels to ImageMagick: the configure stops without it. Natron 2.6 targets ImageMagick 7, static, Q32, HDRI, with OpenMP; ImageMagick 6 HDRI still builds. The Magick effects run ImageMagick on several threads (as many as the host allows) for interactive renders. The other renders, Texture and the readers keep the current limit, usually one thread: the limit only changes when no other ImageMagick call is running. The ``MAGICK_THREAD_LIMIT`` environment variable, when set, overrides this.
+ * ImageMagick (Magick++) 7, or 6.9.2 or later (older ImageMagick 6 with ``-DIM=68`` or ``-DLEGACYIM=ON``, below), Q16 or Q32, with HDRI, lcms2, zlib, freetype, libpng. HDRI is required, since the plug-ins pass floating-point pixels to ImageMagick: the configure stops without it, unless ``-DARENA_ALLOW_NON_HDRI=ON`` (below). Natron 2.6 targets ImageMagick 7, static, Q32, HDRI, with OpenMP; ImageMagick 6 HDRI still builds. The Magick effects run ImageMagick on several threads (as many as the host allows) for interactive renders. The other renders, Texture and the readers keep the current limit, usually one thread: the limit only changes when no other ImageMagick call is running. The ``MAGICK_THREAD_LIMIT`` environment variable, when set, overrides this.
  * OpenCL 1.2 compatible hardware and drivers *(for optional OCL plugins)*
  * libcurl *(for optional HaldCLUT plugin)*
  * libsox *(AudioCurve)*
@@ -108,6 +108,7 @@ Options:
   * ``-DOLD_POPPLER=ON``: poppler < 0.83
   * ``-DBUILD_TESTING=ON``: ``ctest`` loads the bundles and renders the plug-ins (the tests of ``tests/``); ``ctest -L functional`` and ``ctest -L regression`` run the tests of ``tests/functional`` and ``tests/regression``
   * ``-DARENA_REQUIRE_READPSD_LAYERS=ON``: with ``BUILD_TESTING``, fail the configure if the ReadPSD layer test can't be registered (it needs hostDemo, Python 3.6 or later with NumPy, and ImageMagick's ``magick`` or ``convert``); CI sets it
+  * ``-DARENA_ALLOW_NON_HDRI=ON``: build with an ImageMagick without HDRI, with a warning instead of the error. Some effects then render wrongly: ImageMagick clamps every value to its quantum range, so Sketch loses its noise and results above 1 are lost
 
 ### Tests
 
