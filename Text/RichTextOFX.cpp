@@ -91,6 +91,18 @@ static std::string ofxPath;
 
 using namespace OFX;
 
+// The RichText::RichTextWrap of the Wrap menu's option: the menu starts at Word (RichTextWrap starts at
+// None). A value that is not an option, as a project or a script can set, is Word, as in
+// RichText::setLayoutWrap, without the signed overflow of adding the offset to INT_MAX.
+static int
+wrapFromMenu(int option)
+{
+    if (option < 0 || option > RichText::RichTextWrapWordChar - RichText::RichTextWrapWord) {
+        return RichText::RichTextWrapWord;
+    }
+    return option + RichText::RichTextWrapWord;
+}
+
 class RichTextPlugin : public ImageEffect
 {
 public:
@@ -234,7 +246,7 @@ void RichTextPlugin::render(const RenderArguments &args)
     _srcText->getValueAtTime(args.time, html);
     _srcAlign->getValueAtTime(args.time, align);
     _srcWrap->getValueAtTime(args.time, wrap);
-    wrap += RichText::RichTextWrapWord; // the menu starts at Word (RichTextWrap starts at None)
+    wrap = wrapFromMenu(wrap);
     _srcJustify->getValueAtTime(args.time, justify);
 
     // render image
@@ -315,7 +327,7 @@ bool RichTextPlugin::getRegionOfDefinition(const RegionOfDefinitionArguments &ar
         _srcText->getValueAtTime(args.time, html);
         _srcAlign->getValueAtTime(args.time, align);
         _srcWrap->getValueAtTime(args.time, wrap);
-        wrap += RichText::RichTextWrapWord; // the menu starts at Word (RichTextWrap starts at None)
+        wrap = wrapFromMenu(wrap);
         _srcJustify->getValueAtTime(args.time, justify);
 
         // render layout

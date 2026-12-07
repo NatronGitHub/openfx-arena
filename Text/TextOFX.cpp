@@ -686,7 +686,7 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
     int fontID;
     int fontCount = _fontName->getNOptions();
     _fontName->getValue(fontID);
-    if (fontID < fontCount) {
+    if (fontID >= 0 && fontID < fontCount) {
         _fontName->getOption(fontID, fontName);
         // cascade menu
         if (fontName.length() > 2 && fontName[1] == '/' && gHostIsNatron) {
@@ -837,12 +837,20 @@ bool TextFXPlugin::isPositionRelative(double time) const
     return _positionRelativeState->getValueAtTime(time);
 }
 
+// The Size unit of a value of the Size unit menu or of its state: a value that is not an option (a project
+// or a script can set one) is Pixels.
+static SizeUnitEnum
+sizeUnitFromValue(int value)
+{
+    return (value == eSizeUnitFrameHeight) ? eSizeUnitFrameHeight : eSizeUnitPixels;
+}
+
 int TextFXPlugin::getSizeUnit(double time) const
 {
     if (!_sizeUnitState) {
         return eSizeUnitPixels; // v6
     }
-    return _sizeUnitState->getValueAtTime(time);
+    return sizeUnitFromValue( _sizeUnitState->getValueAtTime(time) );
 }
 
 double TextFXPlugin::getFontSize(double time, bool autoSize) const
@@ -947,7 +955,7 @@ void TextFXPlugin::updatePositionIncrement(bool relative)
 
 void TextFXPlugin::updateParamsState()
 {
-    const bool pixels = (_sizeUnitState->getValue() == eSizeUnitPixels);
+    const bool pixels = (sizeUnitFromValue( _sizeUnitState->getValue() ) == eSizeUnitPixels);
     _fontSize->setEnabled(pixels);
     _fontSizeRelative->setEnabled(!pixels);
 }
@@ -1074,7 +1082,7 @@ TextFXPlugin::makeLayout(cairo_t* cr, double time, bool autoSize, const OfxPoint
         int fontID;
         _fontName->getValueAtTime(time, fontID);
         int fontCount = _fontName->getNOptions();
-        if (fontID < fontCount) {
+        if (fontID >= 0 && fontID < fontCount) {
             _fontName->getOption(fontID, font);
        }
     }
@@ -1826,7 +1834,7 @@ void TextFXPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std:
         if (fontCount > 0) {
             int fontID;
             _fontName->getValueAtTime(args.time, fontID);
-            if (fontID < fontCount) {
+            if (fontID >= 0 && fontID < fontCount) {
                 std::string fontName;
                 _fontName->getOption(fontID, fontName);
                 // cascade menu
@@ -1843,7 +1851,7 @@ void TextFXPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std:
         int fontCount = _fontName->getNOptions();
         _fontName->getValueAtTime(args.time, fontID);
         std::string font;
-        if (fontID < fontCount) {
+        if (fontID >= 0 && fontID < fontCount) {
             _fontName->getOption(fontID, font);
             // cascade menu
             if (font.length() > 2 && font[1] == '/' && gHostIsNatron) {
@@ -1874,8 +1882,8 @@ void TextFXPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std:
     } else if (!_v7) {
         // v6 has none of the params below
     } else if (paramName == kParamSizeUnit) {
-        const int sizeUnit = _sizeUnit->getValueAtTime(args.time);
-        if ( sizeUnit != _sizeUnitState->getValue() ) {
+        const int sizeUnit = sizeUnitFromValue( _sizeUnit->getValueAtTime(args.time) );
+        if ( sizeUnit != sizeUnitFromValue( _sizeUnitState->getValue() ) ) {
             EditBlock eb(*this, "Convert font size", EditBlock::eBeginNow, EditBlock::eHostErrorsIgnore);
             convertSizeUnit(args.time, sizeUnit);
             // The size and the relative size are separate params, so the new unit applies
