@@ -73,6 +73,9 @@ if(NOT OFX_LICENSE MATCHES "^(GPL|COMMERCIAL)$")
 endif()
 
 option(BUILD_TESTING "Build the ctest tests of tests/ (bundle loads, hostDemo renders, readers, unloads)" OFF)
+# CI: a runner whose packages lost python3, NumPy or magick would otherwise drop the ReadPSD layer
+# test without a failure
+option(ARENA_REQUIRE_READPSD_LAYERS "BUILD_TESTING: fail the configure if the ReadPSD layer test (readpsd_layers) is not registered" OFF)
 
 # Check that submodule have been initialized and updated
 if(NOT EXISTS "${PROJECT_SOURCE_DIR}/OpenFX/include" OR NOT EXISTS "${PROJECT_SOURCE_DIR}/SupportExt/cmake/SupportExt.cmake"
@@ -870,4 +873,7 @@ endif()
             message(FATAL_ERROR "test ${_test}: LABELS must be functional or regression (tests/<kind>/), not \"${_labels}\"")
         endif()
     endforeach()
+endif()
+if(ARENA_REQUIRE_READPSD_LAYERS AND NOT (BUILD_TESTING AND TEST readpsd_layers))
+    message(FATAL_ERROR "ARENA_REQUIRE_READPSD_LAYERS: no readpsd_layers test (it needs BUILD_TESTING, hostDemo, Python 3.6 or later with NumPy, and ImageMagick's magick or convert)")
 endif()

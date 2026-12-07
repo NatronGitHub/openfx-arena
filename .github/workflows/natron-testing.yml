@@ -316,10 +316,7 @@ jobs:
         run: |
           set -eo pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DIM=7 -DAUDIO=ON -DBUILD_TESTING=ON \
-            -DCMAKE_INSTALL_PREFIX="$PWD/install"
-          # readpsd_layers: registered only if CMake finds python3 with NumPy and magick, as natron_testing_linux.sh checks
-          grep -q 'Total Tests: 1[[:space:]]*$' <<<"$(ctest --test-dir build -N -R '^readpsd_layers$')" ||
-            { echo "::error::no readpsd_layers test (python3 with NumPy, or ImageMagick's magick, not found)"; exit 1; }
+            -DARENA_REQUIRE_READPSD_LAYERS=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
           cmake --build build --parallel 4
           cmake --install build
       - name: Tests (ctest)
@@ -482,10 +479,8 @@ jobs:
           # OFX_DEPLOY_STRICT_MINOS: every bundled file must load on macOS 14.0
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DIM=7 -DAUDIO=ON -DBUILD_TESTING=ON \
             -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
-            -DOFX_DEPLOY_BUNDLES=ON -DOFX_DEPLOY_STRICT_MINOS=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
-          # readpsd_layers: registered only if CMake finds python3 with NumPy and magick, as natron_testing_linux.sh checks
-          grep -q 'Total Tests: 1[[:space:]]*$' <<<"$(ctest --test-dir build -N -R '^readpsd_layers$')" ||
-            { echo "::error::no readpsd_layers test (python3 with NumPy, or ImageMagick's magick, not found)"; exit 1; }
+            -DOFX_DEPLOY_BUNDLES=ON -DOFX_DEPLOY_STRICT_MINOS=ON -DARENA_REQUIRE_READPSD_LAYERS=ON \
+            -DCMAKE_INSTALL_PREFIX="$PWD/install"
           cmake --build build --parallel 4
           cmake --install build
           # One OpenMP runtime per process: two copies of libomp crash (in __kmp_suspend_64) once

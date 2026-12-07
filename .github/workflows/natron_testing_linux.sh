@@ -38,9 +38,7 @@ cmake --version | head -1
 # not), and the SDK's magick
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DIM=7 -DAUDIO=ON \
     -DARENA_PYTHON3=/usr/bin/python3 -DARENA_MAGICK_TOOL="$magick/bin/magick" \
-    -DCMAKE_INSTALL_PREFIX="$PWD/install"
-grep -q 'Total Tests: 1$' <<<"$(ctest --test-dir build -N -R '^readpsd_layers$')" ||
-    { echo "Error: no readpsd_layers test"; exit 1; }
+    -DARENA_REQUIRE_READPSD_LAYERS=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
 cmake --build build --parallel "$(nproc)"
 cmake --install build
 
