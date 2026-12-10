@@ -83,12 +83,12 @@ git submodule update -i --recursive
 CMake is the only build. This builds one OFX plug-in bundle, *Arena.ofx* (the plug-ins of the official Natron bundle), with CMake 3.21 or later, out of tree. It is assembled in ``build/Plugins``, and installed into ``PLUGIN_INSTALLDIR``: ``OFX/Plugins`` by default, e.g. ``/usr/OFX/Plugins/Arena.ofx.bundle`` with the prefix ``/usr``. A relative ``-DPLUGIN_INSTALLDIR`` is relative to ``CMAKE_INSTALL_PREFIX``; ``-DPLUGIN_INSTALLDIR=.`` gives the previous layout, with the bundle directly in ``CMAKE_INSTALL_PREFIX`` (e.g. ``-DCMAKE_INSTALL_PREFIX=/usr/OFX/Plugins``). ``cmake -S Text -B <build dir>`` builds the Text plug-in (and RichText, ``-DRICHTEXT=ON``) alone, in ``Text.ofx.bundle``, for a host that needs only Text (not shipped).
 
 ```
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 cmake --build build
 sudo cmake --install build
 ```
 
-For an IDE, let CMake generate the project instead of maintaining one: e.g. ``cmake -S . -B build-xcode -G Xcode`` on macOS. On Windows, Arena is built with MSYS2 UCRT64 (MinGW GCC), not MSVC, so use an IDE that opens CMake projects with that toolchain.
+The commands above use Ninja, as CI and Natron do; any other CMake generator works too. For an IDE, let CMake generate the project instead of maintaining one: e.g. ``cmake -S . -B build-xcode -G Xcode`` on macOS. On Windows, Arena is built with MSYS2 UCRT64 (MinGW GCC), not MSVC, so use an IDE that opens CMake projects with that toolchain.
 
 Options:
 

@@ -63,7 +63,7 @@ jobs:
           # render_Arena), which no longer bundles expat. libunistring-dev, libmp3lame-dev and libjitterentropy3-dev: named
           # by the static link flags of Ubuntu 26.04's libidn2 and gnutls (unistring), sox (mp3lame) and libcrypto
           # (-l:libjitterentropy.a), whose -dev packages don't depend on them
-          sudo apt-get install -y cmake libssl-dev libzstd-dev python3-numpy imagemagick libopencolorio-dev libgl-dev libglu1-mesa-dev libexpat1-dev libmagick++-7.q16hdri-dev zlib1g-dev libwebp-dev \
+          sudo apt-get install -y cmake ninja-build libssl-dev libzstd-dev python3-numpy imagemagick libopencolorio-dev libgl-dev libglu1-mesa-dev libexpat1-dev libmagick++-7.q16hdri-dev zlib1g-dev libwebp-dev \
             liblcms2-dev libfontconfig1-dev libpango1.0-dev libxml2-dev libzip-dev librsvg2-dev libglib2.0-dev libfftw3-dev \
             libpoppler-dev libpoppler-glib-dev libpoppler-private-dev librevenge-dev libcdr-dev libsox-dev libcairo-dev \
             libcurl4-openssl-dev libbz2-dev libdjvulibre-dev libexif-dev libfreetype6-dev libjpeg-dev liblqr-1-0-dev \
@@ -73,7 +73,7 @@ jobs:
         run: |
           # AUDIO=ON: fail if sox is missing, rather than check a bundle without AudioCurve (the plug-in
           # count of the load checks is CMake's)
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON -DMAGICK_PKG_CONFIG=Magick++-7.Q16HDRI \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON -DMAGICK_PKG_CONFIG=Magick++-7.Q16HDRI \
             -DAUDIO=ON -DHALDCLUT="$EXTRAS" -DRICHTEXT="$EXTRAS" -DARENA_REQUIRE_READPSD_LAYERS=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
           cmake --build build --parallel 4
           cmake --install build
@@ -91,7 +91,7 @@ jobs:
       - name: Build (debug, CMake)
         run: |
           # BUILD_TESTING: for the debug-only checks below
-          cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON \
+          cmake -S . -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON \
             -DMAGICK_PKG_CONFIG=Magick++-7.Q16HDRI -DHALDCLUT="$EXTRAS" -DRICHTEXT="$EXTRAS"
           cmake --build build-debug --parallel 4
       - name: Functional tests (ctest -L functional, hostDemo)
@@ -128,7 +128,7 @@ jobs:
         run: |
           # Text and RichText alone in Text.ofx.bundle, which nothing else builds: configure, build and load it
           # (Text 7, Text 6 and RichText)
-          cmake -S Text -B build-text -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DRICHTEXT=ON -DBUNDLE_FONTS_CONF=ON
+          cmake -S Text -B build-text -G Ninja -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DRICHTEXT=ON -DBUNDLE_FONTS_CONF=ON
           cmake --build build-text --parallel 4
           build/verify_plugin_loads build-text/Plugins/Text.ofx.bundle/Contents/Linux-x86-64/Text.ofx | tee load-text.txt
           grep -q "^Num_plugins: 3$" load-text.txt
@@ -298,9 +298,11 @@ jobs:
           export PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
           /usr/bin/clang++ --version
           cmake --version
+          # the SDK's ninja (MacPorts)
+          ninja --version
           # OFX_DEPLOY_BUNDLES: osxDeploy.sh copies the SDK's libraries into the bundle;
           # OFX_DEPLOY_STRICT_MINOS: every bundled file must load on macOS 14.0
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON -DIM=7 \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON -DIM=7 \
             -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
             -DAUDIO=ON -DOFX_DEPLOY_BUNDLES=ON -DOFX_DEPLOY_STRICT_MINOS=ON -DARENA_REQUIRE_READPSD_LAYERS=ON \
             -DCMAKE_INSTALL_PREFIX="$PWD/install"
@@ -309,7 +311,7 @@ jobs:
       - name: Build (debug, CMake)
         run: |
           export PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
-          cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DIM=7 \
+          cmake -S . -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DIM=7 \
             -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++
           cmake --build build-debug --parallel 4
       - name: Functional tests (ctest -L functional, hostDemo)
