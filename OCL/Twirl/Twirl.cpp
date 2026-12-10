@@ -30,12 +30,11 @@ OFXS_NAMESPACE_ANONYMOUS_ENTER
 #define kPluginGrouping "Transform"
 #define kPluginIdentifier "net.fxarena.opencl.Twirl"
 #define kPluginDescription "Twirl (Swirl) transform effect using OpenCL."
-// 2.0: the centre is relative to the render window origin, so it is right when
-// the RoD does not start at (0,0). 1.0 is kept, unchanged, for old projects.
-#define kPluginVersionMajor 2
-#define kPluginVersionMinor 0
-#define kPluginVersionMajorV1 1
-#define kPluginVersionMinorV1 0
+// The centre is relative to the render window origin, so it is right when the RoD does not start at
+// (0,0). No release shipped the OpenCL plug-ins: version 1 has the fix of the unreleased version 2,
+// and no other version is kept.
+#define kPluginVersionMajor 1
+#define kPluginVersionMinor 1 // above the minor of the old version 1 (1.0), which had the bug
 
 #define kSupportsTiles 0
 #define kSupportsMultiResolution 1
@@ -53,13 +52,12 @@ class TwirlCLPlugin
     : public OCLPluginHelper<kSupportsRenderScale>
 {
 public:
-    TwirlCLPlugin(OfxImageEffectHandle handle, bool centerFromRenderWindow)
+    explicit TwirlCLPlugin(OfxImageEffectHandle handle)
         : OCLPluginHelper<kSupportsRenderScale>(handle, "", kPluginIdentifier)
         , _position(NULL)
         , _radius(NULL)
         , _uniform(NULL)
         , _strength(NULL)
-        , _centerFromRenderWindow(centerFromRenderWindow)
     {
         _position = fetchDouble2DParam(kParamTransformCenterOld);
         _radius = fetchDouble2DParam(kParamTransformScaleOld);
@@ -84,12 +82,9 @@ public:
         const double par = _dstClip->getPixelAspectRatio();
         double ypos = y*args.renderScale.y;
         double xpos = x*args.renderScale.x / par;
-        if (_centerFromRenderWindow) {
-            // the kernel works in coordinates relative to the render window origin
-            // (v1 ignored it, which is wrong when the RoD does not start at (0,0))
-            ypos -= args.renderWindow.y1;
-            xpos -= args.renderWindow.x1;
-        }
+        // the kernel works in coordinates relative to the render window origin
+        ypos -= args.renderWindow.y1;
+        xpos -= args.renderWindow.x1;
         // the overlay's ellipse (drawOverlay): radii kRadiusScale * the effective scale, rotated
         // by the Rotate param (which also sets the twirl amount), in degrees counter-clockwise.
         // The kernel works in canonical units times SY: it multiplies a pixel offset by kernelPar
@@ -116,7 +111,6 @@ private:
     Double2DParam *_radius;
     BooleanParam *_uniform;
     DoubleParam *_strength;
-    bool _centerFromRenderWindow; // true from v2
 };
 
 void TwirlCLPlugin::resetCenter(double time) {
@@ -153,11 +147,10 @@ void TwirlCLPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std
     }
 }
 
-mDeclarePluginFactoryVersioned(TwirlCLPluginFactory, {}, {});
+mDeclarePluginFactory(TwirlCLPluginFactory, {}, {});
 
-template<unsigned int majorVersion>
 void
-TwirlCLPluginFactory<majorVersion>::describe(ImageEffectDescriptor &desc)
+TwirlCLPluginFactory::describe(ImageEffectDescriptor &desc)
 {
     desc.setLabel(kPluginName);
     desc.setPluginGrouping(kPluginGrouping);
@@ -179,31 +172,26 @@ TwirlCLPluginFactory<majorVersion>::describe(ImageEffectDescriptor &desc)
 #ifdef OFX_EXTENSIONS_NUKE
     desc.setPassThroughForNotProcessedPlanes(ePassThroughLevelRenderAllRequestedPlanes);
 #endif
-    // OFX 1.5: V2 (DrawSuite) overlay on hosts that have it, also keeping the OpenGL (V1) one;
-    // overlays don't change what renders, so both major versions get it.
+    // OFX 1.5: V2 (DrawSuite) overlay on hosts that have it, also keeping the OpenGL (V1) one.
     // The ellipse is the kernel's, radii kRadiusScale * scale (see render()): the twirl angle is 1/e of its maximum there
     ofxsSetOverlayInteractDescriptorV2(desc, new TransformCustomOverlayDescriptorOldParamsV2<kRadiusScale>);
 }
 
-template<unsigned int majorVersion>
 void
-TwirlCLPluginFactory<majorVersion>::describeInContext(ImageEffectDescriptor &desc, ContextEnum context)
+TwirlCLPluginFactory::describeInContext(ImageEffectDescriptor &desc, ContextEnum context)
 {
     OFX::PageParamDescriptor *page = TwirlCLPlugin::describeInContextBegin(desc, context);
     ofxsTransformDescribeParams(desc, page, NULL, /*isOpen=*/ true, /*oldParams=*/ true, /*noTranslate=*/ true, /*uniform=*/ true, /*rotateDefault*/ kParamTwirlDefault);
     TwirlCLPlugin::describeInContextEnd(desc, context, page);
 }
 
-template<unsigned int majorVersion>
 OFX::ImageEffect*
-TwirlCLPluginFactory<majorVersion>::createInstance(OfxImageEffectHandle handle, ContextEnum /*context*/)
+TwirlCLPluginFactory::createInstance(OfxImageEffectHandle handle, ContextEnum /*context*/)
 {
-    return new TwirlCLPlugin(handle, /*centerFromRenderWindow=*/ majorVersion >= 2);
+    return new TwirlCLPlugin(handle);
 }
 
-static TwirlCLPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
-static TwirlCLPluginFactory<kPluginVersionMajorV1> p1(kPluginIdentifier, kPluginVersionMinorV1);
+static TwirlCLPluginFactory p(kPluginIdentifier, kPluginVersionMajor, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-mRegisterPluginFactoryInstance(p1)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

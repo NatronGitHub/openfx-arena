@@ -611,8 +611,8 @@ if(BUILD_TESTING)
     endif()
     # the workflows read it from CMakeCache.txt, to check the installed bundle
     set(ARENA_PLUGIN_COUNT ${_n_Arena} CACHE INTERNAL "The number of plug-ins of Arena.ofx")
-    set(_n_HaldCLUT 2)
-    set(_n_OCL 10)
+    set(_n_HaldCLUT 1)
+    set(_n_OCL 8)
     # fail on a non-zero exit status, and unless the count is printed
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/verify_plugin_loads.cmake" [=[
 execute_process(COMMAND "${VERIFY}" "${PLUGIN}" RESULT_VARIABLE _r OUTPUT_VARIABLE _out ERROR_VARIABLE _err)

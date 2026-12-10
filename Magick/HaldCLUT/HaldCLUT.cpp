@@ -77,10 +77,11 @@ OFXS_NAMESPACE_ANONYMOUS_ENTER
     "Neither the publisher nor the authors are affiliated with or endorsed by the companies that own the trademarks."
 #define kPluginRepoURL "https://raw.githubusercontent.com/NatronGitHub/clut/master"
 #define kPluginRepoZIP "https://github.com/NatronGitHub/clut/archive/master.zip"
-// Version 3 uses the sRGB transfer function to apply the CLUT to linear input (see HaldCLUTPlugin::render),
-// and unpremultiplies the source before ImageMagick (see PackedImage::PackedSrc).
-#define kPluginVersionMajor 3
-#define kPluginVersionMinor 0
+// It uses the sRGB transfer function to apply the CLUT to linear input (see HaldCLUTPlugin::render), and
+// unpremultiplies the source before ImageMagick (see PackedImage::PackedSrc). No release shipped HaldCLUT:
+// version 1 has the fixes of the unreleased version 3, and no other version is kept.
+#define kPluginVersionMajor 1
+#define kPluginVersionMinor 2 // above the minor of the old version 1 (1.1), which had the bugs
 
 #define kSupportsTiles 0
 #define kSupportsMultiResolution 1
@@ -225,11 +226,8 @@ class HaldCLUTPlugin
     : public MagickPluginHelper<kSupportsRenderScale>
 {
 public:
-    // fixed is false for version 1, which used a 2.2 power function instead of the sRGB
-    // transfer function and fed premultiplied pixels to ImageMagick: version 3 fixes both
-    HaldCLUTPlugin(OfxImageEffectHandle handle, bool fixed)
-        : MagickPluginHelper<kSupportsRenderScale>(handle, fixed)
-        , _srgbTransfer(fixed)
+    explicit HaldCLUTPlugin(OfxImageEffectHandle handle)
+        : MagickPluginHelper<kSupportsRenderScale>(handle, /*unpremultSrc=*/ true)
         , _presets()
         , _preset(NULL)
         , _custom(NULL)
@@ -343,36 +341,28 @@ public:
                         OFX::throwSuiteStatusException(kOfxStatFailed);
                     }
                 }
-                if (!_srgbTransfer) {
-                    _lut.colorSpace(Magick::RGBColorspace);
-                }
                 _lut.comment(presetFile);
             }
             lut = _lut;
         }
 
         if (lut.rows() >= 512 && lut.rows() == lut.columns() && lut.comment() == presetFile) {
-            if (_srgbTransfer) {
-                // The input is linear, while Hald CLUT files map sRGB-encoded values to
-                // sRGB-encoded values. Encode the input with the sRGB transfer function, clamp it
-                // to the domain of the CLUT, apply the CLUT unchanged, and decode its output back
-                // to linear. Version 1 encoded the input with a 2.2 power function but decoded the
-                // (linearised) CLUT with the sRGB function, so even an identity CLUT changed the
-                // image (e.g. it lifted the shadows).
-                // tag as linear, pixels unchanged (renamed colorSpaceType in IM7)
+            // The input is linear, while Hald CLUT files map sRGB-encoded values to
+            // sRGB-encoded values. Encode the input with the sRGB transfer function, clamp it
+            // to the domain of the CLUT, apply the CLUT unchanged, and decode its output back
+            // to linear. (An unreleased version encoded the input with a 2.2 power function but
+            // decoded the linearised CLUT with the sRGB function, so even an identity CLUT changed
+            // the image, e.g. it lifted the shadows.)
+            // tag as linear, pixels unchanged (renamed colorSpaceType in IM7)
 #if MagickLibVersion >= 0x700
-                image.colorSpaceType(Magick::RGBColorspace);
+            image.colorSpaceType(Magick::RGBColorspace);
 #else
-                image.colorspaceType(Magick::RGBColorspace);
+            image.colorspaceType(Magick::RGBColorspace);
 #endif
-                image.colorSpace(Magick::sRGBColorspace);
-                image.clamp();
-                image.haldClut(lut);
-                image.colorSpace(Magick::RGBColorspace);
-            } else {
-                image.gamma(2.2);
-                image.haldClut(lut);
-            }
+            image.colorSpace(Magick::sRGBColorspace);
+            image.clamp();
+            image.haldClut(lut);
+            image.colorSpace(Magick::RGBColorspace);
         } else {
             setPersistentMessage(OFX::Message::eMessageError, "", "Unable to read CLUT");
             OFX::throwSuiteStatusException(kOfxStatFailed);
@@ -492,7 +482,6 @@ public:
         return path;
     }
 private:
-    bool _srgbTransfer;
     std::vector<HaldCLUTPreset> _presets;
     ChoiceParam *_preset;
     Magick::Image _lut; // protected by _lutMutex
@@ -515,15 +504,11 @@ HaldCLUTPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std::st
     clearPersistentMessage();
 }
 
-mDeclarePluginFactoryVersioned(HaldCLUTPluginFactory, {}, {});
+mDeclarePluginFactory(HaldCLUTPluginFactory, {}, {});
 
-template<unsigned int majorVersion>
 void
-HaldCLUTPluginFactory<majorVersion>::describe(ImageEffectDescriptor &desc)
+HaldCLUTPluginFactory::describe(ImageEffectDescriptor &desc)
 {
-    if (majorVersion < kPluginVersionMajor) {
-        desc.setIsObsolete(true);
-    }
     desc.setLabel(kPluginName);
     desc.setPluginGrouping(kPluginGrouping);
     desc.setPluginDescription(kPluginDescription);
@@ -538,9 +523,8 @@ HaldCLUTPluginFactory<majorVersion>::describe(ImageEffectDescriptor &desc)
     desc.setHostMixingEnabled(kHostMixing);
 }
 
-template<unsigned int majorVersion>
 void
-HaldCLUTPluginFactory<majorVersion>::describeInContext(ImageEffectDescriptor &desc, ContextEnum context)
+HaldCLUTPluginFactory::describeInContext(ImageEffectDescriptor &desc, ContextEnum context)
 {
     gHostIsNatron = (getImageEffectHostDescription()->isNatron);
 
@@ -623,17 +607,13 @@ HaldCLUTPluginFactory<majorVersion>::describeInContext(ImageEffectDescriptor &de
     HaldCLUTPlugin::describeInContextEnd(desc, context, page);
 }
 
-template<unsigned int majorVersion>
 OFX::ImageEffect*
-HaldCLUTPluginFactory<majorVersion>::createInstance(OfxImageEffectHandle handle, ContextEnum /*context*/)
+HaldCLUTPluginFactory::createInstance(OfxImageEffectHandle handle, ContextEnum /*context*/)
 {
-    return new HaldCLUTPlugin(handle, majorVersion >= 3);
+    return new HaldCLUTPlugin(handle);
 }
 
-static HaldCLUTPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
+static HaldCLUTPluginFactory p(kPluginIdentifier, kPluginVersionMajor, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-// version 1, kept for old projects: a 2.2 power function instead of the sRGB transfer, and premultiplied pixels fed to ImageMagick (see HaldCLUTPlugin)
-static HaldCLUTPluginFactory<1> p1(kPluginIdentifier, 1);
-mRegisterPluginFactoryInstance(p1)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT
