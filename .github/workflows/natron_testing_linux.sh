@@ -33,10 +33,12 @@ case $(pkg-config --modversion Magick++):$libname in
 esac
 c++ --version | head -1
 cmake --version | head -1
+# the SDK's ninja ($SDK_HOME/bin)
+ninja --version
 
 # readpsd_layers: the system python3, which has NumPy (the SDK's python3, first on the PATH, has
 # not), and the SDK's magick
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DIM=7 -DAUDIO=ON \
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DIM=7 -DAUDIO=ON \
     -DARENA_PYTHON3=/usr/bin/python3 -DARENA_MAGICK_TOOL="$magick/bin/magick" \
     -DARENA_REQUIRE_READPSD_LAYERS=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
 cmake --build build --parallel "$(nproc)"
