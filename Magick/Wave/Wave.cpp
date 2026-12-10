@@ -26,9 +26,9 @@ OFXS_NAMESPACE_ANONYMOUS_ENTER
 #define kPluginGrouping "Extra/Distort"
 #define kPluginIdentifier "net.fxarena.openfx.Wave"
 #define kPluginDescription "Wave effect using ImageMagick."
-// Version 4 crops the result of WaveImage so that it is aligned with the input (see WavePlugin::render),
+// Version 3 crops the result of WaveImage so that it is aligned with the input (see WavePlugin::render),
 // and unpremultiplies the source before ImageMagick (see PackedImage::PackedSrc).
-#define kPluginVersionMajor 4
+#define kPluginVersionMajor 3
 #define kPluginVersionMinor 0
 
 #define kSupportsTiles 0
@@ -54,7 +54,7 @@ class WavePlugin
 {
 public:
     // fixed is false for version 2, which fed premultiplied pixels to ImageMagick and
-    // didn't align the output: version 4 fixes both
+    // didn't align the output: version 3 fixes both
     WavePlugin(OfxImageEffectHandle handle, bool fixed)
         : MagickPluginHelper<kSupportsRenderScale>(handle, fixed)
         , _alignOutput(fixed)
@@ -140,7 +140,7 @@ template<unsigned int majorVersion>
 OFX::ImageEffect*
 WavePluginFactory<majorVersion>::createInstance(OfxImageEffectHandle handle, ContextEnum /*context*/)
 {
-    return new WavePlugin(handle, majorVersion >= 4);
+    return new WavePlugin(handle, majorVersion >= 3);
 }
 
 static WavePluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
