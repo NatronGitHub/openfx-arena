@@ -611,8 +611,8 @@ if(BUILD_TESTING)
     endif()
     # the workflows read it from CMakeCache.txt, to check the installed bundle
     set(ARENA_PLUGIN_COUNT ${_n_Arena} CACHE INTERNAL "The number of plug-ins of Arena.ofx")
-    set(_n_HaldCLUT 2)
-    set(_n_OCL 10)
+    set(_n_HaldCLUT 1)
+    set(_n_OCL 8)
     # fail on a non-zero exit status, and unless the count is printed
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/verify_plugin_loads.cmake" [=[
 execute_process(COMMAND "${VERIFY}" "${PLUGIN}" RESULT_VARIABLE _r OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
@@ -632,6 +632,15 @@ endif()
             set_tests_properties(load_${_t} PROPERTIES LABELS functional)
         endif()
     endforeach()
+    # no plug-in's major more than 1 above the previous release's, and a plug-in that it didn't ship
+    # at 1 (tests/released-versions.txt), in the shipped bundle; git finds a newer release (a warning)
+    find_package(Git QUIET)
+    add_test(NAME regression_plugin_majors COMMAND "${CMAKE_COMMAND}"
+        -DVERIFY=$<TARGET_FILE:verify_plugin_loads> -DPLUGIN=$<TARGET_FILE:Arena>
+        -DRELEASED=${CMAKE_CURRENT_SOURCE_DIR}/tests/released-versions.txt
+        -DSRC=${CMAKE_CURRENT_SOURCE_DIR} -DGIT=${GIT_EXECUTABLE}
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/plugin_majors.cmake")
+    set_tests_properties(regression_plugin_majors PROPERTIES LABELS regression)
 
     # render test: every plug-in rendered once with openfx's hostDemo (tests/functional/hostdemo), the
     # readers on samples written by make_samples (ImageMagick, libzip), sample.svg, and a CorelDRAW

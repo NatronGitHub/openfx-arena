@@ -26,8 +26,8 @@
 
 #define kPluginName "RichTextOFX"
 #define kPluginIdentifier "net.fxarena.openfx.RichText"
-#define kPluginVersionMajor 0
-#define kPluginVersionMinor 8
+#define kPluginVersionMajor 1 // no release shipped RichText: its first major is 1 (it was 0)
+#define kPluginVersionMinor 0
 #define kPluginGrouping "Draw"
 #define kPluginDescription "OpenFX Rich Text Generator for Natron.\n\nUnder development, require changes in Natron to work as intended."
 

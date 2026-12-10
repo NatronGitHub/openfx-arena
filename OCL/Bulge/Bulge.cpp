@@ -29,12 +29,11 @@ OFXS_NAMESPACE_ANONYMOUS_ENTER
 #define kPluginGrouping "Transform"
 #define kPluginIdentifier "net.fxarena.opencl.Bulge"
 #define kPluginDescription "Bulge (implode/explode) transform effect using OpenCL."
-// 2.0: the centre is relative to the render window origin, so it is right when
-// the RoD does not start at (0,0). 1.0 is kept, unchanged, for old projects.
-#define kPluginVersionMajor 2
-#define kPluginVersionMinor 0
-#define kPluginVersionMajorV1 1
-#define kPluginVersionMinorV1 0
+// The centre is relative to the render window origin, so it is right when the RoD does not start at
+// (0,0). No release shipped the OpenCL plug-ins: version 1 has the fix of the unreleased version 2,
+// and no other version is kept.
+#define kPluginVersionMajor 1
+#define kPluginVersionMinor 1 // above the minor of the old version 1 (1.0), which had the bug
 
 #define kSupportsTiles 0
 #define kSupportsMultiResolution 1
@@ -52,13 +51,12 @@ class BulgeCLPlugin
     : public OCLPluginHelper<kSupportsRenderScale>
 {
 public:
-    BulgeCLPlugin(OfxImageEffectHandle handle, bool centerFromRenderWindow)
+    explicit BulgeCLPlugin(OfxImageEffectHandle handle)
         : OCLPluginHelper<kSupportsRenderScale>(handle, "", kPluginIdentifier)
         , _position(NULL)
         , _radius(NULL)
         , _uniform(NULL)
         , _strength(NULL)
-        , _centerFromRenderWindow(centerFromRenderWindow)
     {
         _position = fetchDouble2DParam(kParamTransformCenterOld);
         _radius = fetchDouble2DParam(kParamTransformScaleOld);
@@ -83,12 +81,9 @@ public:
         const double par = _dstClip->getPixelAspectRatio();
         double ypos = y*args.renderScale.y;
         double xpos = x*args.renderScale.x / par;
-        if (_centerFromRenderWindow) {
-            // the kernel works in coordinates relative to the render window origin
-            // (v1 ignored it, which is wrong when the RoD does not start at (0,0))
-            ypos -= args.renderWindow.y1;
-            xpos -= args.renderWindow.x1;
-        }
+        // the kernel works in coordinates relative to the render window origin
+        ypos -= args.renderWindow.y1;
+        xpos -= args.renderWindow.x1;
         // the overlay's ellipse (drawOverlay): radii kRadiusScale * the effective scale, rotated
         // by the Rotate param (which also sets the strength), in degrees counter-clockwise.
         // The kernel works in canonical units times SY: it multiplies a pixel offset by kernelPar
@@ -115,7 +110,6 @@ private:
     Double2DParam *_radius;
     BooleanParam *_uniform;
     DoubleParam *_strength;
-    bool _centerFromRenderWindow; // true from v2
 };
 
 void BulgeCLPlugin::resetCenter(double time) {
@@ -152,11 +146,10 @@ void BulgeCLPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std
     }
 }
 
-mDeclarePluginFactoryVersioned(BulgeCLPluginFactory, {}, {});
+mDeclarePluginFactory(BulgeCLPluginFactory, {}, {});
 
-template<unsigned int majorVersion>
 void
-BulgeCLPluginFactory<majorVersion>::describe(ImageEffectDescriptor &desc)
+BulgeCLPluginFactory::describe(ImageEffectDescriptor &desc)
 {
     desc.setLabel(kPluginName);
     desc.setPluginGrouping(kPluginGrouping);
@@ -178,31 +171,26 @@ BulgeCLPluginFactory<majorVersion>::describe(ImageEffectDescriptor &desc)
 #ifdef OFX_EXTENSIONS_NUKE
     desc.setPassThroughForNotProcessedPlanes(ePassThroughLevelRenderAllRequestedPlanes);
 #endif
-    // OFX 1.5: V2 (DrawSuite) overlay on hosts that have it, also keeping the OpenGL (V1) one;
-    // overlays don't change what renders, so both major versions get it.
+    // OFX 1.5: V2 (DrawSuite) overlay on hosts that have it, also keeping the OpenGL (V1) one.
     // The ellipse is the kernel's, radii kRadiusScale * scale (see render())
     ofxsSetOverlayInteractDescriptorV2(desc, new TransformCustomOverlayDescriptorOldParamsV2<kRadiusScale>);
 }
 
-template<unsigned int majorVersion>
 void
-BulgeCLPluginFactory<majorVersion>::describeInContext(ImageEffectDescriptor &desc, ContextEnum context)
+BulgeCLPluginFactory::describeInContext(ImageEffectDescriptor &desc, ContextEnum context)
 {
     OFX::PageParamDescriptor *page = BulgeCLPlugin::describeInContextBegin(desc, context);
     ofxsTransformDescribeParams(desc, page, NULL, /*isOpen=*/ true, /*oldParams=*/ true, /*noTranslate=*/ true, /*uniform=*/ true, /*rotateDefault*/ kParamStrengthDefault);
     BulgeCLPlugin::describeInContextEnd(desc, context, page);
 }
 
-template<unsigned int majorVersion>
 OFX::ImageEffect*
-BulgeCLPluginFactory<majorVersion>::createInstance(OfxImageEffectHandle handle, ContextEnum /*context*/)
+BulgeCLPluginFactory::createInstance(OfxImageEffectHandle handle, ContextEnum /*context*/)
 {
-    return new BulgeCLPlugin(handle, /*centerFromRenderWindow=*/ majorVersion >= 2);
+    return new BulgeCLPlugin(handle);
 }
 
-static BulgeCLPluginFactory<kPluginVersionMajor> p(kPluginIdentifier, kPluginVersionMinor);
-static BulgeCLPluginFactory<kPluginVersionMajorV1> p1(kPluginIdentifier, kPluginVersionMinorV1);
+static BulgeCLPluginFactory p(kPluginIdentifier, kPluginVersionMajor, kPluginVersionMinor);
 mRegisterPluginFactoryInstance(p)
-mRegisterPluginFactoryInstance(p1)
 
 OFXS_NAMESPACE_ANONYMOUS_EXIT

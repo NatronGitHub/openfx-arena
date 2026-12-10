@@ -43,7 +43,7 @@ net.fxarena.openfx.Polar 5 filter
 net.fxarena.openfx.Polar 4 filter
 net.fxarena.openfx.Roll 3 filter
 net.fxarena.openfx.Roll 2 filter
-net.fxarena.openfx.Wave 4 filter
+net.fxarena.openfx.Wave 3 filter
 net.fxarena.openfx.Wave 2 filter
 net.fxarena.openfx.Swirl 3 filter
 net.fxarena.openfx.Swirl 2 filter
@@ -62,7 +62,7 @@ net.fxarena.openfx.Text 5 general width=320 height=240
 net.fxarena.openfx.Morphology 2 filter
 net.fxarena.openfx.Morphology 1 filter
 # RICHTEXT=ON only (#352)
-net.fxarena.openfx.RichText 0 generator -i Source=none
+net.fxarena.openfx.RichText 1 generator -i Source=none
 # an optional Source may be unconnected: the other plug-ins that have one, rendered without it (#355)
 net.fxarena.openfx.Text 7 general -i Source=none
 net.fxarena.openfx.Text 6 general -i Source=none
