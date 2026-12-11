@@ -2,6 +2,8 @@
 #define MagickCommon_h
 
 #include <cassert>
+#include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <mutex>
 #include <string>
@@ -146,19 +148,39 @@ private:
 };
 
 #ifndef NOMAGICKSEED
+// A seed from the frame at time, for MagickRandomSeed: floor(time) + offset, modulo 2^32 - 1, so in
+// [0, 2^32 - 2] and the same on every platform. The seeds reach ImageMagick as an unsigned long,
+// 32 bits on Windows and 64 elsewhere: a seed of 2^32 or more, or the frame's wrap through a
+// negative long, gave different numbers on Windows, and 2^32 - 1 is ~0UL there, "seed at random".
+// The modulo (rather than 2^32) keeps consecutive frames distinct across 0. The frames 0 to
+// 2^32 - 2 - offset give floor(time) + offset, as before. Computed in double: fmod is exact, and
+// time is never cast to an integer out of range (ES.46, ES.49 of the C++ Core Guidelines).
+inline std::uint32_t
+magickFrameSeed(double time, std::uint32_t offset)
+{
+    const double modulus = 4294967295.; // 2^32 - 1
+    double seed = std::isfinite(time) ? std::fmod(std::floor(time), modulus) : 0.; // in (-modulus, modulus)
+    seed = std::fmod(seed + offset, modulus); // exact: |seed + offset| < 2^33
+    if (seed < 0.) {
+        seed += modulus;
+    }
+    return static_cast<std::uint32_t>(seed);
+}
+
 // Seed ImageMagick's random numbers for the calls made while it exists. The seed
 // (Magick::SetRandomSeed(), i.e. SetRandomSecretKey()) is process-wide: the plug-ins that seed it
 // (Texture, Sketch) hold one from the seeding to the end of the calls that use it, under one lock,
 // so that concurrent renders don't reseed each other. Its destructor, also when a call throws,
 // resets the seed to ~0UL, which is ImageMagick's "seed at random": the other ImageMagick calls
-// keep random numbers. A seed of ~0UL would mean the same, so it is replaced by 0.
+// keep random numbers. The seed is 32 bits, the size of an unsigned long on Windows, so that it is
+// the same on every platform; 2^32 - 1 (~0UL on Windows, "at random") is replaced by 0 everywhere.
 class MagickRandomSeed
 {
 public:
-    explicit MagickRandomSeed(unsigned long seed)
+    explicit MagickRandomSeed(std::uint32_t seed)
         : _lock(getMutex())
     {
-        Magick::SetRandomSeed(seed == ~0UL ? 0UL : seed);
+        Magick::SetRandomSeed(seed == UINT32_MAX ? 0UL : static_cast<unsigned long>(seed));
     }
 
     ~MagickRandomSeed()

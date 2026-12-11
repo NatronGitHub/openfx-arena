@@ -24,6 +24,8 @@
 #include "ofxNatron.h"
 #include "ofxsCoords.h"
 #include <iostream>
+#include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <mutex>
 
@@ -80,7 +82,7 @@ OFXS_NAMESPACE_ANONYMOUS_ENTER
 
 static bool gHostIsNatron = false;
 
-static unsigned int hash(unsigned int a)
+static std::uint32_t hash(std::uint32_t a)
 {
     a = (a ^ 61) ^ (a >> 16);
     a = a + (a << 3);
@@ -232,8 +234,13 @@ void TexturePlugin::render(const OFX::RenderArguments &args)
 
     // Set seed
 #ifndef NOMAGICKSEED
-    // held until the end of render (the output copy is cheap next to the generation)
-    const MagickRandomSeed randomSeed(hash((unsigned)(args.time)^seed));
+    // held until the end of render (the output copy is cheap next to the generation). The time,
+    // truncated toward zero, as magickFrameSeed() maps it: (unsigned)(time) was undefined
+    // behaviour at times <= -1 (ES.46, ES.49): 0 on arm64, wrapped on x86-64 (#278). The truncation
+    // keeps the old seed at every time > -1, the motion-blur samples of frame 0 in (-1, 0)
+    // included. A hash of exactly 2^32 - 1 becomes seed 0 on every platform (MagickRandomSeed), as
+    // it already did on Windows.
+    const MagickRandomSeed randomSeed(hash(magickFrameSeed(std::trunc(args.time), 0) ^ static_cast<std::uint32_t>(seed)));
 #endif
 
     // generate background
