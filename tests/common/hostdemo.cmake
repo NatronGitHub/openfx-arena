@@ -18,7 +18,9 @@
 # Describe, then the instance): every run checks that the plug-ins survive two load cycles of the
 # binary in one process (NatronGitHub/openfx#174). KEEP_LOADED=ON sets
 # OFX_HOSTDEMO_KEEP_LOADED=1 instead (Host::keepPluginsLoadedAfterScan(), as Natron 2.6): one
-# load cycle, the binary stays loaded.
+# load cycle, the binary stays loaded. With the whole list (not PARTIAL), it also runs hostDemo
+# with --strchoice, as Natron 2.6: the params that a plug-in defines by option ID
+# (defineChoiceParamByID()) are StrChoice params.
 #
 # PARTIAL=ON renders only the plug-ins that the list mentions (a regression list,
 # tests/regression/hostdemo): the others are not a failure, and each ok line shows its arguments.
@@ -51,6 +53,9 @@ get_filename_component(CACHE "${CACHE}" ABSOLUTE)
 set(_hostargs "")
 if(OFX14)
   set(_hostargs --ofx14)
+endif()
+if(KEEP_LOADED AND NOT PARTIAL)
+  list(APPEND _hostargs --strchoice)
 endif()
 string(TIMESTAMP _start "%s")
 
@@ -206,7 +211,9 @@ set(_mode "")
 if(OFX14)
   string(APPEND _mode " (OFX 1.4 host)")
 endif()
-if(KEEP_LOADED)
+if(KEEP_LOADED AND NOT PARTIAL)
+  string(APPEND _mode " (kept loaded after the scan, StrChoice params by option ID)")
+elseif(KEEP_LOADED)
   string(APPEND _mode " (kept loaded after the scan)")
 else()
   string(APPEND _mode " (unloaded after the scan)")
