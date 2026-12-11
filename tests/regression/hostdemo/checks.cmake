@@ -426,6 +426,24 @@ else()
         message("ok   sketch${_major}_frame1: differs from frame 0")
       endif()
     endif()
+    # Negative frames (#278): the seed, 1 + the frame as an unsigned long, wrapped, so frames -1
+    # and -2 both seeded 0 (-2 gave ~0UL, "at random", replaced by 0) and rendered the same, and
+    # the seeds of the other negative frames differed between 32-bit (Windows) and 64-bit unsigned
+    # longs. magickFrameSeed() now gives each frame its own 32-bit seed: frame -2 differs from -1.
+    render(sketch${_major}_frame_m1 ${_sk} --frames -1)
+    set(_crcm1 "")
+    if(NOT _w STREQUAL "")
+      set(_crcm1 "${_crc}")
+    endif()
+    render(sketch${_major}_frame_m2 ${_sk} --frames -2)
+    if(NOT _w STREQUAL "" AND NOT _crcm1 STREQUAL "")
+      if(_crc STREQUAL _crcm1)
+        message("FAIL sketch${_major}_frame_m2: crc32 ${_crc}, the same as frame -1: the negative frames share a seed")
+        math(EXPR _failed "${_failed} + 1")
+      else()
+        message("ok   sketch${_major}_frame_m2: differs from frame -1")
+      endif()
+    endif()
   endforeach()
 endif()
 

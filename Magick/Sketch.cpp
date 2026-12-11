@@ -32,7 +32,7 @@
 #define kPluginVersionMinor 0
 
 // the seed of the sketch's noise at frame 0 (see render())
-#define kSketchSeed 1UL
+#define kSketchSeed 1u
 
 #define kParamRadius "radius"
 #define kParamRadiusLabel "Radius"
@@ -198,8 +198,8 @@ void SketchPlugin::render(const OFX::RenderArguments &args)
 #ifndef NOMAGICKSEED
         // ImageMagick seeds the sketch's noise at random on each call, so a frame rendered
         // differently every time. Seed it from the frame instead: each frame renders the same, and
-        // a sequence still varies.
-        const MagickRandomSeed randomSeed(kSketchSeed + static_cast<unsigned long>(static_cast<long>(std::floor(args.time))));
+        // a sequence still varies (also at negative frames, and the same on every platform).
+        const MagickRandomSeed randomSeed(magickFrameSeed(args.time, kSketchSeed));
 #endif
         image.sketch(std::floor(radius * args.renderScale.x + 0.5),std::floor(sigma * args.renderScale.x + 0.5),angle);
     }
