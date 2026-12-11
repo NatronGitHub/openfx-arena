@@ -7,6 +7,11 @@ name: Continuous Integration tests
 # redone: mark the PR ready for review to run it. Superseded runs are cancelled,
 # except for tags. The C++20 builds run weekly in extended.yml. macOS starts only
 # once Linux and Windows pass, and is not required for merging (scarce runners).
+# A pull request labelled ci:skip (the local tier) skips Linux and macOS and keeps
+# Windows, which has no local build; the local tier records its macOS and ec2 Linux
+# results in the PR's final review. A label change starts no run, and a re-run keeps
+# the labels its run started with, so adding or removing the label takes effect on the
+# next push, reopen or ready_for_review (gh pr ready --undo, then gh pr ready).
 # Use [skip ci] for comment- or doc-only commits.
 
 on:
@@ -44,3 +49,5 @@ jobs:
       cxxstd: c++17
       # artifacts only on demand or for tags
       artifacts: ${{ (github.event_name == 'workflow_dispatch' && inputs.artifacts) || startsWith(github.ref, 'refs/tags/') }}
+      # ci:skip: Windows only (pull requests only; pushes, tags and dispatches build everything)
+      windows-only: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci:skip') }}

@@ -22,6 +22,10 @@ on:
         description: Linux also builds and tests the HaldCLUT bundle and the RichText plug-in (in Arena.ofx), which aren't shipped (weekly)
         type: boolean
         default: false
+      windows-only:
+        description: Build only on Windows (a pull request labelled ci:skip, see ci.yml)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,7 +38,7 @@ env:
 
 jobs:
   linux:
-    if: ${{ !inputs.macos-only }}
+    if: ${{ !inputs.macos-only && !inputs.windows-only }}
     # Ubuntu 26.04: OpenFX-IO's GenericOCIO needs OpenColorIO 2.5 or later (24.04 has 2.1). Its ImageMagick is 7,
     # in the HDRI build (libmagick++-7.q16hdri-dev, Magick++-7.Q16HDRI), which the plug-ins require (README.md),
     # not the default libmagick++-dev (Q16 without HDRI)
@@ -230,7 +234,7 @@ jobs:
     # macOS arm64 runners are scarce: start only once Linux and Windows have passed. Merging
     # only requires Linux and Windows; macOS is also built weekly (extended.yml).
     needs: [linux, windows]
-    if: ${{ !cancelled() && (inputs.macos-only || (needs.linux.result == 'success' && needs.windows.result == 'success')) }}
+    if: ${{ !cancelled() && !inputs.windows-only && (inputs.macos-only || (needs.linux.result == 'success' && needs.windows.result == 'success')) }}
     # System (Xcode) clang with Natron's macOS SDK (MacPorts and Natron's ImageMagick 7 Q32 HDRI),
     # as natron-testing.yml: the default variants of MacPorts' ImageMagick ports are built without
     # HDRI, which the plug-ins require (README.md)
