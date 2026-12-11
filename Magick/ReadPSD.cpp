@@ -727,8 +727,20 @@ false
                     { _iccRGB, _iccRGBSelected, _iccRGB->getNOptions() },
                     { _iccCMYK, _iccCMYKSelected, _iccCMYK->getNOptions() },
                     { _iccGRAY, _iccGRAYSelected, _iccGRAY->getNOptions() } } };
+    // Set the same options on the instance. A host may treat the options from describe() as fixed and
+    // restore a menu by its saved index. Natron then drops a saved option that the plug-in adds later (the
+    // extra option of a missing profile, added by restoreStateFromParams() when a Python project changes
+    // the filename after its script), and the menu falls back to its default
+    // (https://github.com/NatronGitHub/Natron/issues/2536). Options set on the instance are matched by
+    // their text instead.
     for (const ICCMenu& icc : _iccMenus) {
-        _setupChoice(icc);
+        std::vector<std::string> options;
+        icc.menu->getOptions(&options);
+        try {
+            icc.menu->resetOptions(options);
+        } catch (const std::exception&) {
+            // the host doesn't let an instance change its options
+        }
     }
 }
 
@@ -739,6 +751,14 @@ ReadPSDPlugin::~ReadPSDPlugin()
 void ReadPSDPlugin::restoreStateFromParams()
 {
     GenericReaderPlugin::restoreStateFromParams();
+
+    // the menus from the profile names: at createInstance, and at a filename change, since a host may
+    // set the names without telling the plug-in, e.g. Natron's Python projects, whose script sets the
+    // parameters of an instance created with the default ones, then changes the filename
+    // (https://github.com/NatronGitHub/Natron/issues/2536)
+    for (const ICCMenu& icc : _iccMenus) {
+        _setupChoice(icc);
+    }
 
     int startingTime = getStartingTime();
     std::string filename;

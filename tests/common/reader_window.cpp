@@ -3,8 +3,8 @@
  * or entirely outside of it (#108).
  *
  *   reader_window <identifier> <major> [name=value...] [--before name=value]... [--after name=value]...
- *                 [--scale s] [--window x1,y1,x2,y2]... [--placement file dx dy] [--rod x1,y1,x2,y2]
- *                 [--expect-error text]
+ *                 [--changed name=value]... [--expect name=value]... [--scale s] [--window x1,y1,x2,y2]...
+ *                 [--placement file dx dy] [--rod x1,y1,x2,y2] [--expect-error text]
  *
  * A small OFX host built on openfx's HostSupport and hostDemo's host classes (hostDemo itself
  * can't do this: its --window renders the whole RoD for a plug-in without tiles, as the readers
@@ -40,7 +40,10 @@
  * an error message that contains text; nothing else is checked.
  * --after sets a parameter after the create instance action and the other parameters, also without
  * an instance changed action: a reader then sees, as for a filename that varies with time (a
- * sequence), another file than the one it loaded (#320). --rod checks the RoD.
+ * sequence), another file than the one it loaded (#320). --changed then sets a parameter with the
+ * instance changed actions, as Natron changes the filename of a Python project's reader after its
+ * script set the parameters (https://github.com/NatronGitHub/Natron/issues/2536), and --expect
+ * checks a choice (by the label of its option) or a string parameter after that. --rod checks the RoD.
  * The output depth is float. OFX_PLUGIN_PATH must contain the bundle (no standard paths, no
  * plug-in cache) and OCIO must be set, as for hostDemo. Exit status: 0 if every check passes.
  */
@@ -149,6 +152,46 @@ setParam(OFX::Host::ImageEffect::Instance* instance, const std::string& assignme
         std::fprintf(stderr, "Error: instance changed action failed for %s (status %d)\n", name.c_str(), (int)st2);
         return false;
     }
+    return true;
+}
+
+// check a parameter against "name=value": a choice by the label of its option, or a string
+bool
+checkParam(OFX::Host::ImageEffect::Instance* instance, const std::string& assignment)
+{
+    const std::string::size_type eq = assignment.find('=');
+    if (eq == std::string::npos || eq == 0) {
+        std::fprintf(stderr, "Error: expected name=value, got \"%s\"\n", assignment.c_str());
+        return false;
+    }
+    const std::string name = assignment.substr(0, eq);
+    const std::string expected = assignment.substr(eq + 1);
+    OFX::Host::Param::Instance* p = instance->getParam(name);
+    if (!p) {
+        std::fprintf(stderr, "Error: no parameter \"%s\"\n", name.c_str());
+        return false;
+    }
+    std::string value;
+    OfxStatus st = kOfxStatErrUnsupported;
+    if (OFX::Host::Param::ChoiceInstance* c = dynamic_cast<OFX::Host::Param::ChoiceInstance*>(p)) {
+        int index = 0;
+        st = c->get(index);
+        const OFX::Host::Property::Set& props = p->getProperties();
+        if (st == kOfxStatOK && index >= 0 && index < props.getDimension(kOfxParamPropChoiceOption)) {
+            value = props.getStringProperty(kOfxParamPropChoiceOption, index);
+        }
+    } else if (OFX::Host::Param::StringInstance* s = dynamic_cast<OFX::Host::Param::StringInstance*>(p)) {
+        st = s->get(value);
+    }
+    if (st != kOfxStatOK) {
+        std::fprintf(stderr, "Error: --expect %s: not a choice or string parameter (status %d)\n", assignment.c_str(), (int)st);
+        return false;
+    }
+    if (value != expected) {
+        std::printf("FAIL %s is \"%s\", expected \"%s\"\n", name.c_str(), value.c_str(), expected.c_str());
+        return false;
+    }
+    std::printf("ok   %s is \"%s\"\n", name.c_str(), value.c_str());
     return true;
 }
 
@@ -283,7 +326,7 @@ int
 main(int argc, char** argv)
 {
     if (argc < 3) {
-        std::fprintf(stderr, "Usage: %s <identifier> <major> [name=value...] [--before name=value]... [--after name=value]... [--scale s] [--window x1,y1,x2,y2]... [--placement file dx dy] [--rod x1,y1,x2,y2] [--expect-error text]\n", argv[0]);
+        std::fprintf(stderr, "Usage: %s <identifier> <major> [name=value...] [--before name=value]... [--after name=value]... [--changed name=value]... [--expect name=value]... [--scale s] [--window x1,y1,x2,y2]... [--placement file dx dy] [--rod x1,y1,x2,y2] [--expect-error text]\n", argv[0]);
         return 2;
     }
     const std::string pluginId = argv[1];
@@ -291,6 +334,8 @@ main(int argc, char** argv)
     std::vector<std::string> assignments;
     std::vector<std::string> beforeAssignments;
     std::vector<std::string> afterAssignments;
+    std::vector<std::string> changedAssignments;
+    std::vector<std::string> expectParams;
     std::string expectError;
     std::vector<int> expectRoD;
     std::vector<OfxRectI> windows;
@@ -315,6 +360,10 @@ main(int argc, char** argv)
             beforeAssignments.push_back(argv[++i]);
         } else if (arg == "--after" && i + 1 < argc) {
             afterAssignments.push_back(argv[++i]);
+        } else if (arg == "--changed" && i + 1 < argc) {
+            changedAssignments.push_back(argv[++i]);
+        } else if (arg == "--expect" && i + 1 < argc) {
+            expectParams.push_back(argv[++i]);
         } else if (arg == "--rod" && i + 1 < argc) {
             if (!parseInts(argv[++i], expectRoD) || expectRoD.size() != 4) {
                 std::fprintf(stderr, "Error: --rod x1,y1,x2,y2\n");
@@ -414,6 +463,14 @@ main(int argc, char** argv)
                 return 1;
             }
         }
+        for (size_t k = 0; k < changedAssignments.size(); ++k) {
+            if (!setParam(instance.get(), changedAssignments[k])) {
+                return 1;
+            }
+        }
+        for (size_t k = 0; k < expectParams.size(); ++k) {
+            failures += !checkParam(instance.get(), expectParams[k]);
+        }
         MyHost::MyClipInstance* outputClip = dynamic_cast<MyHost::MyClipInstance*>(instance->getClip(kOfxImageEffectOutputClipName));
         if (!outputClip) {
             std::fprintf(stderr, "Error: no output clip\n");
@@ -446,7 +503,7 @@ main(int argc, char** argv)
             std::printf("\n%s %s: %s \"%s\"\n", ok ? "ok  " : "FAIL", what.c_str(),
                         !failed ? "succeeded, expected an error with" : reported ? "failed with" : "failed without",
                         expectError.c_str());
-            return ok ? 0 : 1;
+            return (ok && !failures) ? 0 : 1;
         }
         if (!getRoD(instance.get(), renderScale, &rod)) {
             return 1;

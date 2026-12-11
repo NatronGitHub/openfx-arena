@@ -1,7 +1,8 @@
 # The regression cases of reader_window (tests/common/reader_window.cmake, which defines check() and
 # check_load_error()), the ctest test regression_reader_window: the Krita and OpenRaster placement
 # bugs of #108 (PR #113), a PSD that can't be read in a loaded project (#316), a PSD sequence whose
-# files differ in size (#320), and a relative PDF filename (PR #348).
+# files differ in size (#320), a relative PDF filename (PR #348), and a PSD's ICC menu after a filename
+# change (https://github.com/NatronGitHub/Natron/issues/2536).
 # check(<identifier> <major> <sample> [name=value...] [reader_window options])
 # a PNG smaller than the image size in the XML: anchored at the top-left corner, black around it
 # (#108; it used to fail). --placement checks where it lands: sample_xy's image, 64x48, at
@@ -25,3 +26,10 @@ if(READPDF)
   file(RELATIVE_PATH _relative "${WORK}" "${SAMPLES}/sample_xy.pdf")
   run_reader_window(fr.inria.openfx.ReadPDF 1 "${_relative}" "${WORK}" "filename=${_relative}")
 endif()
+# a profile name set without telling the plug-in, then a filename change, as Natron loads a Python
+# project (its script sets the parameters, then Natron changes the filename): the menu stayed at its
+# default, and Natron saved that. It must show the name, as the extra option of a missing profile
+# (https://github.com/NatronGitHub/Natron/issues/2536)
+check(net.fxarena.openfx.ReadPSD 2 sample.psd --after iccOutSelected=NoSuchProfile
+      --changed "filename=${SAMPLES}/sample.psd"
+      --expect "iccOut=NoSuchProfile (not installed)" --expect iccOutSelected=NoSuchProfile)
