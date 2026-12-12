@@ -118,12 +118,13 @@ jobs:
       - name: Functional tests (ctest -L functional, hostDemo)
         id: ctest_functional
         # -V: print every test's output (the per-plug-in load and render results), not only on failure.
-        # The labels are the tests' directories, tests/functional and tests/regression
-        run: ctest --test-dir build -V --output-on-failure --no-tests=error -L functional
+        # The labels are the tests' directories, tests/functional and tests/regression. -j: one test per
+        # core, each in its own work directory (-V prefixes each line with its test's number)
+        run: ctest --test-dir build -j"$(nproc)" -V --output-on-failure --no-tests=error -L functional
       - name: Regression tests (ctest -L regression, hostDemo)
         # also when the functional tests failed: both kinds are required, each in its own step
         if: ${{ !cancelled() && (steps.ctest_functional.outcome == 'success' || steps.ctest_functional.outcome == 'failure') }}
-        run: ctest --test-dir build -V --output-on-failure --no-tests=error -L regression
+        run: ctest --test-dir build -j"$(nproc)" -V --output-on-failure --no-tests=error -L regression
       - name: Debug functional tests (ctest -L functional)
         id: ctest_debug_functional
         # only a debug build's Support library validates the properties and logs "ERROR : " lines,
@@ -131,10 +132,10 @@ jobs:
         # tests, every render mode, the OFX 1.4 host's included, since that is where the host
         # properties of an OFX 1.4 host are validated
         if: ${{ !cancelled() && (steps.ctest_functional.outcome == 'success' || steps.ctest_functional.outcome == 'failure') }}
-        run: ctest --test-dir build-debug --output-on-failure --no-tests=error -L functional
+        run: ctest --test-dir build-debug -j"$(nproc)" --output-on-failure --no-tests=error -L functional
       - name: Debug regression tests (ctest -L regression)
         if: ${{ !cancelled() && (steps.ctest_debug_functional.outcome == 'success' || steps.ctest_debug_functional.outcome == 'failure') }}
-        run: ctest --test-dir build-debug --output-on-failure --no-tests=error -L regression
+        run: ctest --test-dir build-debug -j"$(nproc)" --output-on-failure --no-tests=error -L regression
       - name: Verify that the plugins load
         env:
           BUNDLE: ${{ env.CMAKE_BUNDLE }}
@@ -234,16 +235,17 @@ jobs:
       - name: Functional tests (ctest -L functional, hostDemo)
         id: ctest_functional
         # -V: print every test's output (the per-plug-in load and render results), not only on failure.
-        # The labels are the tests' directories, tests/functional and tests/regression
+        # The labels are the tests' directories, tests/functional and tests/regression. -j: one test per
+        # core, each in its own work directory (-V prefixes each line with its test's number)
         run: |
           set -eo pipefail
-          ctest --test-dir build -V --output-on-failure --no-tests=error -L functional
+          ctest --test-dir build -j"$(nproc)" -V --output-on-failure --no-tests=error -L functional
       - name: Regression tests (ctest -L regression, hostDemo)
         # also when the functional tests failed: both kinds are required, each in its own step
         if: ${{ !cancelled() && (steps.ctest_functional.outcome == 'success' || steps.ctest_functional.outcome == 'failure') }}
         run: |
           set -eo pipefail
-          ctest --test-dir build -V --output-on-failure --no-tests=error -L regression
+          ctest --test-dir build -j"$(nproc)" -V --output-on-failure --no-tests=error -L regression
       - name: Verify that the plugins load
         run: |
           set -eo pipefail
@@ -375,16 +377,17 @@ jobs:
       - name: Functional tests (ctest -L functional, hostDemo)
         id: ctest_functional
         # -V: print every test's output (the per-plug-in load and render results), not only on failure.
-        # The labels are the tests' directories, tests/functional and tests/regression
+        # The labels are the tests' directories, tests/functional and tests/regression. -j: one test per
+        # core, each in its own work directory (-V prefixes each line with its test's number)
         run: |
           export PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
-          ctest --test-dir build -V --output-on-failure --no-tests=error -L functional
+          ctest --test-dir build -j"$(sysctl -n hw.ncpu)" -V --output-on-failure --no-tests=error -L functional
       - name: Regression tests (ctest -L regression, hostDemo)
         # also when the functional tests failed: both kinds are required, each in its own step
         if: ${{ !cancelled() && (steps.ctest_functional.outcome == 'success' || steps.ctest_functional.outcome == 'failure') }}
         run: |
           export PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
-          ctest --test-dir build -V --output-on-failure --no-tests=error -L regression
+          ctest --test-dir build -j"$(sysctl -n hw.ncpu)" -V --output-on-failure --no-tests=error -L regression
       - name: Verify that the plugins load
         env:
           BUNDLE: ${{ env.CMAKE_BUNDLE }}
