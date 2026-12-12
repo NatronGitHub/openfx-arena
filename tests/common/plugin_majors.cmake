@@ -3,7 +3,8 @@
 # "# release <tag> <date>", then comments and "identifier major" lines; no "# bundles" line), and a
 # plug-in that the release did not ship must be at major 1. A saved project needs at most one new
 # major per release cycle (an incompatible change), and a major that no release shipped changes in
-# place. After each release, .github/tools/released-versions.py > tests/released-versions.txt
+# place. After each release,
+# SupportExt/tools/released_versions.py tests/released-versions.json > tests/released-versions.txt
 # updates the file, which the test needs; a warning says when a newer release than the file's is
 # tagged.
 #
