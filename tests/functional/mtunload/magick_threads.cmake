@@ -23,8 +23,18 @@ else()
   set(ENV{OMP_NUM_THREADS} 8)
   set(_min 8)
   set(_opts --interactive --size ${_magick_size})
+  # the idle pool threads wait in the kernel (mt_unload.cmake keeps them spinning for the unload
+  # checks of cases.cmake): this check counts them, and they exist whether they spin or sleep. 8
+  # spinning libomp threads on the 3 cores of a macOS arm64 runner made these two renders take
+  # 4.5 minutes, 20 times as long as on Linux
+  set(ENV{OMP_WAIT_POLICY} PASSIVE)
+  set(ENV{GOMP_SPINCOUNT} 0)
+  set(ENV{KMP_BLOCKTIME} 0)
   check(net.fxarena.openfx.Charcoal 3 filter) # its own render()
   check(net.fxarena.openfx.Swirl 3 filter) # MagickPluginHelper
+  set(ENV{OMP_WAIT_POLICY} ACTIVE)
+  set(ENV{GOMP_SPINCOUNT} INFINITY)
+  set(ENV{KMP_BLOCKTIME} infinite)
   set(_opts "")
   set(_min 1)
   set(THREADS ${_threads})

@@ -2,8 +2,8 @@ name: Platform builds
 
 # Reusable workflow: the three builds (Linux, Windows UCRT64, macOS 15 arm64 with
 # Xcode clang and Natron's macOS SDK), called by ci.yml (per push/PR, C++17) and
-# extended.yml (weekly/on demand, C++20, plus a weekly macOS C++17 build). They
-# build with CMake (BUILD_TESTING: ctest loads the bundle). Linux and Windows compile through
+# extended.yml (weekly in C++20, or on demand in C++17 or C++20). They build with CMake
+# (BUILD_TESTING: ctest loads the bundle). Linux and Windows compile through
 # ccache, whose directory is kept by actions/cache: saved only by pushes to master and by the
 # weekly runs (extended.yml, on master), the caches that pull requests and merge groups can restore,
 # and only when the run's key isn't saved yet (a re-run). macOS never runs on merge groups (the macos
@@ -16,10 +16,6 @@ on:
         type: string
         default: c++17
       artifacts:
-        type: boolean
-        default: false
-      macos-only:
-        description: Build only on macOS (weekly C++17 macOS build)
         type: boolean
         default: false
       linux-extras:
@@ -46,7 +42,7 @@ env:
 
 jobs:
   linux:
-    if: ${{ !inputs.macos-only && !inputs.windows-only && !inputs.skip }}
+    if: ${{ !inputs.windows-only && !inputs.skip }}
     # Ubuntu 26.04: OpenFX-IO's GenericOCIO needs OpenColorIO 2.5 or later (24.04 has 2.1). Its ImageMagick is 7,
     # in the HDRI build (libmagick++-7.q16hdri-dev, Magick++-7.Q16HDRI), which the plug-ins require (README.md),
     # not the default libmagick++-dev (Q16 without HDRI)
@@ -182,7 +178,7 @@ jobs:
           path: ${{ env.CMAKE_BUNDLE }}
 
   windows:
-    if: ${{ !inputs.macos-only && !inputs.skip }}
+    if: ${{ !inputs.skip }}
     # a required check of master's ruleset, as build / Windows (MSYS2 UCRT64): a rename needs the ruleset updated in
     # the same PR
     name: Windows (MSYS2 UCRT64)
@@ -303,9 +299,9 @@ jobs:
   macos:
     # macOS arm64 runners are scarce: start only once Linux and Windows have passed (so not when they
     # are skipped), and never on merge groups. Merging only requires Linux and Windows; macOS is also
-    # built weekly (extended.yml).
+    # built weekly, in C++20 (extended.yml) and in C++17 (natron-testing.yml, arm64 and x86_64).
     needs: [linux, windows]
-    if: ${{ !cancelled() && !inputs.windows-only && github.event_name != 'merge_group' && (inputs.macos-only || (needs.linux.result == 'success' && needs.windows.result == 'success')) }}
+    if: ${{ !cancelled() && !inputs.windows-only && github.event_name != 'merge_group' && needs.linux.result == 'success' && needs.windows.result == 'success' }}
     # System (Xcode) clang with Natron's macOS SDK (MacPorts and Natron's ImageMagick 7 Q32 HDRI),
     # as natron-testing.yml: the default variants of MacPorts' ImageMagick ports are built without
     # HDRI, which the plug-ins require (README.md)
