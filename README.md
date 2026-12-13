@@ -59,7 +59,7 @@ Experimental, not shipped, added to ``Arena.ofx`` with ``-DRICHTEXT=ON``:
  * librevenge *(ReadCDR)*
  * poppler-glib 0.83+ *(ReadPDF)*
  * lcms 2.x *(ReadPSD)*
- * ImageMagick (Magick++) 7, or 6.9.2 or later (older ImageMagick 6 with ``-DIM=68`` or ``-DLEGACYIM=ON``, below), Q16 or Q32, with HDRI, lcms2, zlib, freetype, libpng. HDRI is required, since the plug-ins pass floating-point pixels to ImageMagick: the configure stops without it, unless ``-DARENA_ALLOW_NON_HDRI=ON`` (below). Natron 2.6 targets ImageMagick 7, static, Q32, HDRI, with OpenMP; ImageMagick 6 HDRI still builds. The Magick effects run ImageMagick on several threads (as many as the host allows) for interactive renders. The other renders, Texture and the readers keep the current limit, usually one thread: the limit only changes when no other ImageMagick call is running. The ``MAGICK_THREAD_LIMIT`` environment variable, when set, overrides this.
+ * ImageMagick (Magick++) 7, or 6.9.2 or later (older ImageMagick 6 with ``-DIM=68`` or ``-DLEGACYIM=ON``, below), Q16 or Q32, with HDRI, lcms2, zlib, freetype, libpng. HDRI is required, since the plug-ins pass floating-point pixels to ImageMagick: the configure stops without it, unless ``-DARENA_ALLOW_NON_HDRI=ON`` (below). Natron 2.6 targets ImageMagick 7, static, Q32, HDRI, with OpenMP; ImageMagick 6 HDRI still builds. The Magick effects run ImageMagick on several threads (as many as the host allows) for interactive renders. The other renders, Texture, Sketch and the readers keep the current limit, usually one thread: the limit only changes when no other ImageMagick call is running. The ``MAGICK_THREAD_LIMIT`` environment variable, when set, overrides this.
  * OpenCL 1.2 compatible hardware and drivers *(for optional OCL plugins)*
  * libcurl *(for optional HaldCLUT plugin)*
  * libsox *(AudioCurve)*
@@ -96,7 +96,7 @@ Options:
   * ``-DRICHTEXT=ON``: add the experimental ``RichText`` to ``Arena.ofx`` *(only for developers)*
   * ``-DOFX_LICENSE=COMMERCIAL``: leave out ``ReadPDF`` and poppler
   * ``-DLEGACYIM=ON``: old ImageMagick, without ``Sketch``, ``Polaroid`` and ``Edges``
-  * ``-DIM=68``: ImageMagick 6.8: build ``Texture`` without the random seed. ``-DIM=7``: with MinGW, also link ``oleaut32``; elsewhere it has no effect, the ImageMagick version is detected at compile time.
+  * ``-DIM=68``: ImageMagick 6.8: build ``Texture`` and ``Sketch`` without their random seeds (their noise then changes at each render). ``-DIM=7``: with MinGW, also link ``oleaut32``; elsewhere it has no effect, the ImageMagick version is detected at compile time.
   * ``-DMAGICK_PKG_CONFIG=XXX``: Custom Magick++ pkg-config name (default ``Magick++``, which ImageMagick 6 and 7 both install): only needed to pick one of several ImageMagick installs, e.g. ``Magick++-6.Q16HDRI``
   * ``-DOFX_USE_OPENMP=OFF``: build without OpenMP (on macOS with Apple clang, OpenMP uses MacPorts' libomp). On Linux, with an ImageMagick built with OpenMP, a host that unloads ``Arena.ofx`` after a multi-threaded render may then crash, and the configure warns about it. The same can happen with a clang build that uses libomp against an ImageMagick that uses libgomp (not detected). Natron's builds use OpenMP.
   * ``-DOFX_CXX_STANDARD=20``: C++ standard (17 by default; ``ReadPDF`` is always built as C++20)
