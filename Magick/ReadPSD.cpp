@@ -1177,7 +1177,7 @@ void ReadPSDPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std
                 _setupChoice(icc);
                 // the error of a render with the previous profile (decodePlane()): Nuke doesn't
                 // render again after an error
-                clearPersistentMessage();
+                refreshPersistentMessage(args.time);
             }
             return;
         }
@@ -1186,6 +1186,10 @@ void ReadPSDPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std
             // the plug-in's change of the name (Natron): _setupChoice() then runs twice per pick, and
             // the second call does nothing
             _setupChoice(icc);
+            // (the menu branch above did it for a pick, whose change of the name is a plug-in edit)
+            if (args.reason == OFX::eChangeUserEdit) {
+                refreshPersistentMessage(args.time);
+            }
             return;
         }
     }
@@ -1199,7 +1203,7 @@ void ReadPSDPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std
             if (frameForLayerChoice(frames, layer) == kNoFrame) {
                 setPersistentMessage(OFX::Message::eMessageError, "", "Layer not found in image");
             } else {
-                clearPersistentMessage();
+                refreshPersistentMessage(args.time);
             }
         }
     }
