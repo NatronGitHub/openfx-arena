@@ -1,0 +1,31 @@
+{
+  "tag_prefix": "Natron-",
+  "header": [
+    "# The highest major of each plug-in identifier in the release (its Arena bundle),",
+    "# read by the ctest test regression_plugin_majors. After each release, regenerate it with",
+    "# SupportExt/tools/released_versions.py tests/released-versions.json > tests/released-versions.txt",
+    "# and commit it."
+  ],
+  "make": {
+    "makefiles": [
+      "Bundle/Makefile"
+    ],
+    "conditions": {
+      "ifeq($(shellpkg-config--existssox&&echoyes),yes)": true,
+      "ifeq($(AUDIO),ON)": true,
+      "ifeq($(RICHTEXT),ON)": false,
+      "ifneq($(LICENSE),COMMERCIAL)": true,
+      "ifneq($(LEGACYIM),1)": true
+    }
+  },
+  "cmake_target": {
+    "file": "CMakeLists.txt",
+    "target": "Arena",
+    "conditions": {
+      "BUILD_AUDIO": true,
+      "RICHTEXT": false,
+      "OFX_LICENSE STREQUAL \"GPL\"": true,
+      "NOT LEGACYIM": true
+    }
+  }
+}
