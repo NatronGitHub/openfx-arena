@@ -67,9 +67,11 @@ permissions:
   contents: read
 
 concurrency:
-  # event_name keeps a manual dispatch from cancelling (or being cancelled by) a push. A merge group's
-  # ref is its own (one per queue entry), and a merge-group run is never cancelled
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  # event_name keeps a manual dispatch from cancelling (or being cancelled by) a push. A draft's runs (all
+  # their jobs skipped) have a group of their own (-draft), so that the run of a push to a draft can never
+  # cancel the run that marking it ready started. A merge group's ref is its own (one per queue entry),
+  # and a merge-group run is never cancelled
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}${{ github.event.pull_request.draft && '-draft' || '' }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && github.event_name != 'merge_group' }}
 
 jobs:
