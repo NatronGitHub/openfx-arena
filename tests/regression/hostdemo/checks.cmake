@@ -686,6 +686,33 @@ if(NOT _nolcms)
   render_fails(readpsd_icc_in_missing "NoSuchProfile.* not installed$")
 endif()
 
+# ReadPSD: a user edit of a param clears the error of the last render, as Nuke doesn't render a node
+# again while its persistent message is an error (https://github.com/NatronGitHub/openfx-io/pull/677).
+# The ICC profile names returned before GenericReader's changedParam(), which clears it: the error
+# stayed after a script set another profile. Here the error is the layer's (a choice past the file's
+# layers), which changedParam() sets at once, and hostDemo only runs the query actions (a render
+# clears the message first): the error stays without the edit, and the edit of the output profile's
+# name clears it. The name is set to None first, so that the last edit moves no menu (the output
+# menu defaults to sRGB where it is installed).
+set(_psdlayer net.fxarena.openfx.ReadPSD 2 general --query -s "filename=${SAMPLES}/sample.psd"
+              -s iccOutSelected=None -s layer=9)
+render_report(readpsd_edit_clears_noedit ${_psdlayer})
+set(_rbefore "${_r}")
+set(_before "${_pmsg}")
+render_report(readpsd_edit_clears ${_psdlayer} -s iccOutSelected=None)
+if(NOT "${_rbefore}" STREQUAL "0" OR NOT "${_r}" STREQUAL "0")
+  message("FAIL readpsd_edit_clears: hostDemo failed (${_rbefore} without the edit, ${_r} with it)\n${_log}")
+  math(EXPR _failed "${_failed} + 1")
+elseif(NOT _before STREQUAL "Layer not found in image")
+  message("FAIL readpsd_edit_clears: without the edit, the message is \"${_before}\", expected \"Layer not found in image\"")
+  math(EXPR _failed "${_failed} + 1")
+elseif(NOT _pmsg STREQUAL "")
+  message("FAIL readpsd_edit_clears: the edit of the profile name left the message \"${_pmsg}\"")
+  math(EXPR _failed "${_failed} + 1")
+else()
+  message("ok   readpsd_edit_clears")
+endif()
+
 # ReadPSD's ICC menus list the profiles by their description, in UTF-8: lcms's ASCII description
 # cut each character to one byte, so that a profile described "Écran" was listed as the invalid
 # UTF-8 "\xC9cran" (and, in Natron's cascading menus, under the lone byte "\xC9"). Only on macOS,
