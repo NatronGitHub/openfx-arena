@@ -39,7 +39,7 @@ on:
     tags: ['*', '!natron_testing']
     # the files that no job of this workflow builds, reads or runs: the docs and licences, .gitignore,
     # the maintainer tools (.github/tools), the weekly workflows (this one calls only platforms.yml),
-    # the OCL plug-ins (never built in CI: they need an OpenCL device) and Magick's old ImageMagick
+    # the OCL plug-ins (built only by the weekly extras build, extended.yml) and Magick's old ImageMagick
     # build script and patches. Pull requests and merge groups have no paths-ignore: a run that a path
     # filter skips reports no check at all, and a required check that is never reported blocks the merge
     # (and the merge queue); the changes job's IGNORED, which must stay in sync with this list, skips
@@ -67,9 +67,11 @@ permissions:
   contents: read
 
 concurrency:
-  # event_name keeps a manual dispatch from cancelling (or being cancelled by) a push. A merge group's
-  # ref is its own (one per queue entry), and a merge-group run is never cancelled
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  # event_name keeps a manual dispatch from cancelling (or being cancelled by) a push. A draft's runs (all
+  # their jobs skipped) have a group of their own (-draft), so that the run of a push to a draft can never
+  # cancel the run that marking it ready started. A merge group's ref is its own (one per queue entry),
+  # and a merge-group run is never cancelled
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}${{ github.event.pull_request.draft && '-draft' || '' }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && github.event_name != 'merge_group' }}
 
 jobs:
