@@ -55,6 +55,7 @@
 
 #include "fx.h"
 #include "PackedImage.h"
+#include "CascadeMenu.h"
 #include "RichText.h" // common text related functions
 
 #define kPluginName "TextOFX"
@@ -380,8 +381,7 @@ std::list<std::string> _genFonts(OFX::ChoiceParam *fontName, OFX::StringParam *f
         }
         std::string fontItem;
         if (properMenu) {
-            fontItem=fontNameString[0];
-            fontItem.append("/" + fontNameString);
+            fontItem=cascadeOption(fontNameString);
         } else {
             fontItem=fontNameString;
         }
@@ -702,8 +702,8 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
     if (fontID >= 0 && fontID < fontCount) {
         _fontName->getOption(fontID, fontName);
         // cascade menu
-        if (fontName.length() > 2 && fontName[1] == '/' && gHostIsNatron) {
-            fontName.erase(0,2);
+        if (gHostIsNatron) {
+            stripCascadePrefix(fontName);
         }
     }
     if (font.empty() && !fontName.empty()) {
@@ -713,8 +713,8 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
             std::string fontFound;
             _fontName->getOption(x, fontFound);
             // cascade menu
-            if (fontFound.length() > 2 && fontFound[1] == '/' && gHostIsNatron) {
-                fontFound.erase(0,2);
+            if (gHostIsNatron) {
+                stripCascadePrefix(fontFound);
             }
             if (!fontFound.empty()) {
                 if (fontFound == font) {
@@ -1094,8 +1094,8 @@ TextFXPlugin::getFontFamily(double time, bool* knownOption) const
         _fontName->getOption(fontID, font);
     }
     // cascade menu (the Font family string or the menu option)
-    if (font.length() > 2 && font[1] == '/' && gHostIsNatron) {
-        font.erase(0,2);
+    if (gHostIsNatron) {
+        stripCascadePrefix(font);
     }
     // no fonts?
     if ( font.empty() ) {
@@ -1961,8 +1961,8 @@ void TextFXPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std:
                 std::string fontName;
                 _fontName->getOption(fontID, fontName);
                 // cascade menu
-                if (fontName.length() > 2 && fontName[1] == '/' && gHostIsNatron) {
-                    fontName.erase(0,2);
+                if (gHostIsNatron) {
+                    stripCascadePrefix(fontName);
                 }
                 if ( !fontName.empty() ) {
                     _font->setValue(fontName);
@@ -1977,8 +1977,8 @@ void TextFXPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std:
         if (fontID >= 0 && fontID < fontCount) {
             _fontName->getOption(fontID, font);
             // cascade menu
-            if (font.length() > 2 && font[1] == '/' && gHostIsNatron) {
-                font.erase(0,2);
+            if (gHostIsNatron) {
+                stripCascadePrefix(font);
             }
         }
         // no fonts?
@@ -2676,8 +2676,7 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
             if (!fontName.empty()) {
                 std::string fontItem;
                 if (gHostIsNatron) {
-                    fontItem=fontName[0];
-                    fontItem.append("/" + fontName);
+                    fontItem=cascadeOption(fontName);
                 } else {
                     fontItem=fontName;
                 }

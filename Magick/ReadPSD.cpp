@@ -18,6 +18,7 @@
 
 #include "MagickCommon.h"
 #include "PackedImage.h"
+#include "CascadeMenu.h"
 #include "ofxsFileOpen.h" // OFX::fopen_utf8
 
 #include <iostream>
@@ -267,36 +268,6 @@ frameForLayerChoice(const std::vector<Magick::Image>& frames,
     }
 
     return (choice >= 1 && choice <= nFrames) ? choice - 1 : kNoFrame;
-}
-
-// The length in bytes of the first character of a UTF-8 string: its first byte and the
-// continuation bytes (10xxxxxx) after it, at most 3.
-static std::size_t
-firstCharLength(const std::string& s)
-{
-    std::size_t n = s.empty() ? 0 : 1;
-    while (n < s.length() && n < 4 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) {
-        ++n;
-    }
-    return n;
-}
-
-// In Natron, the ICC menus are cascading: each profile is listed as "x/<profile>", x its first
-// character (one to four bytes: a lone first byte of "É" would be an invalid submenu name).
-// "None" has no prefix, and must stay "None".
-static std::string
-cascadeOption(const std::string& profile)
-{
-    return profile.substr(0, firstCharLength(profile)) + "/" + profile;
-}
-
-static void
-stripCascadePrefix(std::string& option)
-{
-    const std::size_t n = firstCharLength(option);
-    if (option.length() > n + 1 && option[n] == '/') {
-        option.erase(0, n + 1);
-    }
 }
 
 // An ICC menu, its hidden profile name, which is what decodePlane() uses, and the number of options

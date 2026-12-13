@@ -21,6 +21,7 @@ static_assert(sizeof(off_t) == 8, "build with -D_FILE_OFFSET_BITS=64, as ImageMa
 #include "ofxsMacros.h"
 #include "ofxsMultiThread.h"
 #include "ofxsOpenMP.h"
+#include "CascadeMenu.h" // stripCascadePrefix
 
 // The openmp param of the ImageMagick plug-ins: secret and ignored (#261, #266), kept so that old
 // projects load. Each plug-in defines its own kParamOpenMPDefault
@@ -269,8 +270,8 @@ magickFontForRender(OFX::ImageEffect& effect,
             fontMenu.getOption(option, font);
         }
     }
-    if (hostIsNatron && (font.length() > 2) && (font[1] == '/')) {
-        font.erase(0, 2);
+    if (hostIsNatron) {
+        stripCascadePrefix(font);
     }
     if ( font.empty() ) {
         font = defaultFont;
