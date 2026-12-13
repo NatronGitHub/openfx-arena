@@ -7,7 +7,7 @@
 # interactive render started ImageMagick's OpenMP threads. That MAGICK_THREAD_LIMIT overrides the
 # guard is checked by cases.cmake: its renders are sequential, and leave OpenMP threads behind.
 # The renders are on an image big enough for ImageMagick to use the whole OpenMP team
-# (_magick_size, mt_unload.cmake), so that the interactive render adds 7 threads: with PAL SD
+# (_magick_size, mt_unload.cmake), so that the interactive render adds 3 threads: with PAL SD
 # images it added 1 (ImageMagick 7.1.2-32 and later run them on 2 threads), within the noise of
 # the process's thread count on Windows, and the check was Linux only (#299).
 # check(<identifier> <major> <context> [name=value...])
@@ -15,18 +15,16 @@ if(NOT MAGICK_OPENMP)
   message("note: ImageMagick has no OpenMP, so it runs on one thread whatever the render: the MagickThreads check is skipped")
 else()
   unset(ENV{MAGICK_THREAD_LIMIT}) # it bypasses the guard
-  # 8 threads (the host's CPU count and OpenMP's), so that the 7 OpenMP threads that the
-  # interactive render adds are clearly more than the threads that come and go, and at least 8
-  # threads must be left after it
+  # 4 threads (the host's CPU count and OpenMP's), as in cases.cmake: the interactive render
+  # must add threads (the team's 3 OpenMP threads), and at least 4 threads must be left after
+  # it. With 8, these two renders took about 4 minutes on the 3 cores of a macOS arm64 runner
   set(_threads ${THREADS})
-  set(THREADS 8)
-  set(ENV{OMP_NUM_THREADS} 8)
-  set(_min 8)
+  set(THREADS 4)
+  set(ENV{OMP_NUM_THREADS} 4)
+  set(_min 4)
   set(_opts --interactive --size ${_magick_size})
   # the idle pool threads wait in the kernel (mt_unload.cmake keeps them spinning for the unload
-  # checks of cases.cmake): this check counts them, and they exist whether they spin or sleep. 8
-  # spinning libomp threads on the 3 cores of a macOS arm64 runner made these two renders take
-  # 4.5 minutes, 20 times as long as on Linux
+  # checks of cases.cmake): this check counts them, and they exist whether they spin or sleep
   set(ENV{OMP_WAIT_POLICY} PASSIVE)
   set(ENV{GOMP_SPINCOUNT} 0)
   set(ENV{KMP_BLOCKTIME} 0)
