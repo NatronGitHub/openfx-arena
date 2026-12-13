@@ -39,7 +39,7 @@ on:
     tags: ['*', '!natron_testing']
     # the files that no job of this workflow builds, reads or runs: the docs and licences, .gitignore,
     # the maintainer tools (.github/tools), the weekly workflows (this one calls only platforms.yml),
-    # the OCL plug-ins (never built in CI: they need an OpenCL device) and Magick's old ImageMagick
+    # the OCL plug-ins (built only by the weekly extras build, extended.yml) and Magick's old ImageMagick
     # build script and patches. Pull requests and merge groups have no paths-ignore: a run that a path
     # filter skips reports no check at all, and a required check that is never reported blocks the merge
     # (and the merge queue); the changes job's IGNORED, which must stay in sync with this list, skips
