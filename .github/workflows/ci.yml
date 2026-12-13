@@ -12,7 +12,18 @@ name: Continuous Integration tests
 # results in the PR's final review. A label change starts no run, and a re-run keeps
 # the labels its run started with, so adding or removing the label takes effect on the
 # next push, reopen or ready_for_review (gh pr ready --undo, then gh pr ready).
-# Use [skip ci] for comment- or doc-only commits.
+# Use [skip ci] only on direct pushes of comment- or doc-only commits, never on a pull request's head
+# commit: its required checks would never be reported, which blocks the merge. A docs-only pull request
+# needs no [skip ci]: the changes job skips its builds, which then pass.
+# Merge queue (merge_group): a pull request added to master's merge queue is tested on top of master
+# and of the pull requests ahead of it, on a temporary branch gh-readonly-queue/master/..., and merged
+# when its required checks pass (build / Linux (Ubuntu 26.04) and build / Windows (MSYS2 UCRT64)).
+# Every merge group runs Linux and Windows, never decided from the labels (ci:skip applies only to the
+# pull request's own run), unless it changes only the files that the push trigger ignores: pull requests
+# and merge groups have no path filter, and the changes job decides from their files instead. macOS never
+# runs on merge groups, and no merge group saves a ccache cache (platforms.yml) or uploads artifacts.
+# A job skipped by its if: reports success, also as a required check, so a docs-only pull request or
+# group passes without building.
 
 on:
   workflow_dispatch:
@@ -29,8 +40,11 @@ on:
     # the files that no job of this workflow builds, reads or runs: the docs and licences, .gitignore,
     # the maintainer tools (.github/tools), the weekly workflows (this one calls only platforms.yml),
     # the OCL plug-ins (never built in CI: they need an OpenCL device) and Magick's old ImageMagick
-    # build script and patches
-    paths-ignore: &unused
+    # build script and patches. Pull requests and merge groups have no paths-ignore: a run that a path
+    # filter skips reports no check at all, and a required check that is never reported blocks the merge
+    # (and the merge queue); the changes job's IGNORED, which must stay in sync with this list, skips
+    # their builds instead, which then report success
+    paths-ignore:
       - '**/*.md'
       - 'LICENSE'
       - 'COPYING'
@@ -45,25 +59,85 @@ on:
       - 'Magick/*.diff'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: *unused
+  # the merge queue (see the top)
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
 
 concurrency:
-  # event_name keeps a manual dispatch from cancelling (or being cancelled by) a push
+  # event_name keeps a manual dispatch from cancelling (or being cancelled by) a push. A merge group's
+  # ref is its own (one per queue entry), and a merge-group run is never cancelled
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && github.event_name != 'merge_group' }}
 
 jobs:
+  changes:
+    # Pull requests (not drafts) and merge groups: do they change only the files that the push trigger
+    # ignores (IGNORED, as one extended regular expression on the whole path)? A pull request's diff is
+    # that of the merge commit that the builds check out (refs/pull/N/merge) against its first parent,
+    # the base branch's head; a merge group's is merge_group.base_sha to head_sha. build is false only
+    # when the diff was made and has no other file; on any doubt (or a failure here: continue-on-error
+    # leaves it empty) everything builds
+    name: Changed files
+    if: ${{ github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !github.event.pull_request.draft) }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.diff.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: List the changed files
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          IGNORED: '^(.*\.md|LICENSE|COPYING|gpl-header-c\.txt|\.gitignore|\.github/tools/.*|\.github/workflows/(extended\.yml|natron-testing\.yml|natron_testing_linux\.sh)|OCL/.*|Magick/magick\.sh|Magick/[^/]*\.diff)$'
+        shell: bash -eo pipefail {0}
+        run: |
+          files="$RUNNER_TEMP/changed-files"
+          build=true base='' head=''
+          if [ "$EVENT" = merge_group ]; then
+            # the checkout has the group's head and its parent, not always its base
+            if [ -n "$BASE_SHA" ] && [ -n "$HEAD_SHA" ] && git fetch -q --no-tags --depth=1 origin "$BASE_SHA"; then
+              base=$BASE_SHA head=$HEAD_SHA
+            fi
+          elif git rev-parse -q --verify 'HEAD^2^{commit}' > /dev/null; then
+            base='HEAD^1' head=HEAD
+          fi
+          if [ -n "$base" ]; then
+            git diff --name-only --no-renames -z "$base" "$head" > "$files"
+            { echo "### Files changed by this $EVENT"; echo '```'; tr '\0' '\n' < "$files"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            # grep -v: 0 if a file isn't ignored, 1 if none, 2 on an error (then everything builds)
+            rc=0; grep -qvzE "$IGNORED" "$files" || rc=$?
+            if [ "$rc" -eq 1 ]; then
+              echo "only ignored files changed: the builds are skipped"
+              build=false
+            fi
+          else
+            echo "::warning::the changed files are unknown (no merge commit, or the merge group's base could not be fetched): everything builds"
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   build:
-    # no CI for draft pull requests
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    # no CI for draft pull requests. It needs changes, so its if has !cancelled(): without it, the
+    # skipped changes job (pushes, tags, manual runs) would skip it too
+    needs: changes
+    if: ${{ !cancelled() && !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     uses: ./.github/workflows/platforms.yml
     with:
       # C++ standard policy: C++17 per push/PR (Natron RB-2.6 Qt5), C++20 in extended.yml
       cxxstd: c++17
       # artifacts only on demand or for tags
       artifacts: ${{ (github.event_name == 'workflow_dispatch' && inputs.artifacts) || startsWith(github.ref, 'refs/tags/') }}
-      # ci:skip: Windows only (pull requests only; pushes, tags and dispatches build everything)
+      # ci:skip: Windows only (pull requests only; pushes, tags, dispatches and merge groups build everything)
       windows-only: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci:skip') }}
+      # only ignored files changed (the changes job): every job is skipped inside platforms.yml, so that
+      # each still reports its check (skipping this job would report only one check, "build")
+      skip: ${{ needs.changes.outputs.build == 'false' }}
