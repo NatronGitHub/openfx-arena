@@ -18,6 +18,7 @@
 
 #include "MagickCommon.h"
 #include "PackedImage.h"
+#include "CascadeMenu.h"
 
 #include "ofxsMacros.h"
 #include "ofxsImageEffect.h"
@@ -135,8 +136,8 @@ PolaroidPlugin::PolaroidPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
         if (fontID >= 0 && fontID < fontCount) {
             _fontName->getOption(fontID, fontName);
             // cascade menu
-            if (fontName.length() > 2 && fontName[1] == '/' && gHostIsNatron) {
-                fontName.erase(0,2);
+            if (gHostIsNatron) {
+                stripCascadePrefix(fontName);
             }
         }
         if (font.empty() && !fontName.empty()) {
@@ -146,8 +147,8 @@ PolaroidPlugin::PolaroidPlugin(OfxImageEffectHandle handle, bool unpremultSrc)
                 std::string fontFound;
                 _fontName->getOption(x, fontFound);
                 // cascade menu
-                if (fontFound.length() > 2 && fontFound[1] == '/' && gHostIsNatron) {
-                    fontFound.erase(0,2);
+                if (gHostIsNatron) {
+                    stripCascadePrefix(fontFound);
                 }
                if (fontFound == font) {
                     _fontName->setValue(x);
@@ -310,8 +311,8 @@ void PolaroidPlugin::changedParam(const OFX::InstanceChangedArgs &args, const st
                 std::string fontName;
                 _fontName->getOption(fontID, fontName);
                 // cascade menu
-                if (fontName.length() > 2 && fontName[1] == '/' && gHostIsNatron) {
-                    fontName.erase(0,2);
+                if (gHostIsNatron) {
+                    stripCascadePrefix(fontName);
                 }
                 if ( !fontName.empty() ) {
                     _font->setValue(fontName);
@@ -422,8 +423,7 @@ void PolaroidPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDesc
             std::string fontItem;
             std::string fontName = fonts[i];
             if (gHostIsNatron) {
-                fontItem=fontName[0];
-                fontItem.append("/"+fontName);
+                fontItem=cascadeOption(fontName);
             }
             else
                 fontItem=fontName;

@@ -18,6 +18,7 @@
 
 #include "MagickCommon.h"
 #include "PackedImage.h"
+#include "CascadeMenu.h"
 
 #include "ofxsPositionInteract.h"
 #include "ofxsNormalisedDefaults.h"
@@ -283,8 +284,8 @@ TextPlugin::TextPlugin(OfxImageEffectHandle handle)
     if (fontID >= 0 && fontID < fontCount) {
         _fontName->getOption(fontID, fontName);
         // cascade menu
-        if (fontName.length() > 2 && fontName[1] == '/' && gHostIsNatron) {
-            fontName.erase(0,2);
+        if (gHostIsNatron) {
+            stripCascadePrefix(fontName);
         }
     }
     if (font.empty() && !fontName.empty()) {
@@ -294,8 +295,8 @@ TextPlugin::TextPlugin(OfxImageEffectHandle handle)
             std::string fontFound;
             _fontName->getOption(x, fontFound);
             // cascade menu
-            if (fontFound.length() > 2 && fontFound[1] == '/' && gHostIsNatron) {
-                fontFound.erase(0,2);
+            if (gHostIsNatron) {
+                stripCascadePrefix(fontFound);
             }
             if (!fontFound.empty()) {
                 if (fontFound == font) {
@@ -597,8 +598,8 @@ void TextPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std::s
                 std::string fontName;
                 _fontName->getOption(fontID, fontName);
                 // cascade menu
-                if (fontName.length() > 2 && fontName[1] == '/' && gHostIsNatron) {
-                    fontName.erase(0,2);
+                if (gHostIsNatron) {
+                    stripCascadePrefix(fontName);
                 }
                 if ( !fontName.empty() ) {
                     _font->setValue(fontName);
@@ -749,8 +750,7 @@ void TextPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, Cont
             std::string fontItem;
             std::string fontName = fonts[i];
             if (gHostIsNatron) {
-                fontItem=fontName[0];
-                fontItem.append("/"+fontName);
+                fontItem=cascadeOption(fontName);
             }
             else
                 fontItem=fontName;

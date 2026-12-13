@@ -641,6 +641,12 @@ endif()
         -DSRC=${CMAKE_CURRENT_SOURCE_DIR} -DGIT=${GIT_EXECUTABLE}
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/plugin_majors.cmake")
     set_tests_properties(regression_plugin_majors PROPERTIES LABELS regression)
+    # the options of Natron's cascading menus (Magick/CascadeMenu.h): a UTF-8 name's submenu is its
+    # first character, not its first byte, and ASCII names keep their options (#390)
+    add_executable(cascade_menu tests/regression/cascademenu/cascade_menu.cpp)
+    target_include_directories(cascade_menu PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Magick")
+    add_test(NAME regression_cascade_menu COMMAND cascade_menu)
+    set_tests_properties(regression_cascade_menu PROPERTIES LABELS regression)
 
     # render test: every plug-in rendered once with openfx's hostDemo (tests/functional/hostdemo), the
     # readers on samples written by make_samples (ImageMagick, libzip), sample.svg, and a CorelDRAW
