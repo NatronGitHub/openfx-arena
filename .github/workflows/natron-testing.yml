@@ -203,9 +203,10 @@ jobs:
         run: |
           mkdir out
           # the SDK at its own prefix (its pkg-config files have it built in), as in Natron's
-          # github-builds.rst; python3-numpy: for ctest's readpsd_layers (the system python3)
+          # github-builds.rst; python3-numpy: for ctest's readpsd_layers (the system python3); colord:
+          # its sRGB profile (/usr/share/color/icc/colord), for ReadPSD's sRGB-default ICC checks
           docker run --rm -e NAME -v "$RUNNER_TEMP/sdk/root/opt/Natron-sdk:/opt/Natron-sdk" -v "$PWD:/src" -w /src "$IMAGE" \
-            bash -c '/opt/Natron-sdk/natron-sdk-setup.sh && dnf -y -q install python3-numpy && . /opt/Natron-sdk/natron-sdk-env.sh &&
+            bash -c '/opt/Natron-sdk/natron-sdk-setup.sh && dnf -y -q install python3-numpy colord && . /opt/Natron-sdk/natron-sdk-env.sh &&
               scl enable gcc-toolset-14 -- .github/workflows/natron_testing_linux.sh natron-ci "out/$NAME-tests.txt"'
           # (the container ran as root)
           sudo chown -R "$(id -u):$(id -g)" build install out
