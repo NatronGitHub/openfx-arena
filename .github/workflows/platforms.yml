@@ -63,7 +63,9 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 500M
+      # about 4 times the job's cache: about 27 MB on master (90 % hits); the weekly extras build has its own
+      # cache key, about 30 MB
+      CCACHE_MAXSIZE: 128M
     steps:
       - uses: actions/checkout@v7
         with:
@@ -192,7 +194,8 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 500M
+      # about 7 times the job's cache: about 18 MB on master (90 % hits)
+      CCACHE_MAXSIZE: 128M
     defaults:
       run:
         shell: msys2 {0}
