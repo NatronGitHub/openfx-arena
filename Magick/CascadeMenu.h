@@ -20,7 +20,8 @@
  * The first-character cascading menus of Natron: each option is listed as "x/<name>", x the first
  * character of the name, which Natron shows as a submenu. The plug-ins build these options with
  * cascadeOption(), and remove the prefix with stripCascadePrefix() to get the name back (font
- * families in Text, Polaroid and TextOFX, ICC profiles in ReadPSD).
+ * families in Text, Polaroid and TextOFX, ICC profiles in ReadPSD), or read an option's name
+ * with cascadeOptionName().
  */
 
 #ifndef Arena_CascadeMenu_h
@@ -58,6 +59,24 @@ stripCascadePrefix(std::string& option)
     if (option.length() > n + 1 && option[n] == '/') {
         option.erase(0, n + 1);
     }
+}
+
+// the name of option index of menu (an OFX::ChoiceParam; a template, so that this header needs no
+// OFX header): the option, without its "x/" prefix if the menu cascades (in Natron). index must be
+// an option of menu.
+template<class ChoiceParam>
+std::string
+cascadeOptionName(const ChoiceParam& menu,
+                  int index,
+                  bool cascading)
+{
+    std::string option;
+    menu.getOption(index, option);
+    if (cascading) {
+        stripCascadePrefix(option);
+    }
+
+    return option;
 }
 
 #endif // Arena_CascadeMenu_h

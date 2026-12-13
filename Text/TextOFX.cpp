@@ -700,22 +700,13 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
     int fontCount = _fontName->getNOptions();
     _fontName->getValue(fontID);
     if (fontID >= 0 && fontID < fontCount) {
-        _fontName->getOption(fontID, fontName);
-        // cascade menu
-        if (gHostIsNatron) {
-            stripCascadePrefix(fontName);
-        }
+        fontName = cascadeOptionName(*_fontName, fontID, gHostIsNatron);
     }
     if (font.empty() && !fontName.empty()) {
         _font->setValue(fontName);
     } else if (fontName != font) { // always prefer font
         for (int x = 0; x < fontCount; ++x) {
-            std::string fontFound;
-            _fontName->getOption(x, fontFound);
-            // cascade menu
-            if (gHostIsNatron) {
-                stripCascadePrefix(fontFound);
-            }
+            const std::string fontFound = cascadeOptionName(*_fontName, x, gHostIsNatron);
             if (!fontFound.empty()) {
                 if (fontFound == font) {
                     _fontName->setValue(x);
@@ -1958,12 +1949,7 @@ void TextFXPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std:
             int fontID;
             _fontName->getValueAtTime(args.time, fontID);
             if (fontID >= 0 && fontID < fontCount) {
-                std::string fontName;
-                _fontName->getOption(fontID, fontName);
-                // cascade menu
-                if (gHostIsNatron) {
-                    stripCascadePrefix(fontName);
-                }
+                const std::string fontName = cascadeOptionName(*_fontName, fontID, gHostIsNatron);
                 if ( !fontName.empty() ) {
                     _font->setValue(fontName);
                 }
@@ -1975,11 +1961,7 @@ void TextFXPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std:
         _fontName->getValueAtTime(args.time, fontID);
         std::string font;
         if (fontID >= 0 && fontID < fontCount) {
-            _fontName->getOption(fontID, font);
-            // cascade menu
-            if (gHostIsNatron) {
-                stripCascadePrefix(font);
-            }
+            font = cascadeOptionName(*_fontName, fontID, gHostIsNatron);
         }
         // no fonts?
         if ( font.empty() ) {
