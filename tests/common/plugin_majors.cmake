@@ -5,8 +5,9 @@
 # major per release cycle (an incompatible change), and a major that no release shipped changes in
 # place. After each release,
 # SupportExt/tools/released_versions.py tests/released-versions.json > tests/released-versions.txt
-# updates the file, which the test needs; a warning says when a newer release than the file's is
-# tagged. tests/released-versions.json gives the conditions of the release builds: GPL, sox in the
+# updates the file, which the test needs; in a clone with the release tags (not CI's shallow
+# checkouts), a warning in the test's output says when a newer release than the file's is tagged.
+# tests/released-versions.json gives the conditions of the release builds: GPL, sox in the
 # SDKs (so AudioCurve ships), RICHTEXT off (Natron's build-plugins.sh passes only LICENSE).
 #
 # cmake -DVERIFY=<verify_plugin_loads> -DPLUGIN=<bundle binary> -DRELEASED=<released-versions.txt>
