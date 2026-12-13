@@ -116,6 +116,114 @@ foreach(_c "autosize -s autoSize=1 -s scale=0,0" "uniform -s uniform=1 -s scale=
   endif()
 endforeach()
 
+# TextOFX 7 at a large Scale: cairo's FreeType backend loaded the glyphs at their size on the
+# surface, which FreeType refuses from 49152 pixels per em, so the render failed, from a Scale of
+# 768 at the default size (#404). Above 32768 pixels per em, the glyph outlines are now built at a
+# smaller size and scaled up. The text is read from files that this script writes, so that the
+# full block (U+2588) reaches the plug-in as UTF-8 whatever the command-line encoding. The block,
+# centred (centerInteract) on the Center at the middle of a 64x48 canvas (x = 32 pixels times
+# hostDemo's PAR, 16/15), covers the canvas at a Scale of 30 (glyphs drawn as before) and above the
+# limit: at a Scale of 1000 at the default size of 64 (64000 pixels per em), with and without a
+# stroke, and at Scales of 1e5 and 3e5 at a size of 16. All those images must be the white canvas of
+# the Scale of 30. At 3e5, the outlines were built under the scaled-down CTM with the full CTM's
+# translation, past the range of cairo's fixed-point coordinates, and came back elsewhere.
+# Without a font that draws the block solid, these image checks are skipped.
+file(WRITE "${WORK}/block.txt" "█")
+set(_block net.fxarena.openfx.Text 7 general -s canvas=64,48 -s center=34.1333333,24 -s centerInteract=1
+           -s "file=${WORK}/block.txt")
+render(text7_block_scale30 ${_block} -s size=16 -s scale=30,30)
+mean_of(3 _alpha_mean)
+set(_crc30 "")
+if(_alpha_mean EQUAL 1)
+  set(_crc30 "${_crc}")
+elseif(NOT _alpha_mean STREQUAL "")
+  message("skipped: the text7_block image checks: the block doesn't cover the canvas at a Scale of 30 (alpha mean ${_alpha_mean}): no font draws U+2588 solid")
+endif()
+foreach(_c "scale1000 -s scale=1000,1000" "scale1000_stroke -s scale=1000,1000 -s strokeSize=3"
+           "scale1e5 -s size=16 -s scale=1e5,1e5" "scale3e5 -s size=16 -s scale=3e5,3e5")
+  separate_arguments(_c UNIX_COMMAND "${_c}")
+  list(GET _c 0 _cname)
+  list(REMOVE_AT _c 0)
+  render(text7_block_${_cname} ${_block} ${_c})
+  if(NOT _w STREQUAL "" AND NOT _crc30 STREQUAL "")
+    if(NOT _crc STREQUAL _crc30)
+      message("FAIL text7_block_${_cname}: crc32 ${_crc}, not that of the white canvas at a Scale of 30 (${_crc30})")
+      math(EXPR _failed "${_failed} + 1")
+    else()
+      message("ok   text7_block_${_cname}: the block covers the canvas, as at a Scale of 30")
+    endif()
+  endif()
+endforeach()
+# ... also where the layout starts far from the visible text: with Transform unchecked, the layout
+# starts at its origin, while the Scale is still about the Center. The outlines were built about
+# that point, which a Scale of 3e4 puts past the range of cairo's fixed-point coordinates, and
+# nothing was drawn. Here the block is at the bottom right of a 640x480 canvas (Wrap, Align Right,
+# Vertical Align Bottom), with the Center inside it (30 pixels from the right and 60 from the
+# bottom, the x in canonical coordinates, times the PAR 16/15), and the layout's origin is about
+# 600 pixels to its left. At a Scale of 30 (drawn as before) and of 3e4, the block covers the
+# canvas: both images must be white.
+set(_far net.fxarena.openfx.Text 7 general -s canvas=640,480 -s transform=0 -s wrap=1 -s align=1 -s valign=2
+         -s size=200 -s center=650.6666667,60 -s "file=${WORK}/block.txt")
+render(text7_far_scale30 ${_far} -s scale=30,30)
+mean_of(3 _alpha_mean)
+set(_crcfar "")
+if(_alpha_mean EQUAL 1)
+  set(_crcfar "${_crc}")
+elseif(NOT _alpha_mean STREQUAL "")
+  message("skipped: text7_far_scale3e4's image check: the block doesn't cover the canvas at a Scale of 30 (alpha mean ${_alpha_mean}): no font draws U+2588 solid")
+endif()
+render(text7_far_scale3e4 ${_far} -s scale=3e4,3e4)
+if(NOT _w STREQUAL "" AND NOT _crcfar STREQUAL "")
+  if(NOT _crc STREQUAL _crcfar)
+    message("FAIL text7_far_scale3e4: crc32 ${_crc}, not that of the white canvas at a Scale of 30 (${_crcfar})")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   text7_far_scale3e4: the block covers the canvas, as at a Scale of 30")
+  endif()
+endif()
+# ... and where the outlines are scaled, they are where the glyphs would be: the block at a Scale of
+# 10 and a size of 16 (160 pixels per em, drawn as before), from the layout's top-left corner at
+# the Center (no centerInteract), with an edge on the canvas; then the same, with a second line
+# whose space is 5000 points (in markup): it draws nothing, doesn't move the first line, and makes
+# the outlines of both lines scaled. Without hinting (Hint Style None, whose outlines don't depend
+# on the size), the two images must have the same alpha mean, within 1e-3 (they differ by 1e-4 or
+# less: the anti-aliasing). Any font draws the same thing in both.
+file(WRITE "${WORK}/block2.txt" "█\n<span size=\"5120000\"> </span>")
+set(_edge net.fxarena.openfx.Text 7 general -s canvas=64,48 -s center=34.1333333,24 -s size=16 -s markup=1
+          -s hintStyle=1 -s scale=10,10)
+render(text7_block_scale10 ${_edge} -s "file=${WORK}/block.txt")
+mean_of(3 _alpha_glyphs)
+render(text7_block_scale10_outlines ${_edge} -s "file=${WORK}/block2.txt")
+mean_of(3 _alpha_mean)
+if(NOT _alpha_mean STREQUAL "" AND NOT _alpha_glyphs STREQUAL "")
+  # |a - b| <= 1e-3, and the image is neither empty nor full (an edge is on the canvas)
+  set(_ok OFF)
+  # plain decimals (string(JSON) gives the report's numbers as they are written)
+  if(NOT _alpha_glyphs MATCHES "^[0-9]+(\\.[0-9]*)?$" OR NOT _alpha_mean MATCHES "^[0-9]+(\\.[0-9]*)?$")
+    message("text7_block_scale10_outlines: the alpha means ${_alpha_glyphs} and ${_alpha_mean} are not plain decimals")
+  elseif(_alpha_glyphs GREATER 0 AND _alpha_glyphs LESS 1)
+    # CMake has no floating-point arithmetic: compare the means scaled to integers (1e6)
+    foreach(_v _alpha_glyphs _alpha_mean)
+      string(REGEX MATCH "^([0-9]+)(\\.([0-9]*))?" _m "${${_v}}")
+      set(_int "${CMAKE_MATCH_1}")
+      set(_frac "${CMAKE_MATCH_3}000000")
+      string(SUBSTRING "${_frac}" 0 6 _frac)
+      string(REGEX REPLACE "^0+([0-9])" "\\1" _frac "${_frac}")
+      math(EXPR ${_v}_e6 "${_int} * 1000000 + ${_frac}")
+    endforeach()
+    math(EXPR _d "${_alpha_mean_e6} - ${_alpha_glyphs_e6}")
+    if(_d LESS_EQUAL 1000 AND _d GREATER_EQUAL -1000)
+      set(_ok ON)
+    endif()
+  endif()
+  if(NOT _ok)
+    message("FAIL text7_block_scale10_outlines: alpha mean ${_alpha_mean}, expected that of the glyphs (text7_block_scale10: ${_alpha_glyphs}, which must be in (0, 1)) within 1e-3")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   text7_block_scale10_outlines: alpha mean ${_alpha_mean}, as the glyphs (${_alpha_glyphs})")
+  endif()
+endif()
+
 # TextOFX 7, Auto size with a stroke: the RoD has a margin of one stroke width around the text,
 # which the stroke fits in (half a width outside the outlines, at most one at the mitred joins);
 # it used to be cut (#135, PR #206). The stroke is red and the text white by default: the red

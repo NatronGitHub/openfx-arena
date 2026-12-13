@@ -1757,6 +1757,100 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
 
     }
 
+    // v7: cairo's FreeType backend loads the glyphs at their size on the surface, which FreeType
+    // refuses from about 49152 pixels per em on either axis (measured; cairo then fails the context
+    // with CAIRO_STATUS_FREETYPE_ERROR, and the render failed from a Scale of 768 at the default
+    // size, #404). Where a font of the layout would be larger than kMaxFontScale pixels per em on
+    // the surface, measured as cairo-ft does, the outlines are built under the CTM scaled down on
+    // each device axis that is too large, about the centre of the surface, in the same user
+    // space, and added to the path under the full CTM. Every render below that
+    // size is unchanged. kMaxFontScale is two thirds of FreeType's limit: a margin for the fonts
+    // and FreeType versions that were not measured. On that route the text is filled with the
+    // Color (see below), and the glyphs are hinted at the reduced size, still 16384 pixels per em
+    // or more on a reduced axis. The font sizes are measured rather than the line heights, which
+    // a markup can make smaller than the font (line_height).
+    double pathScaleX = 1., pathScaleY = 1.; // the reduction of each device axis
+    if (_v7) {
+        constexpr double kMaxFontScale = 32768.;
+        cairo_matrix_t ctm;
+        cairo_get_matrix(cr, &ctm);
+        // the largest font of the layout: the row sums of its font matrix times the CTM (on the
+        // surface), and its size on each axis as cairo-ft gives it to FreeType
+        // (_cairo_matrix_compute_basis_scale_factors(), x major)
+        double rowX = 0., rowY = 0., fontScale = 0.;
+        PangoLayoutIter* const iter = pango_layout_get_iter(layout);
+        do {
+            PangoLayoutRun* const run = pango_layout_iter_get_run_readonly(iter);
+            cairo_scaled_font_t* const font = (run && run->item->analysis.font) ? pango_cairo_font_get_scaled_font( PANGO_CAIRO_FONT(run->item->analysis.font) ) : NULL;
+            if (font) {
+                cairo_matrix_t f;
+                cairo_scaled_font_get_font_matrix(font, &f);
+                cairo_matrix_multiply(&f, &f, &ctm);
+                rowX = (std::max)( rowX, std::fabs(f.xx) + std::fabs(f.xy) );
+                rowY = (std::max)( rowY, std::fabs(f.yx) + std::fabs(f.yy) );
+                const double major = std::hypot(f.xx, f.yx);
+                const double minor = (major > 0.) ? std::fabs(f.xx * f.yy - f.xy * f.yx) / major : 0.;
+                fontScale = (std::max)( fontScale, (std::max)(major, minor) );
+            }
+        } while ( pango_layout_iter_next_run(iter) );
+        pango_layout_iter_free(iter);
+        if (fontScale > kMaxFontScale) {
+            // with both row sums at most kMaxFontScale / sqrt(2), both cairo-ft sizes are at most
+            // kMaxFontScale
+            const double maxRow = kMaxFontScale / std::sqrt(2.);
+            pathScaleX = (std::max)(1., rowX / maxRow);
+            pathScaleY = (std::max)(1., rowY / maxRow);
+        }
+    }
+    // Adds the outlines of the layout, or of its line, at the current point (as
+    // pango_cairo_layout_path() and pango_cairo_layout_line_path() do), built under the CTM
+    // reduced by pathScaleX and pathScaleY. The path must hold no more than the current point.
+    auto layoutPath = [&](PangoLayoutLine* line) {
+        if (pathScaleX == 1. && pathScaleY == 1.) {
+            if (line) {
+                pango_cairo_layout_line_path(cr, line);
+            } else {
+                pango_cairo_layout_path(cr, layout);
+            }
+            return;
+        }
+        double x = 0., y = 0.;
+        if ( cairo_has_current_point(cr) ) {
+            cairo_get_current_point(cr, &x, &y);
+        }
+        cairo_matrix_t ctm;
+        cairo_get_matrix(cr, &ctm);
+        // the device axes scaled down about the centre of the surface, which keeps its user
+        // position: the glyphs that can reach the surface stay within about kMaxFontScale pixels per
+        // em of it, in the range of cairo's fixed-point coordinates. Keeping the translation of the
+        // full CTM, or anchoring at the current point (the layout origin, far from the visible text
+        // with Transform unchecked or on the arc), put them past it, and they came back elsewhere.
+        const double ax = width / 2., ay = height / 2.;
+        double ux = ax, uy = ay;
+        cairo_device_to_user(cr, &ux, &uy);
+        cairo_matrix_t reduced = {
+            ctm.xx / pathScaleX, ctm.yx / pathScaleY,
+            ctm.xy / pathScaleX, ctm.yy / pathScaleY,
+            0., 0.
+        };
+        reduced.x0 = ax - (reduced.xx * ux + reduced.xy * uy);
+        reduced.y0 = ay - (reduced.yx * ux + reduced.yy * uy);
+        cairo_new_path(cr);
+        cairo_set_matrix(cr, &reduced);
+        cairo_move_to(cr, x, y);
+        if (line) {
+            pango_cairo_layout_line_path(cr, line);
+        } else {
+            pango_cairo_layout_path(cr, layout);
+        }
+        // in user coordinates, which the CTM doesn't change
+        cairo_path_t* const path = cairo_copy_path(cr);
+        cairo_new_path(cr);
+        cairo_set_matrix(cr, &ctm);
+        cairo_append_path(cr, path);
+        cairo_path_destroy(path);
+    };
+
     if (strokeWidth>0 && arcAngle==0) {
         if (circleRadius==0) {
             if (strokeDash>0) {
@@ -1792,7 +1886,7 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
                 moveToLayoutOrigin();
             }
 
-            pango_cairo_layout_path(cr, layout);
+            layoutPath(NULL);
             if (_v7 && autoSize) {
                 // within the margin, at any render scale
                 cairo_set_line_width( cr, autoSizeMargin * (std::min)(args.renderScale.x, args.renderScale.y) );
@@ -1822,7 +1916,7 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
                 cairo_save(cr);
                 path = cairo_copy_path_flat(cr);
                 cairo_new_path(cr);
-                pango_cairo_layout_line_path(cr, pango_layout_get_line_readonly(layout, 0)); //TODO if more than one line add support for that
+                layoutPath( pango_layout_get_line_readonly(layout, 0) ); //TODO if more than one line add support for that
                 map_path_onto(cr, path);
                 cairo_path_destroy(path);
                 cairo_set_source_rgba(cr, r, g, b, a);
@@ -1840,7 +1934,14 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
                     // cairo_scale() above)
                     pango_cairo_update_layout(cr, layout);
                 }
-                pango_cairo_show_layout(cr, layout);
+                if (pathScaleX == 1. && pathScaleY == 1.) {
+                    pango_cairo_show_layout(cr, layout);
+                } else {
+                    // the outlines, filled with the Color: the colours, underlines and strikethroughs of a
+                    // markup are not drawn at that size
+                    layoutPath(NULL);
+                    cairo_fill(cr);
+                }
             }
         }
     }
