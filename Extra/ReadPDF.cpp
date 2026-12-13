@@ -519,11 +519,9 @@ bool ReadPDFPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
     }
 
     const Arena::GObjectPtr<PopplerDocument> document = openDocument(filename);
+    setImageLayers(document.get()); // none if the file can't be read
     if (!document) {
         setPersistentMessage(OFX::Message::eMessageError, "", "Failed to read PDF");
-    }
-    setImageLayers(document.get());
-    if (!document) {
         return false;
     }
 
