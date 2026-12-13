@@ -563,6 +563,28 @@ foreach(_c "text7 net.fxarena.openfx.Text 7 general font"
   endif()
 endforeach()
 
+# Polaroid with an empty or blank Caption: ImageMagick's PolaroidImage() sized the caption from text
+# metrics that it never measured for an empty text, and failed (NegativeOrZeroImageSize), so the node
+# never rendered (#391). It must render the frame alone, and look up no font: a Font family that names
+# no installed font must not fail it. The three renders must be the same image.
+set(_crc_empty "")
+foreach(_c "empty;caption=" "blank;caption= " "nosuchfont;caption=;selectedFont=NoSuchFont")
+  list(POP_FRONT _c _cname)
+  list(TRANSFORM _c PREPEND "-s;")
+  render(polaroid_nocaption_${_cname} net.fxarena.openfx.Polaroid 2 filter ${_c})
+  if(NOT _w STREQUAL "")
+    if(_cname STREQUAL "empty")
+      set(_crc_empty "${_crc}")
+    endif()
+    if(NOT _crc STREQUAL _crc_empty)
+      message("FAIL polaroid_nocaption_${_cname}: crc32 ${_crc}, expected ${_crc_empty} (the empty caption's)")
+      math(EXPR _failed "${_failed} + 1")
+    else()
+      message("ok   polaroid_nocaption_${_cname}: renders (crc32 ${_crc})")
+    endif()
+  endif()
+endforeach()
+
 # ReadPSD with color management on, in an ImageMagick without lcms: the image was rendered unmanaged,
 # with an error message. The render must fail, as for a missing profile (#373); the colour-managed
 # cases below are skipped then.

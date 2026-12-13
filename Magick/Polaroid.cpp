@@ -27,6 +27,7 @@
 #include <cmath>
 #include "ofxNatron.h"
 #include <cstring>
+#include <memory>
 
 #define kPluginName "PolaroidOFX"
 #define kPluginGrouping "Extra/Misc"
@@ -163,6 +164,37 @@ PolaroidPlugin::~PolaroidPlugin()
 {
 }
 
+// Magick::Image::polaroid() always hands ImageMagick a caption, and PolaroidImage() fails on an empty
+// or blank one: it sizes the caption from text metrics that it never measured for an empty text
+// (uninitialised), usually with NegativeOrZeroImageSize. Call it without a caption.
+// ImageMagick 7 takes a NULL caption; ImageMagick 6 reads the image's Caption property, which this
+// image doesn't have. Without a caption, PolaroidImage() doesn't use the DrawInfo.
+static void
+polaroidWithoutCaption(Magick::Image& image,
+                       double angle)
+{
+    struct DrawInfoDeleter {
+        void operator()(MagickCore::DrawInfo* p) const { MagickCore::DestroyDrawInfo(p); }
+    };
+    struct ExceptionInfoDeleter {
+        void operator()(MagickCore::ExceptionInfo* p) const { MagickCore::DestroyExceptionInfo(p); }
+    };
+    std::unique_ptr<MagickCore::DrawInfo, DrawInfoDeleter> drawInfo(MagickCore::AcquireDrawInfo());
+    std::unique_ptr<MagickCore::ExceptionInfo, ExceptionInfoDeleter> exception(MagickCore::AcquireExceptionInfo());
+#if MagickLibVersion >= 0x700
+    MagickCore::Image* polaroid = MagickCore::PolaroidImage(image.constImage(), drawInfo.get(), nullptr, angle,
+                                                            MagickCore::UndefinedInterpolatePixel, exception.get());
+#else
+    MagickCore::Image* polaroid = MagickCore::PolaroidImage(image.constImage(), drawInfo.get(), angle, exception.get());
+#endif
+    // as Magick++ does: replaceImage() takes the result (a null one only on an error), and
+    // throwException() throws the error or warning, if any
+    if (polaroid) {
+        image.replaceImage(polaroid);
+    }
+    Magick::throwException(exception.get(), image.quiet());
+}
+
 void PolaroidPlugin::render(const OFX::RenderArguments &args)
 {
     MagickThreads threads(args);
@@ -201,13 +233,6 @@ void PolaroidPlugin::render(const OFX::RenderArguments &args)
     }
     checkBadRenderScaleOrField(dstImg, args);
 
-    // font support?
-    if (!has_freetype) {
-        setPersistentMessage(OFX::Message::eMessageError, "", "Freetype missing");
-        OFX::throwSuiteStatusException(kOfxStatFailed);
-        return;
-    }
-
     // get bit depth
     OFX::BitDepthEnum dstBitDepth = dstImg->getPixelDepth();
     if (dstBitDepth != OFX::eBitDepthFloat || (srcImg.get() && (dstBitDepth != srcImg->getPixelDepth()))) {
@@ -237,7 +262,21 @@ void PolaroidPlugin::render(const OFX::RenderArguments &args)
     text_->getValueAtTime(args.time, text);
     angle_->getValueAtTime(args.time, angle);
     fontSize_->getValueAtTime(args.time, fontSize);
-    const std::string font = magickFontForRender(*this, *_fontName, *_font, args.time, gHostIsNatron, kParamFontNameDefault);
+    // an empty or blank caption: the frame alone, which needs no font (#391)
+    const bool hasCaption = text.find_first_not_of(" \t\n\v\f\r") != std::string::npos;
+    std::string font;
+    if (hasCaption) {
+        // font support?
+        if (!has_freetype) {
+            setPersistentMessage(OFX::Message::eMessageError, "", "Freetype missing");
+            OFX::throwSuiteStatusException(kOfxStatFailed);
+            return;
+        }
+        font = magickFontForRender(*this, *_fontName, *_font, args.time, gHostIsNatron, kParamFontNameDefault);
+    } else {
+        // as magickFontForRender() does on success: no font error left from another frame
+        clearPersistentMessage();
+    }
 
     // setup
     int width = srcRod.x2-srcRod.x1;
@@ -260,12 +299,16 @@ void PolaroidPlugin::render(const OFX::RenderArguments &args)
     image.fontPointsize(std::floor(fontSize * args.renderScale.x + 0.5));
     image.borderColor("white"); // TODO param
     image.backgroundColor("black"); // TODO param
-    image.font(font);
+    if (hasCaption) {
+        image.font(font);
 #if MagickLibVersion >= 0x700
-    image.polaroid(text,angle,MagickCore::UndefinedInterpolatePixel);
+        image.polaroid(text,angle,MagickCore::UndefinedInterpolatePixel);
 #else
-    image.polaroid(text,angle);
+        image.polaroid(text,angle);
 #endif
+    } else {
+        polaroidWithoutCaption(image, angle);
+    }
     image.backgroundColor("none");
     image.flip();
     std::ostringstream scaleW;
