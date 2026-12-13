@@ -759,7 +759,19 @@ ReadSVGPlugin::decodePlane(const std::string& filename, OfxTime time, int /*view
         const Matrix3x3 m = canonicalToSurface * transform * surfaceToCanonical;
         cairo_matrix_t cm;
         cairo_matrix_init(&cm, m(0, 0), m(1, 0), m(0, 1), m(1, 1), m(0, 2), m(1, 2));
-        cairo_transform(cr, &cm);
+        // A huge Scale (about 1e154 and more) or skew overflows the matrix or its determinant to
+        // infinity, which cairo refuses ("invalid matrix": the render failed, #404). Draw
+        // nothing then, as cairo already does from a Scale of about 1e6, past the range of its
+        // fixed-point coordinates.
+        const bool finite = std::isfinite(cm.xx) && std::isfinite(cm.yx) && std::isfinite(cm.xy) &&
+                            std::isfinite(cm.yy) && std::isfinite(cm.x0) && std::isfinite(cm.y0) &&
+                            std::isfinite(cm.xx * cm.yy - cm.xy * cm.yx);
+        if (!finite) {
+            cairo_rectangle(cr, 0, 0, 0, 0);
+            cairo_clip(cr);
+        } else {
+            cairo_transform(cr, &cm);
+        }
     }
     cairo_scale(cr, canvas.scaleX, canvas.scaleY);
 

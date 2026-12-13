@@ -224,6 +224,28 @@ if(NOT _alpha_mean STREQUAL "" AND NOT _alpha_glyphs STREQUAL "")
   endif()
 endif()
 
+# TextOFX 7 and ReadSVG 4 at a Scale of 1e300: the determinant of the transform overflowed to
+# infinity, which cairo refuses ("invalid matrix"), and the render failed (#404). As for a zero
+# scale, the render must succeed and draw nothing (ReadSVG already draws nothing from a Scale of
+# about 1e6, past the range of cairo's fixed-point coordinates).
+foreach(_c "text7_scale1e300 net.fxarena.openfx.Text 7 general -s scale=1e300,1e300"
+           "text7_scale1e300_rotate net.fxarena.openfx.Text 7 general -s scale=1e300,1e300 -s rotate=30"
+           "readsvg4_scale1e300 net.fxarena.openfx.ReadSVG 4 general -s filename=${SAMPLES}/sample.svg -s transformScale=1e300,1e300")
+  separate_arguments(_c UNIX_COMMAND "${_c}")
+  list(GET _c 0 _cname)
+  list(REMOVE_AT _c 0)
+  render(${_cname} ${_c})
+  mean_of(3 _alpha_mean)
+  if(NOT _alpha_mean STREQUAL "")
+    if(NOT _alpha_mean EQUAL 0)
+      message("FAIL ${_cname}: alpha mean ${_alpha_mean}, expected nothing drawn")
+      math(EXPR _failed "${_failed} + 1")
+    else()
+      message("ok   ${_cname}: nothing drawn")
+    endif()
+  endif()
+endforeach()
+
 # TextOFX 7, Auto size with a stroke: the RoD has a margin of one stroke width around the text,
 # which the stroke fits in (half a width outside the outlines, at most one at the mitred joins);
 # it used to be cut (#135, PR #206). The stroke is red and the text white by default: the red

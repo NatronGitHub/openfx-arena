@@ -1611,9 +1611,19 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
                 -a12, a22,
                 0., 0.
             };
-            cairo_translate(cr, xtext, ytext);
-            cairo_transform(cr, &m);
-            cairo_translate(cr, -xtext, -ytext);
+            // A huge Scale (about 1e154 and more) or skew overflows the matrix or its determinant
+            // to infinity, which cairo refuses ("invalid matrix": the render failed, #404). The
+            // text then covers the image or misses it, which can't be told apart: draw nothing,
+            // as for a zero scale.
+            if ( std::isfinite(a11) && std::isfinite(a12) && std::isfinite(a21) && std::isfinite(a22) &&
+                 std::isfinite(a11 * a22 - a12 * a21) ) {
+                cairo_translate(cr, xtext, ytext);
+                cairo_transform(cr, &m);
+                cairo_translate(cr, -xtext, -ytext);
+            } else {
+                cairo_rectangle(cr, 0, 0, 0, 0);
+                cairo_clip(cr);
+            }
         }
     }
 
