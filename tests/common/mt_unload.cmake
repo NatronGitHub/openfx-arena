@@ -50,9 +50,10 @@ endif()
 # (GetMagickNumberThreads() in MagickCore/thread-private.h, for the loops of factor 1 that each
 # of these plug-ins runs). ImageMagick 7 before 7.1.2-32 counts the rows: one thread up to
 # 64<<factor rows, all of them from 64<<factor<<6, i.e. 8192 rows; 7.1.2-32 and later count the
-# pixels: a thread per 262144*factor pixels, i.e. 8 threads from 1835009 pixels (here 3932160,
-# 15 threads before the cap at the team, so that a factor-2 loop gets 8 too). A PAL SD image gets
-# 1 thread from 7.1.2-18 and 2 from 7.1.2-36. ImageMagick 6 runs a thread per 64 rows.
+# pixels: a thread per 262144*factor pixels, i.e. the team of 4 threads from 786433 pixels
+# (here 3932160, 15 threads before the cap at the team, so that a factor-2 loop gets 4 too). A
+# PAL SD image gets 1 thread from 7.1.2-18 and 2 from 7.1.2-36. ImageMagick 6 runs a thread per
+# 64 rows.
 set(_magick_size 512x8192)
 
 include("${CMAKE_CURRENT_LIST_DIR}/testenv.cmake") # native(), test_env(), check_error_logs()
@@ -79,7 +80,7 @@ set(_failed "")
 set(_n_run 0)
 # the minimum number of threads in the process after the render (mt_unload --min-threads): the
 # whole OpenMP team for the plug-ins that leave its pool threads behind (THREADS in
-# functional/mtunload/cases.cmake, 8 in magick_threads.cmake), so that the test fails instead of
+# functional/mtunload/cases.cmake, 4 in magick_threads.cmake), so that the test fails instead of
 # silently testing nothing if ImageMagick has no OpenMP, runs on fewer threads, or a parameter
 # stops enabling it
 set(_min 1)
