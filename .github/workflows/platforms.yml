@@ -19,7 +19,7 @@ on:
         type: boolean
         default: false
       linux-extras:
-        description: Linux also builds and tests the HaldCLUT bundle and the RichText plug-in (in Arena.ofx), and builds and loads the OCL bundle, which aren't shipped (weekly)
+        description: Linux also builds and tests the HaldCLUT bundle and the RichText plug-in (in Arena.ofx), and the OCL bundle (on pocl's CPU OpenCL device), which aren't shipped (weekly)
         type: boolean
         default: false
       windows-only:
@@ -56,7 +56,7 @@ jobs:
         shell: bash -eo pipefail {0}
     env:
       # HALDCLUT (its own bundle), RICHTEXT (a plug-in of Arena.ofx) and OCL (its own bundle), ON in the weekly
-      # build (extended.yml). OCL is only built and loaded: its renders need an OpenCL device (ctest's -E)
+      # build (extended.yml). OCL renders on pocl's CPU device (pocl-opencl-icd), as the runners have no GPU
       EXTRAS: ${{ inputs.linux-extras && 'ON' || 'OFF' }}
       # ccache: CMake's default compiler launchers (CMAKE_<LANG>_COMPILER_LAUNCHER) for every tree of the
       # job (release, debug and Text), which share one cache, in the workspace for actions/cache
@@ -81,13 +81,15 @@ jobs:
           # render_Arena), which no longer bundles expat. libunistring-dev, libmp3lame-dev and libjitterentropy3-dev: named
           # by the static link flags of Ubuntu 26.04's libidn2 and gnutls (unistring), sox (mp3lame) and libcrypto
           # (-l:libjitterentropy.a), whose -dev packages don't depend on them. ocl-icd-libopencl1 (extras only): libOpenCL.so.1,
-          # which the OCL bundle loads (it builds with the headers and library of OCL/OpenCL)
+          # which the OCL bundle loads (it builds with the headers and library of OCL/OpenCL); pocl-opencl-icd: the
+          # OpenCL device of render_OCL (pocl's CPU device), which clinfo lists
           sudo apt-get install -y cmake ninja-build libssl-dev libzstd-dev python3-numpy imagemagick libopencolorio-dev libgl-dev libglu1-mesa-dev libexpat1-dev libmagick++-7.q16hdri-dev zlib1g-dev libwebp-dev \
             liblcms2-dev libfontconfig1-dev libpango1.0-dev libxml2-dev libzip-dev librsvg2-dev libglib2.0-dev libfftw3-dev \
             libpoppler-dev libpoppler-glib-dev libpoppler-private-dev librevenge-dev libcdr-dev libsox-dev libcairo-dev \
             libcurl4-openssl-dev libbz2-dev libdjvulibre-dev libexif-dev libfreetype6-dev libjpeg-dev liblqr-1-0-dev \
             libltdl-dev libopenexr-dev libopenjp2-7-dev libpng-dev libtiff-dev libwmf-dev libx11-dev libxext-dev libxt-dev \
-            libunistring-dev libmp3lame-dev libjitterentropy3-dev ccache ${{ inputs.linux-extras && 'ocl-icd-libopencl1' || '' }}
+            libunistring-dev libmp3lame-dev libjitterentropy3-dev ccache ${{ inputs.linux-extras && 'ocl-icd-libopencl1 pocl-opencl-icd clinfo' || '' }}
+          if [ "$EXTRAS" = ON ]; then clinfo -l; fi
       - name: Restore ccache
         id: ccache
         uses: actions/cache/restore@v6
@@ -126,9 +128,8 @@ jobs:
         id: ctest_functional
         # -V: print every test's output (the per-plug-in load and render results), not only on failure.
         # The labels are the tests' directories, tests/functional and tests/regression. -j: one test per
-        # core, each in its own work directory (-V prefixes each line with its test's number). -E: the OCL
-        # renders (weekly), which need an OpenCL device; load_OCL runs
-        run: ctest --test-dir build -j"$(nproc)" -V --output-on-failure --no-tests=error -L functional -E '^render_OCL'
+        # core, each in its own work directory (-V prefixes each line with its test's number)
+        run: ctest --test-dir build -j"$(nproc)" -V --output-on-failure --no-tests=error -L functional
       - name: Regression tests (ctest -L regression, hostDemo)
         # also when the functional tests failed: both kinds are required, each in its own step
         if: ${{ !cancelled() && (steps.ctest_functional.outcome == 'success' || steps.ctest_functional.outcome == 'failure') }}
