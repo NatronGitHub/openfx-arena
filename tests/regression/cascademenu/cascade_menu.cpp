@@ -7,7 +7,8 @@
  * the replacement character U+FFFD, shared by every family with the same first byte. The prefix
  * is now the first character. An ASCII name must keep the option it had before (the same prefix
  * and the same strip), so that saved projects keep their fonts, and an option built the old way
- * must still strip to its name.
+ * must still strip to its name. cascadeOptionName() reads an option of a menu, stripped if the
+ * menu cascades.
  *
  * Exit status: 0 if every check passes, 1 otherwise (each failure is printed).
  */
@@ -45,6 +46,14 @@ oldStrip(std::string& option)
         option.erase(0, 2);
     }
 }
+
+// a Choice param's getOption(), for cascadeOptionName()
+struct Menu
+{
+    const char* const* options;
+
+    void getOption(int index, std::string& option) const { option = options[index]; }
+};
 
 } // namespace
 
@@ -105,6 +114,14 @@ main()
         stripCascadePrefix(option);
         check(option == c.out, "malformed or old option strips wrongly", c.in);
     }
+
+    // cascadeOptionName: the option without its prefix in a cascading menu, as it is in another one
+    const char* const options[] = { "A/Arial", "\xC3\x89/\xC3\x89lan", "None" };
+    const Menu menu = { options };
+    check(cascadeOptionName(menu, 0, true) == "Arial", "cascading option name", options[0]);
+    check(cascadeOptionName(menu, 1, true) == "\xC3\x89lan", "cascading option name", options[1]);
+    check(cascadeOptionName(menu, 2, true) == "None", "cascading option name", options[2]);
+    check(cascadeOptionName(menu, 0, false) == "A/Arial", "plain option name", options[0]);
 
     if (failures == 0) {
         std::printf("ok   cascade_menu\n");

@@ -282,22 +282,13 @@ TextPlugin::TextPlugin(OfxImageEffectHandle handle)
     int fontCount = _fontName->getNOptions();
     _fontName->getValue(fontID);
     if (fontID >= 0 && fontID < fontCount) {
-        _fontName->getOption(fontID, fontName);
-        // cascade menu
-        if (gHostIsNatron) {
-            stripCascadePrefix(fontName);
-        }
+        fontName = cascadeOptionName(*_fontName, fontID, gHostIsNatron);
     }
     if (font.empty() && !fontName.empty()) {
         _font->setValue(fontName);
     } else if (fontName != font) { // always prefer font
         for (int x = 0; x < fontCount; ++x) {
-            std::string fontFound;
-            _fontName->getOption(x, fontFound);
-            // cascade menu
-            if (gHostIsNatron) {
-                stripCascadePrefix(fontFound);
-            }
+            const std::string fontFound = cascadeOptionName(*_fontName, x, gHostIsNatron);
             if (!fontFound.empty()) {
                 if (fontFound == font) {
                     _fontName->setValue(x);
@@ -595,12 +586,7 @@ void TextPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std::s
             int fontID;
             _fontName->getValueAtTime(args.time, fontID);
             if (fontID >= 0 && fontID < fontCount) {
-                std::string fontName;
-                _fontName->getOption(fontID, fontName);
-                // cascade menu
-                if (gHostIsNatron) {
-                    stripCascadePrefix(fontName);
-                }
+                const std::string fontName = cascadeOptionName(*_fontName, fontID, gHostIsNatron);
                 if ( !fontName.empty() ) {
                     _font->setValue(fontName);
                 }
@@ -737,44 +723,7 @@ void TextPluginFactory::describeInContext(OFX::ImageEffectDescriptor &desc, Cont
         ChoiceParamDescriptor *param = desc.defineChoiceParam(kParamFontName);
         param->setLabel(kParamFontNameLabel);
         param->setHint(kParamFontNameHint);
-        if (gHostIsNatron)
-            param->setCascading(OFX::getImageEffectHostDescription()->supportsCascadingChoices);
-
-        // Get all fonts
-        int defaultFont = 0;
-        int altFont = 0;
-        char **fonts;
-        std::size_t fontList;
-        fonts=MagickCore::MagickQueryFonts("*",&fontList);
-        for (size_t i=0;i<fontList;i++) {
-            std::string fontItem;
-            std::string fontName = fonts[i];
-            if (gHostIsNatron) {
-                fontItem=cascadeOption(fontName);
-            }
-            else
-                fontItem=fontName;
-
-            param->appendOption(fontItem);
-
-            std::string fontStr(fonts[i]);
-            if (fontStr == kParamFontNameDefault) {
-                defaultFont = i;
-            } else if (fontStr == kParamFontNameAltDefault) {
-                altFont = i;
-            }
-        }
-        for (size_t i = 0; i < fontList; i++) {
-            MagickCore::MagickRelinquishMemory(fonts[i]);
-            fonts[i] = NULL;
-        }
-        MagickCore::MagickRelinquishMemory(fonts);
-
-        if (defaultFont > 0) {
-            param->setDefault(defaultFont);
-        } else if (defaultFont == 0 && altFont > 0) {
-            param->setDefault(altFont);
-        }
+        describeMagickFontMenu(*param, gHostIsNatron, kParamFontNameDefault, kParamFontNameAltDefault);
 
         param->setAnimates(true);
         page->addChild(*param);

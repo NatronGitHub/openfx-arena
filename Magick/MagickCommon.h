@@ -21,7 +21,7 @@ static_assert(sizeof(off_t) == 8, "build with -D_FILE_OFFSET_BITS=64, as ImageMa
 #include "ofxsMacros.h"
 #include "ofxsMultiThread.h"
 #include "ofxsOpenMP.h"
-#include "CascadeMenu.h" // stripCascadePrefix
+#include "CascadeMenu.h" // cascadeOption, stripCascadePrefix
 
 // The openmp param of the ImageMagick plug-ins: secret and ignored (#261, #266), kept so that old
 // projects load. Each plug-in defines its own kParamOpenMPDefault
@@ -241,6 +241,45 @@ public:
 inline bool magickSourceIsRGBA(const OFX::Clip* srcClip)
 {
     return srcClip && (!srcClip->isConnected() || srcClip->getPixelComponents() == OFX::ePixelComponentRGBA);
+}
+
+// Describes the Font family menu of Text and Polaroid: a cascading menu in Natron (cascadeOption()),
+// with an option per font of ImageMagick, in the order of MagickQueryFonts(). Its default is the
+// option of defaultFont, else of altFont, else the first option; a font found at index 0 counts as
+// not found.
+inline void
+describeMagickFontMenu(OFX::ChoiceParamDescriptor& param,
+                       bool hostIsNatron,
+                       const char* defaultFont,
+                       const char* altFont)
+{
+    if (hostIsNatron) {
+        param.setCascading(OFX::getImageEffectHostDescription()->supportsCascadingChoices);
+    }
+
+    int defaultIndex = 0;
+    int altIndex = 0;
+    std::size_t nFonts = 0;
+    char** fonts = MagickCore::MagickQueryFonts("*", &nFonts);
+    for (std::size_t i = 0; i < nFonts; ++i) {
+        const std::string fontName = fonts[i];
+        param.appendOption(hostIsNatron ? cascadeOption(fontName) : fontName);
+        if (fontName == defaultFont) {
+            defaultIndex = static_cast<int>(i);
+        } else if (fontName == altFont) {
+            altIndex = static_cast<int>(i);
+        }
+    }
+    for (std::size_t i = 0; i < nFonts; ++i) {
+        MagickCore::MagickRelinquishMemory(fonts[i]);
+    }
+    MagickCore::MagickRelinquishMemory(fonts);
+
+    if (defaultIndex > 0) {
+        param.setDefault(defaultIndex);
+    } else if (altIndex > 0) {
+        param.setDefault(altIndex);
+    }
 }
 
 // The font that Text and Polaroid render at time: the Font string, or, if it is empty, the option of
