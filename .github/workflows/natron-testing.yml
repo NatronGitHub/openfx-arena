@@ -383,6 +383,7 @@ jobs:
             "openfx-arena $GITHUB_REF_NAME ($GITHUB_SHA), built by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             "Arena.ofx.bundle/Contents/Win64 has the DLLs it needs, listed in the manifest of Arena.ofx." \
             "Their licences are in Arena.ofx.bundle/Contents/Resources/Licenses (LIBRARIES.txt: the package of each DLL)." \
+            "It needs an x86-64 processor with SSE4.2 (x86-64-v2); to check: https://natron.readthedocs.io/en/rb-2.6/guide/getstarted-installation.html#checking-the-processor and https://en.wikipedia.org/wiki/X86-64#Microarchitecture_levels (Windows 11: Sysinternals Coreinfo; Windows 10: CPU-Z)." \
             > README.txt
           zip -qr "$out/$NAME.zip" Arena.ofx.bundle README.txt
           ls -l "$out"
