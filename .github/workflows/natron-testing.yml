@@ -6,8 +6,8 @@ name: Natron testing bundles
 # Linux SDK in a rockylinux/rockylinux:9 container), Windows x86-64 (MSYS2 UCRT64 with Natron's
 # package repository) and macOS arm64 and x86_64 (Natron's macOS SDK in /opt/local).
 #
-# This workflow depends on these names and paths of Natron's, which it checks (a missing Linux or
-# macOS SDK skips that platform and architecture, with a notice):
+# This workflow depends on these names and paths of Natron's, which it checks (a missing Linux SDK
+# skips that platform and architecture, with a notice; a missing or invalid macOS pin fails the run):
 # - Linux: the newest natron-sdk-linux-<arch>-<hash>.tar.zst of the linux-sdk release
 #   (https://github.com/NatronGitHub/Natron/releases/tag/linux-sdk), unpacked to /opt/Natron-sdk,
 #   with natron-sdk-setup.sh, natron-sdk-env.sh, natron-sdk.txt and ImageMagick 7 Q32 HDRI in
@@ -17,9 +17,10 @@ name: Natron testing bundles
 #   (https://github.com/NatronGitHub/Natron/releases/tag/windows-mingw-package-repo), at the
 #   version of tools/MINGW-packages/windows_pacman_repo_version.txt, installed by
 #   install_natron_pacman_repo.sh, and its natron_imagemagick package;
-# - macOS: the newest natron-sdk-macos-<arch>-<key>.tar.zst of the macos-sdk release
-#   (https://github.com/NatronGitHub/Natron/releases/tag/macos-sdk), restored into /opt/local by
-#   macos_sdk.sh, with ImageMagick 7 in /opt/local/lib/ImageMagick7.
+# - macOS: the SDK that tools/sdk-pins.txt pins, read by macos_sdk.sh pin, the asset <ID>.tar.zst
+#   of the macos-sdk release
+#   (https://github.com/NatronGitHub/Natron/releases/tag/macos-sdk), checked against that SHA-256
+#   and restored into /opt/local by macos_sdk.sh, with ImageMagick 7 in /opt/local/lib/ImageMagick7.
 #
 # On every platform, the licences of the bundled libraries are collected by Natron's
 # collect_bundled_licenses.sh, with its lists in tools/license (bundled-libraries.txt and the texts
@@ -28,7 +29,7 @@ name: Natron testing bundles
 # licence text, two copies of a library found by the lookup by name, a failed SPDX download,
 # several installed versions of a package).
 #
-# Natron's scripts (sdk_release.sh, macos_sdk.sh, install_natron_pacman_repo.sh with
+# Natron's scripts and pins (sdk_release.sh, macos_sdk.sh, tools/sdk-pins.txt, install_natron_pacman_repo.sh with
 # tools/MINGW-packages/natron_repo_common.sh, tools/tart/provision.sh with
 # tools/jenkins/macos-release.sh, collect_bundled_licenses.sh with its lists, the reusable
 # weekly_key.yml that computes and records the build key and weekly_release.yml that publishes)
@@ -57,14 +58,14 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # NatronGitHub/Natron (RB-2.6) commit of sdk_release.sh, macos_sdk.sh,
+  # NatronGitHub/Natron (RB-2.6) commit of sdk_release.sh, macos_sdk.sh, tools/sdk-pins.txt (the macOS SDKs),
   # install_natron_pacman_repo.sh (and the package repository version it pins),
   # build-Linux-installer.sh's SYSTEM_LIBS_RE and collect_bundled_licenses.sh (with its
   # tools/license lists); bump it with the "uses:" lines and script_refs of the key and publish
   # jobs, and platforms.yml's macOS job. The licence lists stay at this commit while the SDKs
   # and MSYS2 packages roll forward: a new bundled library without a licence file that Natron's
   # bundled-libraries.txt doesn't list fails its leg until Natron lists it and this pin is bumped
-  NATRON_CI: e9e396d0ae98ff004a79a24b670f8969895f37fd
+  NATRON_CI: 65cfb127d49fe68a064cebed59797bf34c5eaff6
 
 jobs:
   inputs:
@@ -93,17 +94,22 @@ jobs:
           ref: ${{ env.NATRON_CI }}
           path: natron-ci
           persist-credentials: false
+          # sdk_release.sh; macos_sdk.sh (with its macos_sdk_definition.sh) and tools/sdk-pins.txt, for
+          # the macOS pins
           sparse-checkout: |
             .github/workflows/sdk_release.sh
+            .github/workflows/macos_sdk.sh
+            .github/workflows/macos_sdk_definition.sh
             tools/MINGW-packages/windows_pacman_repo_version.txt
+            tools/sdk-pins.txt
           sparse-checkout-cone-mode: false
       - id: sdk
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # sdk_release.sh find reports a failure to read a release (an API or token error too)
+          # sdk_release.sh find reports a failure to read the release (an API or token error too)
           # as no archive: fail here first, so that an empty result below is a missing archive
-          for r in linux-sdk macos-sdk; do gh release view "$r" -R NatronGitHub/Natron --json tagName > /dev/null; done
+          gh release view linux-sdk -R NatronGitHub/Natron --json tagName > /dev/null
           # the matrix include list of the jobs of $3 (<arch>=<runner>...): the architectures that
           # have an SDK on release $1 (the newest complete <prefix $2><arch>- archive); the others
           # are skipped, with a notice
@@ -125,7 +131,18 @@ jobs:
           echo "self=$GITHUB_SHA" > key.txt
           git ls-tree HEAD | awk '$2 == "commit" {print "submodule." $4 "=" $3}' >> key.txt
           linux=$(include linux-sdk natron-sdk-linux- linux x86_64=ubuntu-24.04 aarch64=ubuntu-24.04-arm)
-          macos=$(include macos-sdk natron-sdk-macos- macos arm64=macos-15 x86_64=macos-15-intel)
+          # macOS: the SDKs that tools/sdk-pins.txt pins, "<ID> <SHA-256 of ID.tar.zst>", read by
+          # Natron's own parser, so that it follows the file format of NATRON_CI (any: no staleness
+          # check, which needs Natron's tools/MacPorts and is the job of Natron's CI); a missing or
+          # invalid pin fails the run. The macos job checks the download against the SHA-256
+          macos=$(for a in arm64=macos-15 x86_64=macos-15-intel; do
+              arch=${a%%=*} runner=${a#*=}
+              pin=$(natron-ci/.github/workflows/macos_sdk.sh pin "$arch" any) ||
+                { echo "::error::no valid macos-$arch SDK pin in NatronGitHub/Natron's tools/sdk-pins.txt at $NATRON_CI" >&2; exit 1; }
+              read -r id sum <<< "$pin"
+              echo "sdk.macos-$arch=$id" >> key.txt
+              jq -cn --arg arch "$arch" --arg runner "$runner" --arg sdk "$id" --arg sha256 "$sum" '$ARGS.named'
+            done | jq -cs .)
           [ ! -f notices.txt ] || cat notices.txt
           # Windows: the package repository that Natron's build pins (install_natron_pacman_repo.sh
           # fails if it isn't published)
@@ -143,9 +160,9 @@ jobs:
     needs: inputs
     # read-only: the build key, recorded as the weekly-key artifact on every run. Its unchanged
     # output is not used: every job here is rolling (see above), so no weekly run is skipped
-    uses: NatronGitHub/Natron/.github/workflows/weekly_key.yml@e9e396d0ae98ff004a79a24b670f8969895f37fd
+    uses: NatronGitHub/Natron/.github/workflows/weekly_key.yml@65cfb127d49fe68a064cebed59797bf34c5eaff6
     with:
-      script_ref: e9e396d0ae98ff004a79a24b670f8969895f37fd
+      script_ref: 65cfb127d49fe68a064cebed59797bf34c5eaff6
       tag: natron_testing
       # the same as the publish job's
       pattern: >-
@@ -416,6 +433,7 @@ jobs:
         include: ${{ fromJSON(needs.inputs.outputs.macos) }}
     env:
       SDK: ${{ matrix.sdk }}
+      SDK_SHA256: ${{ matrix.sha256 }}
       NAME: openfx-arena-${{ needs.inputs.outputs.ref }}-macOS-${{ matrix.arch }}-${{ needs.inputs.outputs.build_id }}
       # the target of Natron's macOS packages, which the SDK is built for
       MACOSX_DEPLOYMENT_TARGET: '14.0'
@@ -434,11 +452,12 @@ jobs:
           ref: ${{ env.NATRON_CI }}
           path: natron-ci
           persist-credentials: false
-          # macos_sdk.sh and its sdk_release.sh; restore installs MacPorts (for its macports user)
-          # with tools/tart/provision.sh, which sources tools/jenkins/macos-release.sh;
-          # collect_bundled_licenses.sh and its tools/license lists
+          # macos_sdk.sh with its macos_sdk_definition.sh and sdk_release.sh; restore installs MacPorts
+          # (for its macports user) with tools/tart/provision.sh, which sources
+          # tools/jenkins/macos-release.sh; collect_bundled_licenses.sh and its tools/license lists
           sparse-checkout: |
             .github/workflows/macos_sdk.sh
+            .github/workflows/macos_sdk_definition.sh
             .github/workflows/sdk_release.sh
             .github/workflows/collect_bundled_licenses.sh
             tools/tart/provision.sh
@@ -455,8 +474,9 @@ jobs:
           echo "SDK: $SDK" | tee -a "$GITHUB_STEP_SUMMARY"
           df -h / | tee -a "$GITHUB_STEP_SUMMARY"
           tool=natron-ci/.github/workflows/macos_sdk.sh
-          # the asset $SDK.tar.zst, as $RUNNER_TEMP/sdk/natron-sdk.tar.zst, checked with zstd -t
-          "$tool" download "$SDK" release "$RUNNER_TEMP/sdk"
+          # the asset $SDK.tar.zst, as $RUNNER_TEMP/sdk/natron-sdk.tar.zst, checked against the pin's
+          # SHA-256
+          "$tool" download "$SDK" release "$RUNNER_TEMP/sdk" "$SDK_SHA256"
           df -h / | tee -a "$GITHUB_STEP_SUMMARY"
           # /opt/local (and /opt/osmesa, /opt/llvm...) with their owners and modes, with Homebrew's
           # zstd; it removes the archive
@@ -471,7 +491,7 @@ jobs:
         run: |
           export PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
           # Natron's ImageMagick 7 +natron (Q32 HDRI, static, OpenMP): its own prefix (Natron's
-          # common.sh, MAGICK7_PREFIX), separate from ImageMagick 6 in /opt/local
+          # common.sh, MAGICK7_PREFIX, /opt/local/lib/ImageMagick7)
           export PKG_CONFIG_PATH=/opt/local/lib/ImageMagick7/lib/pkgconfig
           libname=$(pkg-config --variable=libname Magick++)
           echo "Magick++ $(pkg-config --modversion Magick++) ($libname)"
@@ -554,11 +574,11 @@ jobs:
     # master only; the bundles whose tests passed (a job that failed or was skipped uploaded
     # nothing, and its assets on natron_testing stay as they are)
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.inputs.result == 'success' && needs.key.result == 'success' }}
-    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@e9e396d0ae98ff004a79a24b670f8969895f37fd
+    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@65cfb127d49fe68a064cebed59797bf34c5eaff6
     permissions:
       contents: write
     with:
-      script_ref: e9e396d0ae98ff004a79a24b670f8969895f37fd
+      script_ref: 65cfb127d49fe68a064cebed59797bf34c5eaff6
       tag: natron_testing
       pattern: >-
         openfx-arena-master-Linux-x86_64- openfx-arena-master-Linux-aarch64- openfx-arena-master-Windows-x86_64-
