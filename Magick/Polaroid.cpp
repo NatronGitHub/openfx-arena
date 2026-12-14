@@ -54,12 +54,6 @@
 #define kParamFontNameHint "The name of the font to be used"
 #define kParamFontNameDefault "Arial"
 
-#if MagickLibVersion >= 0x700
-#define kParamFontNameAltDefault "DejaVu-Sans-Book" // failsafe on Linux/BSD
-#else
-#define kParamFontNameAltDefault "DejaVu-Sans" // failsafe on Linux/BSD
-#endif
-
 #define kParamFont "selectedFont"
 #define kParamFontLabel "Font"
 #define kParamFontHint "Selected font"
@@ -439,7 +433,7 @@ void PolaroidPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDesc
         ChoiceParamDescriptor *param = desc.defineChoiceParam(kParamFontName);
         param->setLabel(kParamFontNameLabel);
         param->setHint(kParamFontNameHint);
-        describeMagickFontMenu(*param, gHostIsNatron, kParamFontNameDefault, kParamFontNameAltDefault);
+        describeMagickFontMenu(*param, gHostIsNatron, kParamFontNameDefault);
 
         param->setAnimates(true);
         page->addChild(*param);
