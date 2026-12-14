@@ -693,14 +693,12 @@ foreach(_c "text7 net.fxarena.openfx.Text 7 general font"
   endif()
 endforeach()
 
-# The default of the Font family menu of Text and Polaroid: Arial, else the fallback font (DejaVu-Sans,
-# DejaVu-Sans-Book with ImageMagick 7), else the first option. Arial was skipped when it was the first
-# option, so that the menu defaulted to the fallback when both were installed (#402). The options are
-# those of hostDemo's --describe: only where Arial is the first font can this check fail on that bug.
-set(_altfont DejaVu-Sans)
-if(MAGICK_VERSION MATCHES "^7")
-  set(_altfont DejaVu-Sans-Book)
-endif()
+# The default of the Font family menu of Text and Polaroid: Arial, else the fallback font
+# (DejaVu-Sans-Book, else DejaVu-Sans), else the first option. Arial was skipped when it was the first
+# option, so that the menu defaulted to the fallback when both were installed, and the fallback was
+# looked up under one name only, DejaVu-Sans-Book with ImageMagick 7, which Rocky Linux 9 lists as
+# DejaVu-Sans (#402). The options are those of hostDemo's --describe: only where Arial is the first
+# font can this check fail on the first bug.
 foreach(_c "text5 net.fxarena.openfx.Text 5 name" "polaroid net.fxarena.openfx.Polaroid 2 font")
   separate_arguments(_c UNIX_COMMAND "${_c}")
   list(POP_FRONT _c _cname _id _major _param)
@@ -719,9 +717,11 @@ foreach(_c "text5 net.fxarena.openfx.Text 5 name" "polaroid net.fxarena.openfx.P
       endif()
     endforeach()
     list(FIND _options Arial _expected)
-    if(_expected EQUAL -1)
-      list(FIND _options ${_altfont} _expected)
-    endif()
+    foreach(_alt DejaVu-Sans-Book DejaVu-Sans)
+      if(_expected EQUAL -1)
+        list(FIND _options ${_alt} _expected)
+      endif()
+    endforeach()
     if(_expected EQUAL -1)
       set(_expected 0)
     endif()

@@ -245,19 +245,20 @@ inline bool magickSourceIsRGBA(const OFX::Clip* srcClip)
 
 // Describes the Font family menu of Text and Polaroid: a cascading menu in Natron (cascadeOption()),
 // with an option per font of ImageMagick, in the order of MagickQueryFonts(). Its default is the
-// option of defaultFont, else of altFont, else the first option.
+// option of defaultFont, else of the fallback DejaVu Sans (named DejaVu-Sans-Book or DejaVu-Sans,
+// depending on the system, with ImageMagick 6 and 7 alike), else the first option.
 inline void
 describeMagickFontMenu(OFX::ChoiceParamDescriptor& param,
                        bool hostIsNatron,
-                       const char* defaultFont,
-                       const char* altFont)
+                       const char* defaultFont)
 {
     if (hostIsNatron) {
         param.setCascading(OFX::getImageEffectHostDescription()->supportsCascadingChoices);
     }
 
     int defaultIndex = -1;
-    int altIndex = -1;
+    int bookIndex = -1;
+    int sansIndex = -1;
     std::size_t nFonts = 0;
     char** fonts = MagickCore::MagickQueryFonts("*", &nFonts);
     for (std::size_t i = 0; i < nFonts; ++i) {
@@ -265,8 +266,10 @@ describeMagickFontMenu(OFX::ChoiceParamDescriptor& param,
         param.appendOption(hostIsNatron ? cascadeOption(fontName) : fontName);
         if (fontName == defaultFont) {
             defaultIndex = static_cast<int>(i);
-        } else if (fontName == altFont) {
-            altIndex = static_cast<int>(i);
+        } else if (fontName == "DejaVu-Sans-Book") {
+            bookIndex = static_cast<int>(i);
+        } else if (fontName == "DejaVu-Sans") {
+            sansIndex = static_cast<int>(i);
         }
     }
     for (std::size_t i = 0; i < nFonts; ++i) {
@@ -274,10 +277,9 @@ describeMagickFontMenu(OFX::ChoiceParamDescriptor& param,
     }
     MagickCore::MagickRelinquishMemory(fonts);
 
-    if (defaultIndex >= 0) {
-        param.setDefault(defaultIndex);
-    } else if (altIndex >= 0) {
-        param.setDefault(altIndex);
+    const int index = (defaultIndex >= 0) ? defaultIndex : (bookIndex >= 0) ? bookIndex : sansIndex;
+    if (index >= 0) {
+        param.setDefault(index);
     }
 }
 
