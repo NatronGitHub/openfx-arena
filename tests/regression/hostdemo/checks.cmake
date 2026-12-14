@@ -693,6 +693,50 @@ foreach(_c "text7 net.fxarena.openfx.Text 7 general font"
   endif()
 endforeach()
 
+# The default of the Font family menu of Text and Polaroid: Arial, else the fallback font (DejaVu-Sans,
+# DejaVu-Sans-Book with ImageMagick 7), else the first option. Arial was skipped when it was the first
+# option, so that the menu defaulted to the fallback when both were installed (#402). The options are
+# those of hostDemo's --describe: only where Arial is the first font can this check fail on that bug.
+set(_altfont DejaVu-Sans)
+if(MAGICK_VERSION MATCHES "^7")
+  set(_altfont DejaVu-Sans-Book)
+endif()
+foreach(_c "text5 net.fxarena.openfx.Text 5 name" "polaroid net.fxarena.openfx.Polaroid 2 font")
+  separate_arguments(_c UNIX_COMMAND "${_c}")
+  list(POP_FRONT _c _cname _id _major _param)
+  describe(${_cname}_font_default ${_id} ${_major})
+  if(NOT _json STREQUAL "")
+    string(JSON _ctx MEMBER "${_json}" contexts 0)
+    string(JSON _params GET "${_json}" contexts ${_ctx} params)
+    choice_options("${_params}" ${_param} _options)
+    set(_default "")
+    string(JSON _np LENGTH "${_params}")
+    math(EXPR _np "${_np} - 1")
+    foreach(_i RANGE ${_np})
+      string(JSON _pname GET "${_params}" ${_i} name)
+      if(_pname STREQUAL _param)
+        string(JSON _default GET "${_params}" ${_i} default)
+      endif()
+    endforeach()
+    list(FIND _options Arial _expected)
+    if(_expected EQUAL -1)
+      list(FIND _options ${_altfont} _expected)
+    endif()
+    if(_expected EQUAL -1)
+      set(_expected 0)
+    endif()
+    if(_options STREQUAL "NOTFOUND" OR NOT _default EQUAL _expected)
+      message("FAIL ${_cname}_font_default: the default is \"${_default}\", expected ${_expected}")
+      math(EXPR _failed "${_failed} + 1")
+    elseif(_options STREQUAL "")
+      message("skipped: ${_cname}_font_default: ImageMagick lists no font")
+    else()
+      list(GET _options ${_expected} _font)
+      message("ok   ${_cname}_font_default: option ${_expected} (${_font})")
+    endif()
+  endif()
+endforeach()
+
 # Polaroid with an empty or blank Caption: ImageMagick's PolaroidImage() sized the caption from text
 # metrics that it never measured for an empty text, and failed (NegativeOrZeroImageSize), so the node
 # never rendered (#391). It must render the frame alone, and look up no font: a Font family that names
