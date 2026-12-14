@@ -58,6 +58,8 @@ endif()
 # cmake/OpenFX.cmake), with SupportExt's DrawSuite overlays (V2) in every translation unit
 include("${_arena}/SupportExt/cmake/SupportExt.cmake")
 add_compile_definitions(OFXS_HAVE_DRAWSUITE=1)
+# x86-64-v2 (SSE4.2) by default, as the root CMakeLists.txt
+option(OFX_X86_64_V2 "x86-64: compile the plug-ins and openfx's targets for x86-64-v2 (SSE4.2)" ON)
 add_subdirectory("${_arena}/OpenFX" OpenFX EXCLUDE_FROM_ALL)
 
 find_package(PkgConfig REQUIRED)

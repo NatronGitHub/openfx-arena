@@ -65,6 +65,7 @@ Experimental, not shipped, added to ``Arena.ofx`` with ``-DRICHTEXT=ON``:
  * libsox *(AudioCurve)*
  * expat *(the tests, ``-DBUILD_TESTING=ON``: openfx's hostDemo)*
  * Python 3.6 or later with NumPy, and ImageMagick's ``magick`` or ``convert`` *(the ReadPSD layer test; without them, the configure leaves that test out)*
+ * On x86-64, a processor with SSE4.2 (x86-64-v2), as Natron 2.6 requires
 
 ## Notes
 
@@ -99,6 +100,7 @@ Options:
   * ``-DIM=68``: ImageMagick 6.8: build ``Texture`` and ``Sketch`` without their random seeds (their noise then changes at each render). ``-DIM=7``: with MinGW, also link ``oleaut32``; elsewhere it has no effect, the ImageMagick version is detected at compile time.
   * ``-DMAGICK_PKG_CONFIG=XXX``: Custom Magick++ pkg-config name (default ``Magick++``, which ImageMagick 6 and 7 both install): only needed to pick one of several ImageMagick installs, e.g. ``Magick++-6.Q16HDRI``
   * ``-DOFX_USE_OPENMP=OFF``: build without OpenMP (on macOS with Apple clang, OpenMP uses MacPorts' libomp). On Linux, with an ImageMagick built with OpenMP, a host that unloads ``Arena.ofx`` after a multi-threaded render may then crash, and the configure warns about it. The same can happen with a clang build that uses libomp against an ImageMagick that uses libgomp (not detected). Natron's builds use OpenMP.
+  * ``-DOFX_X86_64_V2=OFF``: build for the compiler's default x86-64 instead of x86-64-v2 (ON by default: ``-march=x86-64-v2`` on x86-64, unless the C/C++ flags already choose a ``-march``)
   * ``-DOFX_CXX_STANDARD=20``: C++ standard (17 by default; ``ReadPDF`` is always built as C++20)
   * ``-DCMAKE_OSX_DEPLOYMENT_TARGET=XX``: the minimum macOS of the bundles; 14.0 by default, unless the ``MACOSX_DEPLOYMENT_TARGET`` environment variable or a toolchain file sets it
   * ``-DOFX_DEPLOY_BUNDLES=ON``: on macOS, copy the non-system libraries into the installed bundle (Release builds)

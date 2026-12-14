@@ -122,6 +122,12 @@ add_compile_definitions(OFXS_HAVE_DRAWSUITE=1)
 if(MINGW)
   add_compile_definitions(_FILE_OFFSET_BITS=64)
 endif()
+# x86-64: Natron 2.6 and its plug-ins require an x86-64 processor with SSE4.2 (x86-64-v2), on
+# Windows as on Linux. openfx's OFX_X86_64_V2 (OpenFX/cmake/OpenFX.cmake, OFF there) adds
+# -march=x86-64-v2 to openfx's targets and to the plug-ins: ON by default for Arena, declared
+# before add_subdirectory(OpenFX) so that openfx's option() keeps it (-DOFX_X86_64_V2=OFF: the
+# compiler's default). Arm64 and 32-bit builds, and a -march already in the C/C++ flags, are kept.
+option(OFX_X86_64_V2 "x86-64: compile the plug-ins and openfx's targets for x86-64-v2 (SSE4.2)" ON)
 add_subdirectory(OpenFX EXCLUDE_FROM_ALL)
 
 
