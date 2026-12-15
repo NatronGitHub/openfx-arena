@@ -3470,7 +3470,7 @@ public:
         cl_int* err = NULL)
     {
         cl_int error;
-        cl_image_desc desc;
+        cl_image_desc desc = cl_image_desc();
         desc.image_type = CL_MEM_OBJECT_IMAGE1D;
         desc.image_width = width;
         desc.image_row_pitch = 0;
@@ -3545,7 +3545,7 @@ public:
         cl_int* err = NULL)
     {
         cl_int error;
-        cl_image_desc desc;
+        cl_image_desc desc = cl_image_desc();
         desc.image_type = CL_MEM_OBJECT_IMAGE1D_BUFFER;
         desc.image_width = width;
         desc.image_row_pitch = 0;
@@ -3604,7 +3604,7 @@ public:
         cl_int* err = NULL)
     {
         cl_int error;
-        cl_image_desc desc;
+        cl_image_desc desc = cl_image_desc();
         desc.image_type = CL_MEM_OBJECT_IMAGE1D_ARRAY;
         desc.image_array_size = arraySize;
         desc.image_width = width;
@@ -3674,7 +3674,7 @@ public:
     {
         cl_int error;
 #if defined(CL_VERSION_1_2)
-        cl_image_desc desc;
+        cl_image_desc desc = cl_image_desc();
         desc.image_type = CL_MEM_OBJECT_IMAGE2D;
         desc.image_width = width;
         desc.image_height = height;
@@ -3845,7 +3845,7 @@ public:
         cl_int* err = NULL)
     {
         cl_int error;
-        cl_image_desc desc;
+        cl_image_desc desc = cl_image_desc();
         desc.image_type = CL_MEM_OBJECT_IMAGE2D_ARRAY;
         desc.image_array_size = arraySize;
         desc.image_width = width;
@@ -3918,7 +3918,7 @@ public:
     {
         cl_int error;
 #if defined(CL_VERSION_1_2)
-        cl_image_desc desc;
+        cl_image_desc desc = cl_image_desc();
         desc.image_type = CL_MEM_OBJECT_IMAGE3D;
         desc.image_width = width;
         desc.image_height = height;
