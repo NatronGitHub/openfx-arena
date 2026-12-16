@@ -171,6 +171,8 @@ public:
     // override the rod call
     virtual bool getRegionOfDefinition(const OFX::RegionOfDefinitionArguments &args, OfxRectD &rod) OVERRIDE FINAL;
 
+    virtual bool getTimeDomain(OfxRangeD &range) OVERRIDE FINAL;
+
 private:
     // do not need to delete these, the ImageEffect is managing them for us
     OFX::Clip *srcClip_;
@@ -611,6 +613,18 @@ bool TextPlugin::getRegionOfDefinition(const OFX::RegionOfDefinitionArguments &a
         rod.x1 = rod.y1 = kOfxFlagInfiniteMin;
         rod.x2 = rod.y2 = kOfxFlagInfiniteMax;
     }
+
+    return true;
+}
+
+// the OFX default, "the union of all the frame ranges of the non optional input clips", leaves out
+// the optional Source (https://github.com/NatronGitHub/Natron/issues/3010)
+bool TextPlugin::getTimeDomain(OfxRangeD &range)
+{
+    if (getContext() != OFX::eContextGeneral || !srcClip_ || !srcClip_->isConnected()) {
+        return false;
+    }
+    range = srcClip_->getFrameRange();
 
     return true;
 }

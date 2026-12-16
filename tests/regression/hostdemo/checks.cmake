@@ -935,3 +935,47 @@ else()
     endif()
   endif()
 endif()
+
+# The time domain of Text 5 in the general context, where its only input, the Source, is optional.
+# The OFX default time domain (kOfxImageEffectActionGetTimeDomain: "the union of all the frame
+# ranges of the non optional input clips, infinite if there are no non optional input clips") leaves
+# the optional Source out, so Text 5 must return the Source's frame range itself when the Source is
+# connected (hostDemo's inputs have the frame range 0..25), and the host default when it isn't
+# (https://github.com/NatronGitHub/Natron/issues/3010). hostDemo gives every clip the range 0..25,
+# so the source case checks that the action is trapped, not which range it returns: the Natron-Tests
+# case checks that.
+foreach(_c "source;kOfxStatOK;[ 0, 25 ]" "nosource;kOfxStatReplyDefault;null")
+  list(GET _c 0 _case)
+  list(GET _c 1 _status)
+  list(GET _c 2 _range)
+  set(_args -s width=64 -s height=48)
+  if(_case STREQUAL "nosource")
+    list(APPEND _args -i Source=none)
+  endif()
+  render_report(text5_timedomain_${_case} net.fxarena.openfx.Text 5 general ${_args})
+  if(_json STREQUAL "")
+    message("FAIL text5_timedomain_${_case}: no report (${_r})\n${_log}")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    # a null timeDomain (an earlier step failed) has no status
+    string(JSON _got_status ERROR_VARIABLE _jerr GET "${_json}" timeDomain status)
+    if(NOT _jerr STREQUAL "NOTFOUND")
+      set(_got_status "no time domain")
+      set(_got_range "")
+    else()
+      string(JSON _got_range GET "${_json}" timeDomain range)
+      string(JSON _got_type TYPE "${_json}" timeDomain range)
+      if(_got_type STREQUAL "NULL")
+        set(_got_range null)
+      endif()
+    endif()
+    string(REGEX REPLACE "[ \n]" "" _got_range "${_got_range}")
+    string(REGEX REPLACE "[ \n]" "" _want_range "${_range}")
+    if(_got_status STREQUAL _status AND _got_range STREQUAL _want_range)
+      message("ok   text5_timedomain_${_case}: ${_got_status} ${_got_range}")
+    else()
+      message("FAIL text5_timedomain_${_case}: the time domain is ${_got_status} ${_got_range}, expected ${_status} ${_want_range}")
+      math(EXPR _failed "${_failed} + 1")
+    endif()
+  endif()
+endforeach()
