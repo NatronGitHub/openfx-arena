@@ -320,7 +320,10 @@ jobs:
     env:
       # NatronGitHub/Natron (RB-2.6) commit of macos_sdk.sh, sdk_release.sh and tools/sdk-pins.txt (the SDK
       # this job builds with): natron-testing.yml's NATRON_CI, bumped with it (see there)
-      NATRON_CI: 65cfb127d49fe68a064cebed59797bf34c5eaff6
+      NATRON_CI: 6b5d127f2c4a2ba71fd087a40520823c80f462ba
+      # the Natron branch whose lines of tools/sdk-pins.txt macos_sdk.sh pin reads (see
+      # natron-testing.yml)
+      SDK_BRANCH: RB-2.6
       # the target of Natron's macOS packages, which the SDK is built for
       MACOSX_DEPLOYMENT_TARGET: '14.0'
       # Natron's ImageMagick 7 +natron, in its own prefix (/opt/local/lib/ImageMagick7)
@@ -354,10 +357,10 @@ jobs:
           GH_REPO: NatronGitHub/Natron
         run: |
           tool=natron-ci/.github/workflows/macos_sdk.sh
-          # the arm64 SDK that Natron's NATRON_CI commit builds with, "<ID> <SHA-256 of ID.tar.zst>", read from its
-          # tools/sdk-pins.txt by Natron's own parser, so that it follows the file format of that commit (any: no
-          # staleness check, which needs Natron's tools/MacPorts and is the job of Natron's CI)
-          pin=$("$tool" pin arm64 any) || { echo "::error::no valid macos-arm64 SDK pin in NatronGitHub/Natron's tools/sdk-pins.txt at $NATRON_CI"; exit 1; }
+          # the arm64 SDK that Natron's NATRON_CI commit builds with on SDK_BRANCH, "<ID> <SHA-256 of ID.tar.zst>",
+          # read from its tools/sdk-pins.txt by Natron's own parser, so that it follows the file format of that commit
+          # (any: no staleness check, which needs Natron's tools/MacPorts and is the job of Natron's CI)
+          pin=$("$tool" pin arm64 any) || { echo "::error::no valid $SDK_BRANCH macos-arm64 SDK pin in NatronGitHub/Natron's tools/sdk-pins.txt at $NATRON_CI"; exit 1; }
           read -r sdk sum <<< "$pin"
           echo "SDK: $sdk" | tee -a "$GITHUB_STEP_SUMMARY"
           # the asset $sdk.tar.zst of the macos-sdk release, checked against the pin's SHA-256
