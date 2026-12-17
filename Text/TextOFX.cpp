@@ -23,7 +23,7 @@
 #include "ofxsMacros.h"
 #include "ofxsImageEffect.h"
 #include "ofxNatron.h"
-#include "ofxsChoiceToEnum.h"
+#include "ofxsParamHelpers.h"
 #include "ofxsCoords.h" // Coords::fround
 #include "ofxsFileOpen.h" // OFX::exists_utf8
 #include "ofxsTransformInteract.h"
