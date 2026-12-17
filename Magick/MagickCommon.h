@@ -17,10 +17,10 @@ static_assert(sizeof(off_t) == 8, "build with -D_FILE_OFFSET_BITS=64, as ImageMa
 #undef IsNaN
 #endif
 #include "ofxsImageEffect.h"
-#include "ofxsChoiceToEnum.h"
+#include "ofxsParamHelpers.h"
 #include "ofxsMacros.h"
 #include "ofxsMultiThread.h"
-#include "ofxsOpenMP.h"
+#include "ofxsThreadSuite.h"
 #include "CascadeMenu.h" // cascadeOption, stripCascadePrefix
 
 // The openmp param of the ImageMagick plug-ins: secret and ignored (#261, #266), kept so that old

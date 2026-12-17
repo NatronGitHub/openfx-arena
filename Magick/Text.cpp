@@ -21,7 +21,7 @@
 #include "CascadeMenu.h"
 
 #include "ofxsPositionInteract.h"
-#include "ofxsNormalisedDefaults.h"
+#include "ofxsParamHelpers.h"
 #include "ofxsMacros.h"
 #include "ofxsImageEffect.h"
 #include "ofxNatron.h"
