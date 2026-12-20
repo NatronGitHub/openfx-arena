@@ -124,10 +124,13 @@ endforeach()
 # centred (centerInteract) on the Center at the middle of a 64x48 canvas (x = 32 pixels times
 # hostDemo's PAR, 16/15), covers the canvas at a Scale of 30 (glyphs drawn as before) and above the
 # limit: at a Scale of 1000 at the default size of 64 (64000 pixels per em), with and without a
-# stroke, and at Scales of 1e5 and 3e5 at a size of 16. All those images must be the white canvas of
-# the Scale of 30. At 3e5, the outlines were built under the scaled-down CTM with the full CTM's
-# translation, past the range of cairo's fixed-point coordinates, and came back elsewhere.
+# stroke, and at Scales of 1e5, 3e5 and 1e6 at a size of 16. All those images must be the white
+# canvas of the Scale of 30. At 3e5, the outlines were built under the scaled-down CTM with the full
+# CTM's translation, past the range of cairo's fixed-point coordinates, and came back elsewhere.
 # Without a font that draws the block solid, these image checks are skipped.
+# Far past that range, at 1e9, the image must be all or nothing, not a part of the block: empty, or
+# the white canvas of the Scale of 30 (cairo 1.18 on macOS draws nothing from a Scale between 1e7
+# and 2e7 at a size of 16).
 file(WRITE "${WORK}/block.txt" "█")
 set(_block net.fxarena.openfx.Text 7 general -s canvas=64,48 -s center=34.1333333,24 -s centerInteract=1
            -s "file=${WORK}/block.txt")
@@ -140,7 +143,8 @@ elseif(NOT _alpha_mean STREQUAL "")
   message("skipped: the text7_block image checks: the block doesn't cover the canvas at a Scale of 30 (alpha mean ${_alpha_mean}): no font draws U+2588 solid")
 endif()
 foreach(_c "scale1000 -s scale=1000,1000" "scale1000_stroke -s scale=1000,1000 -s strokeSize=3"
-           "scale1e5 -s size=16 -s scale=1e5,1e5" "scale3e5 -s size=16 -s scale=3e5,3e5")
+           "scale1e5 -s size=16 -s scale=1e5,1e5" "scale3e5 -s size=16 -s scale=3e5,3e5"
+           "scale1e6 -s size=16 -s scale=1e6,1e6")
   separate_arguments(_c UNIX_COMMAND "${_c}")
   list(GET _c 0 _cname)
   list(REMOVE_AT _c 0)
@@ -154,6 +158,20 @@ foreach(_c "scale1000 -s scale=1000,1000" "scale1000_stroke -s scale=1000,1000 -
     endif()
   endif()
 endforeach()
+render(text7_block_scale1e9 ${_block} -s size=16 -s scale=1e9,1e9)
+mean_of(3 _alpha_mean)
+if(NOT _alpha_mean STREQUAL "")
+  if(_alpha_mean EQUAL 0)
+    message("ok   text7_block_scale1e9: nothing drawn")
+  elseif(_crc30 STREQUAL "")
+    # (no font draws the block solid: skipped, as said above)
+  elseif(_crc STREQUAL _crc30)
+    message("ok   text7_block_scale1e9: the block covers the canvas, as at a Scale of 30")
+  else()
+    message("FAIL text7_block_scale1e9: alpha mean ${_alpha_mean}, expected nothing drawn or the white canvas of a Scale of 30")
+    math(EXPR _failed "${_failed} + 1")
+  endif()
+endif()
 # ... also where the layout starts far from the visible text: with Transform unchecked, the layout
 # starts at its origin, while the Scale is still about the Center. The outlines were built about
 # that point, which a Scale of 3e4 puts past the range of cairo's fixed-point coordinates, and
@@ -224,10 +242,50 @@ if(NOT _alpha_mean STREQUAL "" AND NOT _alpha_glyphs STREQUAL "")
   endif()
 endif()
 
+# ReadSVG 4, an SVG <text> at a large Scale: librsvg draws text through Pango and cairo, which
+# might have hit FreeType's limit of about 49152 pixels per em as Text 7 did (#404). It doesn't:
+# the same block, centred on a 64x48 document, at a size of 64 and a Scale of 1000 (64000 pixels
+# per em), and at a size of 16 and a Scale of 3e4 (480000 pixels per em), must give the white
+# canvas of a Scale of 30.
+# (the baseline lower at a size of 64, so that the block still covers the document's centre)
+foreach(_f "16;30" "64;48")
+  list(GET _f 0 _size)
+  list(GET _f 1 _y)
+  file(WRITE "${WORK}/block${_size}.svg" "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"48\" viewBox=\"0 0 64 48\">
+  <text x=\"32\" y=\"${_y}\" font-size=\"${_size}\" text-anchor=\"middle\" fill=\"#ffffff\">█</text>
+</svg>
+")
+endforeach()
+render(readsvg4_block_scale30 net.fxarena.openfx.ReadSVG 4 general -s "filename=${WORK}/block16.svg" -s transformScale=30,30)
+mean_of(3 _alpha_mean)
+set(_crcsvg30 "")
+if(_alpha_mean EQUAL 1)
+  set(_crcsvg30 "${_crc}")
+elseif(NOT _alpha_mean STREQUAL "")
+  message("skipped: the readsvg4_block image checks: the block doesn't cover the canvas at a Scale of 30 (alpha mean ${_alpha_mean}): no font draws U+2588 solid")
+endif()
+foreach(_c "size64_scale1000 block64 1000" "size16_scale3e4 block16 3e4")
+  separate_arguments(_c UNIX_COMMAND "${_c}")
+  list(GET _c 0 _cname)
+  list(GET _c 1 _svgname)
+  list(GET _c 2 _scale)
+  render(readsvg4_block_${_cname} net.fxarena.openfx.ReadSVG 4 general -s "filename=${WORK}/${_svgname}.svg"
+         -s transformScale=${_scale},${_scale})
+  if(NOT _w STREQUAL "" AND NOT _crcsvg30 STREQUAL "")
+    if(NOT _crc STREQUAL _crcsvg30)
+      message("FAIL readsvg4_block_${_cname}: crc32 ${_crc}, not that of the white canvas at a Scale of 30 (${_crcsvg30})")
+      math(EXPR _failed "${_failed} + 1")
+    else()
+      message("ok   readsvg4_block_${_cname}: the block covers the canvas, as at a Scale of 30")
+    endif()
+  endif()
+endforeach()
+
 # TextOFX 7 and ReadSVG 4 at a Scale of 1e300: the determinant of the transform overflowed to
 # infinity, which cairo refuses ("invalid matrix"), and the render failed (#404). As for a zero
 # scale, the render must succeed and draw nothing (ReadSVG already draws nothing from a Scale of
-# about 1e6, past the range of cairo's fixed-point coordinates).
+# about 1e4 to 1e6, depending on the size of the document's shapes, past the range of cairo's
+# fixed-point coordinates).
 foreach(_c "text7_scale1e300 net.fxarena.openfx.Text 7 general -s scale=1e300,1e300"
            "text7_scale1e300_rotate net.fxarena.openfx.Text 7 general -s scale=1e300,1e300 -s rotate=30"
            "readsvg4_scale1e300 net.fxarena.openfx.ReadSVG 4 general -s filename=${SAMPLES}/sample.svg -s transformScale=1e300,1e300")
@@ -740,7 +798,9 @@ endforeach()
 # Polaroid with an empty or blank Caption: ImageMagick's PolaroidImage() sized the caption from text
 # metrics that it never measured for an empty text, and failed (NegativeOrZeroImageSize), so the node
 # never rendered (#391). It must render the frame alone, and look up no font: a Font family that names
-# no installed font must not fail it. The three renders must be the same image.
+# no installed font must not fail it. The three renders must be the same image, and not hostDemo's
+# opaque Source passed through (as when PolaroidImage() returns no image): the corner of the image,
+# outside the tilted frame, is transparent.
 set(_crc_empty "")
 foreach(_c "empty;caption=" "blank;caption= " "nosuchfont;caption=;selectedFont=NoSuchFont")
   list(POP_FRONT _c _cname)
@@ -749,8 +809,13 @@ foreach(_c "empty;caption=" "blank;caption= " "nosuchfont;caption=;selectedFont=
   if(NOT _w STREQUAL "")
     if(_cname STREQUAL "empty")
       set(_crc_empty "${_crc}")
+      read_alpha(polaroid_nocaption_empty)
+      string(SUBSTRING "${_hex}" 0 8 _corner)
     endif()
-    if(NOT _crc STREQUAL _crc_empty)
+    if(_cname STREQUAL "empty" AND NOT _hex STREQUAL "" AND NOT _corner STREQUAL "00000000")
+      message("FAIL polaroid_nocaption_empty: the corner's alpha is ${_corner} (hex), not 0: no frame")
+      math(EXPR _failed "${_failed} + 1")
+    elseif(NOT _crc STREQUAL _crc_empty)
       message("FAIL polaroid_nocaption_${_cname}: crc32 ${_crc}, expected ${_crc_empty} (the empty caption's)")
       math(EXPR _failed "${_failed} + 1")
     else()
@@ -907,6 +972,17 @@ elseif(NOT _pmsg STREQUAL "")
   math(EXPR _failed "${_failed} + 1")
 else()
   message("ok   readpsd_edit_clears")
+endif()
+# ... and a valid layer picked after the invalid one clears it (the layer branch of changedParam())
+render_report(readpsd_edit_clears_layer ${_psdlayer} -s layer=1)
+if(NOT "${_r}" STREQUAL "0")
+  message("FAIL readpsd_edit_clears_layer: hostDemo failed (${_r})\n${_log}")
+  math(EXPR _failed "${_failed} + 1")
+elseif(NOT _pmsg STREQUAL "")
+  message("FAIL readpsd_edit_clears_layer: the pick of a valid layer left the message \"${_pmsg}\"")
+  math(EXPR _failed "${_failed} + 1")
+else()
+  message("ok   readpsd_edit_clears_layer")
 endif()
 
 # ReadPSD's ICC menus list the profiles by their description, in UTF-8: lcms's ASCII description

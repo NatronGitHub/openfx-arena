@@ -22,7 +22,6 @@
 #include <iostream>
 #include <sstream>
 #include <algorithm>
-#include <cmath>
 #include <cstdlib>
 #include <cerrno>
 #include <cstring>
@@ -172,14 +171,6 @@ bool RichText::isRichText(const std::string &str,
 bool RichText::isNatronLegacyRichText(const std::string &str)
 {
     return RichText::startsWith(str, "<font");
-}
-
-bool RichText::isMarkup(const std::string &str)
-{
-    return !RichText::isHtml(str) &&
-           !RichText::isRichText(str, true) &&
-           RichText::contains(str, "<span") &&
-           RichText::contains(str, "</span>");
 }
 
 // WIP
@@ -430,182 +421,19 @@ void RichText::setLayoutWidth(PangoLayout *layout,
     pango_layout_set_width(layout, width * PANGO_SCALE);
 }
 
-void RichText::setFontHintStyleOption(cairo_font_options_t *options,
-                                      int hint)
+PangoLayout* RichText::createLayout(cairo_t *cr,
+                                    FcConfig *fc)
 {
-    if (!options) { return; }
-    switch(hint) {
-    case RichTextHintNone:
-        cairo_font_options_set_hint_style(options, CAIRO_HINT_STYLE_NONE);
-        break;
-    case RichTextHintSlight:
-        cairo_font_options_set_hint_style(options, CAIRO_HINT_STYLE_SLIGHT);
-        break;
-    case RichTextHintMedium:
-        cairo_font_options_set_hint_style(options, CAIRO_HINT_STYLE_MEDIUM);
-        break;
-    case RichTextHintFull:
-        cairo_font_options_set_hint_style(options, CAIRO_HINT_STYLE_FULL);
-        break;
-    default:
-        cairo_font_options_set_hint_style(options, CAIRO_HINT_STYLE_DEFAULT);
-        break;
-    }
-}
-
-void RichText::setFontHintMetricsOption(cairo_font_options_t *options,
-                                       int metric)
-{
-    if (!options) { return; }
-    switch(metric) {
-    case RichTextHintMetricsOff:
-        cairo_font_options_set_hint_metrics(options, CAIRO_HINT_METRICS_OFF);
-        break;
-    case RichTextHintMetricsOn:
-        cairo_font_options_set_hint_metrics(options, CAIRO_HINT_METRICS_ON);
-        break;
-    default:
-        cairo_font_options_set_hint_metrics(options, CAIRO_HINT_METRICS_DEFAULT);
-        break;
-    }
-}
-
-void RichText::setFontAntialiasOption(cairo_font_options_t *options,
-                                      int antialias)
-{
-    if (!options) { return; }
-    switch(antialias) {
-    case RichTextFontAntialiasNone:
-        cairo_font_options_set_antialias(options, CAIRO_ANTIALIAS_NONE);
-        break;
-    case RichTextFontAntialiasGray:
-        cairo_font_options_set_antialias(options, CAIRO_ANTIALIAS_GRAY);
-        break;
-    case RichTextFontAntialiasSubpixel:
-        cairo_font_options_set_antialias(options, CAIRO_ANTIALIAS_SUBPIXEL);
-        break;
-    default:
-        cairo_font_options_set_antialias(options, CAIRO_ANTIALIAS_DEFAULT);
-        break;
-    }
-}
-
-void RichText::setFontSubpixelOption(cairo_font_options_t *options,
-                                     int subpixel)
-{
-    if (!options) { return; }
-    switch(subpixel) {
-    case RichTextFontSubpixelRGB:
-        cairo_font_options_set_subpixel_order(options, CAIRO_SUBPIXEL_ORDER_RGB);
-        break;
-    case RichTextFontSubpixelBGR:
-        cairo_font_options_set_subpixel_order(options, CAIRO_SUBPIXEL_ORDER_BGR);
-        break;
-    case RichTextFontSubpixelVRGB:
-        cairo_font_options_set_subpixel_order(options, CAIRO_SUBPIXEL_ORDER_VRGB);
-        break;
-    case RichTextFontSubpixelVBGR:
-        cairo_font_options_set_subpixel_order(options, CAIRO_SUBPIXEL_ORDER_VBGR);
-        break;
-    default:
-        cairo_font_options_set_subpixel_order(options, CAIRO_SUBPIXEL_ORDER_DEFAULT);
-        break;
-    }
-}
-
-void RichText::setFontStretchDescription(PangoFontDescription *description,
-                                         int stretch)
-{
-    if (!description) { return; }
-    switch(stretch) {
-    case RichTextFontStretchUltraCondensed:
-        pango_font_description_set_stretch(description, PANGO_STRETCH_ULTRA_CONDENSED);
-        break;
-    case RichTextFontStretchExtraCondensed:
-        pango_font_description_set_stretch(description, PANGO_STRETCH_EXTRA_CONDENSED);
-        break;
-    case RichTextFontStretchCondensed:
-        pango_font_description_set_stretch(description, PANGO_STRETCH_CONDENSED);
-        break;
-    case RichTextFontStretchSemiCondensed:
-        pango_font_description_set_stretch(description, PANGO_STRETCH_SEMI_CONDENSED);
-        break;
-    case RichTextFontStretchSemiExpanded:
-        pango_font_description_set_stretch(description, PANGO_STRETCH_SEMI_EXPANDED);
-        break;
-    case RichTextFontStretchExpanded:
-        pango_font_description_set_stretch(description, PANGO_STRETCH_EXPANDED);
-        break;
-    case RichTextFontStretchExtraExpanded:
-        pango_font_description_set_stretch(description, PANGO_STRETCH_EXTRA_EXPANDED);
-        break;
-    case RichTextFontStretchUltraExpanded:
-        pango_font_description_set_stretch(description, PANGO_STRETCH_ULTRA_EXPANDED);
-        break;
-    default:
-        pango_font_description_set_stretch(description, PANGO_STRETCH_NORMAL);
-        break;
-    }
-}
-
-void RichText::setFontWeightDescription(PangoFontDescription *description,
-                                        int weight)
-{
-    if (!description) { return; }
-    switch(weight) {
-    case RichTextFontWeightThin:
-        pango_font_description_set_weight(description, PANGO_WEIGHT_THIN);
-        break;
-    case RichTextFontWeightUltraLight:
-        pango_font_description_set_weight(description, PANGO_WEIGHT_ULTRALIGHT);
-        break;
-    case RichTextFontWeightLight:
-        pango_font_description_set_weight(description, PANGO_WEIGHT_LIGHT);
-        break;
-    case RichTextFontWeightSemiLight:
-        pango_font_description_set_weight(description, PANGO_WEIGHT_SEMILIGHT);
-        break;
-    case RichTextFontWeightBook:
-        pango_font_description_set_weight(description, PANGO_WEIGHT_BOOK);
-        break;
-    case RichTextFontWeightMedium:
-        pango_font_description_set_weight(description, PANGO_WEIGHT_MEDIUM);
-        break;
-    case RichTextFontWeightSemiBold:
-        pango_font_description_set_weight(description, PANGO_WEIGHT_SEMIBOLD);
-        break;
-    case RichTextFontWeightBold:
-        pango_font_description_set_weight(description, PANGO_WEIGHT_BOLD);
-        break;
-    case RichTextFontWeightUltraBold:
-        pango_font_description_set_weight(description, PANGO_WEIGHT_ULTRABOLD);
-        break;
-    case RichTextFontWeightHeavy:
-        pango_font_description_set_weight(description, PANGO_WEIGHT_HEAVY);
-        break;
-    case RichTextFontWeightUltraHeavy:
-        pango_font_description_set_weight(description, PANGO_WEIGHT_ULTRAHEAVY);
-        break;
-    default:
-        pango_font_description_set_weight(description, PANGO_WEIGHT_NORMAL);
-        break;
-    }
-}
-
-void RichText::setupFontmap(FcConfig *fc,
-                            PangoFontMap *map)
-{
-    if (!fc) { return; }
-    if (!map) { map = pango_cairo_font_map_get_default(); } // transfer none
-    if (pango_cairo_font_map_get_font_type((PangoCairoFontMap*)(map)) != CAIRO_FONT_TYPE_FT) {
-        // e.g. CoreText on macOS: replace the (per-thread) default by a FreeType fontmap
-        PangoFontMap *ftMap = pango_cairo_font_map_new_for_font_type(CAIRO_FONT_TYPE_FT); // transfer full, may be NULL
-        if (!ftMap) { return; } // pango built without FreeType support
-        pango_cairo_font_map_set_default((PangoCairoFontMap*)(ftMap)); // takes its own reference
-        g_object_unref(ftMap);
-        map = ftMap;
-    }
+    PangoFontMap *map = pango_cairo_font_map_new_for_font_type(CAIRO_FONT_TYPE_FT); // transfer full, may be NULL
+    if (!map) { return pango_cairo_create_layout(cr); } // pango built without FreeType support
     pango_fc_font_map_set_config((PangoFcFontMap*)map, fc); // takes its own reference on fc
+    // as pango_cairo_create_layout() does with the default fontmap
+    PangoContext *context = pango_font_map_create_context(map);
+    g_object_unref(map); // the context holds its own reference
+    pango_cairo_update_context(cr, context);
+    PangoLayout *layout = pango_layout_new(context);
+    g_object_unref(context); // the layout holds its own reference
+    return layout;
 }
 
 RichText::RichTextRenderResult RichText::renderRichText(int width,
@@ -632,14 +460,10 @@ RichText::RichTextRenderResult RichText::renderRichText(int width,
         return result;
     }
 
-    // setup font map
-    PangoFontMap *map = pango_cairo_font_map_get_default();
-    RichText::setupFontmap(fc, map);
-
     // setup surface and layout, released even if an exception is thrown
     const std::unique_ptr<cairo_surface_t, decltype(&cairo_surface_destroy)> surfaceOwner(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height), &cairo_surface_destroy);
     const std::unique_ptr<cairo_t, decltype(&cairo_destroy)> crOwner(cairo_create(surfaceOwner.get()), &cairo_destroy);
-    const std::unique_ptr<PangoLayout, decltype(&g_object_unref)> layoutOwner(pango_cairo_create_layout(crOwner.get()), &g_object_unref);
+    const std::unique_ptr<PangoLayout, decltype(&g_object_unref)> layoutOwner(RichText::createLayout(crOwner.get(), fc), &g_object_unref);
     cairo_surface_t *surface = surfaceOwner.get();
     cairo_t *cr = crOwner.get();
     PangoLayout *layout = layoutOwner.get();
@@ -710,186 +534,6 @@ RichText::RichTextRenderResult RichText::renderRichText(int width,
     }
 
     return  result;
-}
-
-RichText::RichTextRenderResult RichText::renderText(int width,
-                                                    int height,
-                                                    FcConfig *fc,
-                                                    const std::string &txt,
-                                                    const std::string &font,
-                                                    RichText::RichTextStyle style,
-                                                    double /*x*/,
-                                                    double /*y*/,
-                                                    double /*scX*/,
-                                                    double /*scY*/,
-                                                    double /*skX*/,
-                                                    double /*skY*/,
-                                                    double rX,
-                                                    double /*rY*/,
-                                                    double /*rotate*/,
-                                                    bool flip,
-                                                    bool noBuffer)
-{
-    RichTextRenderResult result;
-    result.success = false;
-
-    if (!fc) {
-#ifdef DEBUG
-        std::cout << "NO FONTCONFIG!!!" << std::endl;
-#endif
-        return result;
-    }
-
-    // setup font map
-    PangoFontMap *map = pango_cairo_font_map_get_default();
-    RichText::setupFontmap(fc, map);
-
-    // setup surface and layout
-    cairo_t *cr;
-    cairo_status_t status;
-    cairo_surface_t *surface;
-    PangoLayout *layout;
-    cairo_font_options_t* options;
-    PangoAttrList *alist;
-    surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
-    cr = cairo_create(surface);
-    layout = pango_cairo_create_layout(cr);
-    options = cairo_font_options_create();
-    alist = pango_attr_list_new();
-
-    // flip
-    if (flip) {
-        cairo_scale(cr, 1.0f, -1.0f);
-        cairo_translate(cr, 0.0f, -height);
-    }
-
-    // set background
-    cairo_rectangle(cr, 0, 0, width, height);
-    cairo_set_source_rgba(cr,
-                          style.backgroundColor.r,
-                          style.backgroundColor.g,
-                          style.backgroundColor.b,
-                          style.backgroundColor.a);
-    cairo_fill(cr);
-
-    // set font options
-    RichText::setFontHintStyleOption(options, style.hint);
-    RichText::setFontHintMetricsOption(options, style.metrics);
-    RichText::setFontAntialiasOption(options, style.aa);
-    RichText::setFontSubpixelOption(options, style.subpixel);
-
-    pango_cairo_context_set_font_options(pango_layout_get_context(layout), options);
-
-    // set text
-    pango_layout_set_text(layout, txt.c_str(), -1);
-
-    // set font desc
-    PangoFontDescription *desc;
-    desc = pango_font_description_from_string(font.c_str());
-    RichText::setFontWeightDescription(desc, style.weight);
-    RichText::setFontStretchDescription(desc, style.stretch);
-    pango_layout_set_font_description(layout, desc);
-    pango_font_description_free(desc);
-
-    // set layout
-    RichText::setLayoutWidth(layout, width);
-    RichText::setLayoutWrap(layout, style.wrap);
-    RichText::setLayoutAlign(layout, style.align);
-
-    if (style.valign != 0) {
-        int text_width, text_height;
-        pango_layout_get_pixel_size(layout, &text_width, &text_height);
-        switch (style.valign) {
-        case 1:
-            cairo_move_to(cr, 0, (height-text_height)/2);
-            break;
-        case 2:
-            cairo_move_to(cr, 0, height-text_height);
-            break;
-        }
-    }
-
-    RichText::setLayoutJustify(layout, style.justify);
-
-    if (style.letterSpace != 0) {
-        pango_attr_list_insert(alist,pango_attr_letter_spacing_new(std::floor((style.letterSpace*PANGO_SCALE) * rX + 0.5)));
-    }
-    pango_layout_set_attributes(layout,alist);
-
-    // set stroke
-    if (style.strokeWidth>0) {
-        cairo_new_path(cr);
-        pango_cairo_layout_path(cr, layout);
-        cairo_set_line_width(cr, std::floor(style.strokeWidth * rX + 0.5));
-        cairo_set_source_rgba(cr,
-                              style.strokeColor.r,
-                              style.strokeColor.g,
-                              style.strokeColor.b,
-                              style.strokeColor.a);
-        cairo_stroke_preserve(cr);
-    }
-
-    // set color
-    cairo_set_source_rgba(cr,
-                          style.textColor.r,
-                          style.textColor.g,
-                          style.textColor.b,
-                          style.textColor.a);
-    cairo_fill(cr);
-
-
-
-
-    // update layout
-    pango_cairo_update_layout(cr, layout);
-    pango_cairo_show_layout(cr, layout);
-
-    // add pango layout width/height
-    result.pW = -1;
-    result.pH = -1;
-    pango_layout_get_pixel_size(layout, &result.pW, &result.pH);
-
-    // success?
-    status = cairo_status(cr);
-    if (!status) { result.success = true; }
-
-    // flush
-    cairo_surface_flush(surface);
-
-    // add cairo surface width/height
-    result.sW = -1;
-    result.sH = -1;
-    result.sW = cairo_image_surface_get_width(surface);
-    result.sH = cairo_image_surface_get_height(surface);
-
-    if (result.sW != width || result.sH != height) { // size differ!
-        noBuffer = true; // skip buffer
-    }
-
-    // get buffer
-    if (result.success && !noBuffer) {
-        unsigned char* buffer = cairo_image_surface_get_data(surface);
-        result.buffer = new unsigned char[width * height * 4];
-        int offset = 0;
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                result.buffer[offset + 0] = buffer[offset + 2];
-                result.buffer[offset + 1] = buffer[offset + 1];
-                result.buffer[offset + 2] = buffer[offset + 0];
-                result.buffer[offset + 3] = buffer[offset + 3];
-                offset += 4;
-            }
-        }
-        buffer = nullptr;
-    }
-
-    pango_attr_list_unref(alist);
-    cairo_font_options_destroy(options);
-    g_object_unref(layout);
-    cairo_destroy(cr);
-    cairo_surface_destroy(surface);
-
-    return result;
 }
 
 std::vector<RichText::RichTextSubtitle> RichText::parseSRT(const std::string &filename)
@@ -967,46 +611,6 @@ std::vector<RichText::RichTextSubtitle> RichText::parseSRT(const std::string &fi
         }
     }
     return sdata;
-}
-
-std::list<std::string> RichText::getFontFamilyList(FcConfig *fc,
-                                                   const std::string &extra,
-                                                   bool extraisDir)
-{
-    bool noFC = false;
-    if (!fc) { noFC = true; fc = FcInitLoadConfigAndFonts(); } // init fc
-    if (!extra.empty()) { // add extra font/dir
-        const FcChar8 * custom = (const FcChar8 *)extra.c_str();
-        if (!extraisDir) {
-            FcConfigAppFontAddFile(fc, custom); // add file
-        } else {
-            FcConfigAppFontAddDir(fc, custom); // add dir
-        }
-    }
-
-    // get font families from fc
-    FcPattern *p = FcPatternCreate();
-    FcObjectSet *os = FcObjectSetBuild(FC_FAMILY, nullptr);
-    FcFontSet *fs = FcFontList(fc, p, os);
-    std::list<std::string> fonts;
-    for (int i=0; fs && i < fs->nfont; i++) {
-        FcPattern *font = fs->fonts[i]; // owned by fs
-        FcChar8 *s = font ? FcPatternFormat(font, (const FcChar8 *)"%{family[0]}") : nullptr;
-        if (s) {
-            std::string fontName(reinterpret_cast<char*>(s));
-            fonts.push_back(fontName);
-            FcStrFree(s);
-        }
-    }
-    if (fs) { FcFontSetDestroy(fs); } // also destroys the patterns it contains
-    if (os) { FcObjectSetDestroy(os); }
-    if (p) { FcPatternDestroy(p); }
-    if (noFC) { FcConfigDestroy(fc); }
-
-    // sort and return
-    fonts.sort();
-    fonts.erase(std::unique(fonts.begin(), fonts.end(), RichText::compare), fonts.end());
-    return fonts;
 }
 
 std::string RichText::readTextFile(const std::string &txt)
