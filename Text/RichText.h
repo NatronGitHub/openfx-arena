@@ -236,9 +236,11 @@ public:
     static void setFontWeightDescription(PangoFontDescription *description,
                                          int weight = RichTextFontWeightNormal);
 
-    /** @brief setup pango fontmap (freetype+fontconfig) */
-    static void setupFontmap(FcConfig *fc,
-                             PangoFontMap *map);
+    /** @brief a new layout for cr, on a FreeType+fontconfig fontmap of its own that uses fc (not
+        the thread's default fontmap, which lives as long as the thread and which the thread's
+        other users share); release it with g_object_unref() */
+    static PangoLayout* createLayout(cairo_t *cr,
+                                     FcConfig *fc);
 
     /** @brief render rich text to buffer */
     static RichTextRenderResult renderRichText(int width,

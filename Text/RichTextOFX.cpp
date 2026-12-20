@@ -172,7 +172,7 @@ RichTextPlugin::RichTextPlugin(OfxImageEffectHandle handle)
 
 RichTextPlugin::~RichTextPlugin()
 {
-    // the render threads' fontmaps hold their own reference, if any
+    // the fontmaps of the renders still running hold their own reference, if any
     if (_fc) {
         FcConfigDestroy(_fc);
     }

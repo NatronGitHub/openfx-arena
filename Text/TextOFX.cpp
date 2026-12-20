@@ -318,6 +318,7 @@ struct CairoFontOptionsDeleter { void operator()(cairo_font_options_t* p) const 
 struct PangoLayoutDeleter { void operator()(PangoLayout* p) const { g_object_unref(p); } };
 struct PangoAttrListDeleter { void operator()(PangoAttrList* p) const { pango_attr_list_unref(p); } };
 struct FcConfigDeleter { void operator()(FcConfig* p) const { FcConfigDestroy(p); } };
+struct PangoFontMapDeleter { void operator()(PangoFontMap* p) const { g_object_unref(p); } };
 
 static
 std::list<std::string> _genFonts(OFX::ChoiceParam *fontName, OFX::StringParam *fontOverride, FcConfig *fontConfig, bool properMenu, const std::string& fontNameDefault, const std::string& fontNameAltDefault)
@@ -410,24 +411,19 @@ std::list<std::string> _genFonts(OFX::ChoiceParam *fontName, OFX::StringParam *f
     return fonts;
 }
 
-// Make the calling thread's default pango fontmap a fontconfig/FreeType one that uses fcConfig.
-// The default fontmap is per-thread, so this does not affect other render threads.
-// pango_fc_font_map_set_config() takes its own reference on fcConfig (pango >= 1.42).
-static void
-setupFontmap(FcConfig *fcConfig)
+// A fontconfig/FreeType pango fontmap that uses fcConfig, for one render or one measurement
+// (pango_fc_font_map_set_config() takes its own reference on fcConfig, pango >= 1.42). Not the
+// thread's default fontmap, which lives as long as the thread (on Windows, the main thread's is
+// never released) and which the thread's other users share (librsvg's, in ReadSVG). NULL if
+// pango was built without FreeType support: makeLayout() then uses the default fontmap.
+static std::unique_ptr<PangoFontMap, PangoFontMapDeleter>
+makeFontmap(FcConfig *fcConfig)
 {
-    PangoFontMap* fontmap = pango_cairo_font_map_get_default(); // transfer none
-    if (pango_cairo_font_map_get_font_type((PangoCairoFontMap*)(fontmap)) != CAIRO_FONT_TYPE_FT) {
-        // e.g. CoreText on macOS, Win32 on Windows
-        PangoFontMap* ftFontmap = pango_cairo_font_map_new_for_font_type(CAIRO_FONT_TYPE_FT); // transfer full, may be NULL
-        if (!ftFontmap) {
-            return; // pango was built without FreeType support: keep the default fontmap
-        }
-        pango_cairo_font_map_set_default((PangoCairoFontMap*)(ftFontmap)); // takes its own reference
-        g_object_unref(ftFontmap);
-        fontmap = ftFontmap;
+    std::unique_ptr<PangoFontMap, PangoFontMapDeleter> fontmap( pango_cairo_font_map_new_for_font_type(CAIRO_FONT_TYPE_FT) );
+    if (fontmap) {
+        pango_fc_font_map_set_config( (PangoFcFontMap*)fontmap.get(), fcConfig );
     }
-    pango_fc_font_map_set_config((PangoFcFontMap*)fontmap, fcConfig);
+    return fontmap;
 }
 
 // What makeLayout() makes: v7 uses one layout in render() and getRegionOfDefinition(); v6 keeps
@@ -465,7 +461,7 @@ public:
 
     /** @brief a new layout for cr with the text params at time, at the render scale (autoSize:
         as in getRelativeFrame()); markup: out, the Markup param, or false if the text didn't parse */
-    std::unique_ptr<PangoLayout, PangoLayoutDeleter> makeLayout(cairo_t* cr, double time, bool autoSize, const OfxPointD& renderScale, LayoutUseEnum use, bool* markup);
+    std::unique_ptr<PangoLayout, PangoLayoutDeleter> makeLayout(cairo_t* cr, PangoFontMap* fontmap, double time, bool autoSize, const OfxPointD& renderScale, LayoutUseEnum use, bool* markup);
 
     /** @brief The frame that relative font sizes and positions refer to, in canonical coordinates. */
     OfxRectD getRelativeFrame(double time, bool autoSize) const;
@@ -735,7 +731,7 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
 
 TextFXPlugin::~TextFXPlugin()
 {
-    // the render threads' fontmaps hold their own reference, if any
+    // the fontmaps of the renders still running hold their own reference, if any
     if (_fcConfig) {
         FcConfigDestroy(_fcConfig);
     }
@@ -1200,7 +1196,7 @@ TextFXPlugin::checkRenderParams(double time, FcConfig* fcConfig)
 }
 
 std::unique_ptr<PangoLayout, PangoLayoutDeleter>
-TextFXPlugin::makeLayout(cairo_t* cr, double time, bool autoSize, const OfxPointD& renderScale, LayoutUseEnum use, bool* markup)
+TextFXPlugin::makeLayout(cairo_t* cr, PangoFontMap* fontmap, double time, bool autoSize, const OfxPointD& renderScale, LayoutUseEnum use, bool* markup)
 {
     int fontSize, style, stretch, weight, fontAA, subpixel, hintStyle, hintMetrics, letterSpace;
     std::string text, font, txt;
@@ -1240,8 +1236,17 @@ TextFXPlugin::makeLayout(cairo_t* cr, double time, bool autoSize, const OfxPoint
         size = (std::max)(1., std::floor(getFontSize(time, autoSize) * renderScale.x + 0.5));
     }
 
-    // the layout's context takes the transform and the font options of cr now
-    std::unique_ptr<PangoLayout, PangoLayoutDeleter> layoutOwner( pango_cairo_create_layout(cr) );
+    // the layout's context takes the transform and the font options of cr now, as
+    // pango_cairo_create_layout() does with the default fontmap
+    std::unique_ptr<PangoLayout, PangoLayoutDeleter> layoutOwner;
+    if (fontmap) {
+        PangoContext* const context = pango_font_map_create_context(fontmap);
+        pango_cairo_update_context(cr, context);
+        layoutOwner.reset( pango_layout_new(context) );
+        g_object_unref(context); // the layout holds its own reference
+    } else {
+        layoutOwner.reset( pango_cairo_create_layout(cr) );
+    }
     PangoLayout* const layout = layoutOwner.get();
 
     if (use != eLayoutV6RoD) {
@@ -1504,12 +1509,13 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
 
     cairo_status_t status;
 
+    std::unique_ptr<PangoFontMap, PangoFontMapDeleter> fontmap;
     {
         FcConfig* fcConfig = fcConfigRef();
         // released also when the check fails the render
         const std::unique_ptr<FcConfig, FcConfigDeleter> fcConfigOwner(fcConfig);
         checkRenderParams(args.time, fcConfig);
-        setupFontmap(fcConfig); // the fontmap holds its own reference
+        fontmap = makeFontmap(fcConfig); // the fontmap holds its own reference
     }
 
     // the owners release the handles, also when this throws; the raw pointers don't own them
@@ -1519,7 +1525,7 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
     cairo_t* const cr = crOwner.get();
 
     // v7: the layout that getRegionOfDefinition() measures
-    const std::unique_ptr<PangoLayout, PangoLayoutDeleter> layoutOwner = makeLayout(cr, args.time, autoSize, args.renderScale, _v7 ? eLayoutV7 : eLayoutV6Render, &markup);
+    const std::unique_ptr<PangoLayout, PangoLayoutDeleter> layoutOwner = makeLayout(cr, fontmap.get(), args.time, autoSize, args.renderScale, _v7 ? eLayoutV7 : eLayoutV6Render, &markup);
     PangoLayout* const layout = layoutOwner.get();
     if (xScale != 1.) {
         // After the layout is created: its context keeps the identity transform, so that it is
@@ -2144,12 +2150,10 @@ bool TextFXPlugin::getRegionOfDefinition(const OFX::RegionOfDefinitionArguments 
         double strokeWidth;
         strokeWidth_->getValueAtTime(args.time, strokeWidth);
 
+        std::unique_ptr<PangoFontMap, PangoFontMapDeleter> fontmap;
         {
-            FcConfig* fcConfig = fcConfigRef();
-            setupFontmap(fcConfig);
-            if (fcConfig) {
-                FcConfigDestroy(fcConfig); // the fontmap holds its own reference
-            }
+            const std::unique_ptr<FcConfig, FcConfigDeleter> fcConfig( fcConfigRef() );
+            fontmap = makeFontmap( fcConfig.get() ); // the fontmap holds its own reference
         }
 
         // This surface is only used to measure the layout, and its size does not affect
@@ -2160,7 +2164,7 @@ bool TextFXPlugin::getRegionOfDefinition(const OFX::RegionOfDefinitionArguments 
         // at render scale 1. v7: the layout that render() draws
         const OfxPointD renderScaleOne = {1., 1.};
         bool markup = false;
-        const std::unique_ptr<PangoLayout, PangoLayoutDeleter> layout = makeLayout(cr.get(), args.time, true, renderScaleOne, _v7 ? eLayoutV7 : eLayoutV6RoD, &markup);
+        const std::unique_ptr<PangoLayout, PangoLayoutDeleter> layout = makeLayout(cr.get(), fontmap.get(), args.time, true, renderScaleOne, _v7 ? eLayoutV7 : eLayoutV6RoD, &markup);
 
         if (_v7) {
             // the ink and logical rectangles: italic or overhanging glyphs go beyond the latter

@@ -592,20 +592,19 @@ void RichText::setFontWeightDescription(PangoFontDescription *description,
     }
 }
 
-void RichText::setupFontmap(FcConfig *fc,
-                            PangoFontMap *map)
+PangoLayout* RichText::createLayout(cairo_t *cr,
+                                    FcConfig *fc)
 {
-    if (!fc) { return; }
-    if (!map) { map = pango_cairo_font_map_get_default(); } // transfer none
-    if (pango_cairo_font_map_get_font_type((PangoCairoFontMap*)(map)) != CAIRO_FONT_TYPE_FT) {
-        // e.g. CoreText on macOS: replace the (per-thread) default by a FreeType fontmap
-        PangoFontMap *ftMap = pango_cairo_font_map_new_for_font_type(CAIRO_FONT_TYPE_FT); // transfer full, may be NULL
-        if (!ftMap) { return; } // pango built without FreeType support
-        pango_cairo_font_map_set_default((PangoCairoFontMap*)(ftMap)); // takes its own reference
-        g_object_unref(ftMap);
-        map = ftMap;
-    }
+    PangoFontMap *map = pango_cairo_font_map_new_for_font_type(CAIRO_FONT_TYPE_FT); // transfer full, may be NULL
+    if (!map) { return pango_cairo_create_layout(cr); } // pango built without FreeType support
     pango_fc_font_map_set_config((PangoFcFontMap*)map, fc); // takes its own reference on fc
+    // as pango_cairo_create_layout() does with the default fontmap
+    PangoContext *context = pango_font_map_create_context(map);
+    g_object_unref(map); // the context holds its own reference
+    pango_cairo_update_context(cr, context);
+    PangoLayout *layout = pango_layout_new(context);
+    g_object_unref(context); // the layout holds its own reference
+    return layout;
 }
 
 RichText::RichTextRenderResult RichText::renderRichText(int width,
@@ -632,14 +631,10 @@ RichText::RichTextRenderResult RichText::renderRichText(int width,
         return result;
     }
 
-    // setup font map
-    PangoFontMap *map = pango_cairo_font_map_get_default();
-    RichText::setupFontmap(fc, map);
-
     // setup surface and layout, released even if an exception is thrown
     const std::unique_ptr<cairo_surface_t, decltype(&cairo_surface_destroy)> surfaceOwner(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height), &cairo_surface_destroy);
     const std::unique_ptr<cairo_t, decltype(&cairo_destroy)> crOwner(cairo_create(surfaceOwner.get()), &cairo_destroy);
-    const std::unique_ptr<PangoLayout, decltype(&g_object_unref)> layoutOwner(pango_cairo_create_layout(crOwner.get()), &g_object_unref);
+    const std::unique_ptr<PangoLayout, decltype(&g_object_unref)> layoutOwner(RichText::createLayout(crOwner.get(), fc), &g_object_unref);
     cairo_surface_t *surface = surfaceOwner.get();
     cairo_t *cr = crOwner.get();
     PangoLayout *layout = layoutOwner.get();
@@ -740,10 +735,6 @@ RichText::RichTextRenderResult RichText::renderText(int width,
         return result;
     }
 
-    // setup font map
-    PangoFontMap *map = pango_cairo_font_map_get_default();
-    RichText::setupFontmap(fc, map);
-
     // setup surface and layout
     cairo_t *cr;
     cairo_status_t status;
@@ -753,7 +744,7 @@ RichText::RichTextRenderResult RichText::renderText(int width,
     PangoAttrList *alist;
     surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
     cr = cairo_create(surface);
-    layout = pango_cairo_create_layout(cr);
+    layout = RichText::createLayout(cr, fc);
     options = cairo_font_options_create();
     alist = pango_attr_list_new();
 
