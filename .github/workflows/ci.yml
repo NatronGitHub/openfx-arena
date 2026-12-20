@@ -38,19 +38,18 @@ on:
     # GITHUB_TOKEN, which starts no run)
     tags: ['*', '!natron_testing']
     # the files that no job of this workflow builds, reads or runs: the docs and licences, .gitignore,
-    # the maintainer tools (.github/tools), the weekly workflows (this one calls only platforms.yml),
-    # the OCL plug-ins (built only by the weekly extras build, extended.yml) and Magick's old ImageMagick
-    # build script and patches. Pull requests and merge groups have no paths-ignore: a run that a path
-    # filter skips reports no check at all, and a required check that is never reported blocks the merge
-    # (and the merge queue); the changes job's IGNORED, which must stay in sync with this list, skips
-    # their builds instead, which then report success
+    # the weekly workflows (this one calls only platforms.yml), the OCL plug-ins (built only by the
+    # weekly extras build, extended.yml) and Magick's old ImageMagick build script and patches. Pull
+    # requests and merge groups have no paths-ignore: a run that a path filter skips reports no check
+    # at all, and a required check that is never reported blocks the merge (and the merge queue); the
+    # changes job's IGNORED, which must stay in sync with this list, skips their builds instead, which
+    # then report success
     paths-ignore:
       - '**/*.md'
       - 'LICENSE'
       - 'COPYING'
       - 'gpl-header-c.txt'
       - '.gitignore'
-      - '.github/tools/**'
       - '.github/workflows/extended.yml'
       - '.github/workflows/natron-testing.yml'
       - '.github/workflows/natron_testing_linux.sh'
@@ -100,7 +99,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.merge_group.head_sha }}
-          IGNORED: '^(.*\.md|LICENSE|COPYING|gpl-header-c\.txt|\.gitignore|\.github/tools/.*|\.github/workflows/(extended\.yml|natron-testing\.yml|natron_testing_linux\.sh)|OCL/.*|Magick/magick\.sh|Magick/[^/]*\.diff)$'
+          IGNORED: '^(.*\.md|LICENSE|COPYING|gpl-header-c\.txt|\.gitignore|\.github/workflows/(extended\.yml|natron-testing\.yml|natron_testing_linux\.sh)|OCL/.*|Magick/magick\.sh|Magick/[^/]*\.diff)$'
         shell: bash -eo pipefail {0}
         run: |
           files="$RUNNER_TEMP/changed-files"

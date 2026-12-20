@@ -250,12 +250,17 @@ jobs:
       - name: Make the zip
         run: |
           cd install/OFX/Plugins
+          # x86_64 builds use -march=x86-64-v2 (CMakeLists.txt's OFX_X86_64_V2), as on Windows
+          v2=()
+          if [ "$(uname -m)" = x86_64 ]; then
+            v2=("It needs an x86-64 processor with SSE4.2 (x86-64-v2); to check: https://natron.readthedocs.io/en/rb-2.6/guide/getstarted-installation.html#checking-the-processor and https://en.wikipedia.org/wiki/X86-64#Microarchitecture_levels (Linux: grep -w sse4_2 /proc/cpuinfo).")
+          fi
           printf '%s\n' "Linux $(uname -m) testing build (Rocky Linux 9, Natron's SDK $SDK), not a release." \
             "openfx-arena $GITHUB_REF_NAME ($GITHUB_SHA), built by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             "Arena.ofx.bundle/Libraries has the libraries it needs, except the system libraries that Natron's packages never bundle (glibc, the GCC runtime, OpenGL, X11...)." \
             "Their licences are in Arena.ofx.bundle/Contents/Resources/Licenses (LIBRARIES.txt: the package of each library;" \
             "natron-sdk: Natron's component licence texts and the SDK's natron-sdk.txt, for the libraries of Natron's SDK)." \
-            > README.txt
+            "${v2[@]}" > README.txt
           zip -qry "$GITHUB_WORKSPACE/out/$NAME.zip" Arena.ofx.bundle README.txt
           ls -l "$GITHUB_WORKSPACE/out"
       - name: Upload the bundle

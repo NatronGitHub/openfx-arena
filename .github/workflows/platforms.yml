@@ -4,9 +4,9 @@ name: Platform builds
 # Xcode clang and Natron's macOS SDK), called by ci.yml (per push/PR, C++17) and
 # extended.yml (weekly in C++20, or on demand in C++17 or C++20). They build with CMake
 # (BUILD_TESTING: ctest loads the bundle). Linux and Windows compile through
-# ccache, whose directory is kept by actions/cache: saved only by pushes to master and by the
-# weekly runs (extended.yml, on master), the caches that pull requests and merge groups can restore,
-# and only when the run's key isn't saved yet (a re-run). macOS never runs on merge groups (the macos
+# ccache. Its directory is kept by actions/cache and saved only by pushes to master and the weekly
+# runs (extended.yml, on master), whose caches pull requests and merge groups can restore, and only
+# when the run's key isn't saved yet (not on a re-run). macOS never runs on merge groups (the macos
 # job's if:).
 
 on:
@@ -122,7 +122,7 @@ jobs:
         run: |
           # BUILD_TESTING: for the debug-only checks below
           cmake -S . -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON \
-            -DMAGICK_PKG_CONFIG=Magick++-7.Q16HDRI -DHALDCLUT="$EXTRAS" -DRICHTEXT="$EXTRAS"
+            -DMAGICK_PKG_CONFIG=Magick++-7.Q16HDRI -DHALDCLUT="$EXTRAS" -DRICHTEXT="$EXTRAS" -DOCL="$EXTRAS"
           cmake --build build-debug --parallel 4
       - name: Functional tests (ctest -L functional, hostDemo)
         id: ctest_functional
