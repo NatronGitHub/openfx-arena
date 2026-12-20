@@ -6,13 +6,15 @@ name: Natron testing bundles
 # Linux SDK in a rockylinux/rockylinux:9 container), Windows x86-64 (MSYS2 UCRT64 with Natron's
 # package repository) and macOS arm64 and x86_64 (Natron's macOS SDK in /opt/local).
 #
-# This workflow depends on these names and paths of Natron's, which it checks (a missing Linux SDK
-# skips that platform and architecture, with a notice; a missing or invalid macOS pin fails the run):
-# - Linux: the newest natron-sdk-linux-<arch>-<id>.tar.zst of the linux-sdk release
-#   (https://github.com/NatronGitHub/Natron/releases/tag/linux-sdk), unpacked to /opt/Natron-sdk,
-#   with natron-sdk-setup.sh, natron-sdk-env.sh, natron-sdk.txt and ImageMagick 7 Q32 HDRI in
-#   magick7; SYSTEM_LIBS_RE in tools/jenkins/build-Linux-installer.sh (the libraries left to the
-#   system);
+# This workflow depends on these names and paths of Natron's, which it checks (a missing or invalid
+# Linux or macOS pin fails the run):
+# - Linux: the SDK that RB-2.6's line of tools/sdk-pins.txt pins (SDK_BRANCH below), read by
+#   linux_sdk.sh pin, the asset <ID>.tar.zst of the linux-sdk release
+#   (https://github.com/NatronGitHub/Natron/releases/tag/linux-sdk), checked against its .sha256
+#   asset by sdk_release.sh download (the pin's SHA-256 is its image's digest), unpacked to
+#   /opt/Natron-sdk, with natron-sdk-setup.sh, natron-sdk-env.sh, natron-sdk.txt and ImageMagick 7
+#   Q32 HDRI in magick7; SYSTEM_LIBS_RE in tools/jenkins/build-Linux-installer.sh (the libraries
+#   left to the system);
 # - Windows: natron_package_repo-<version>.zip of the windows-mingw-package-repo release
 #   (https://github.com/NatronGitHub/Natron/releases/tag/windows-mingw-package-repo), at the
 #   version of tools/MINGW-packages/windows_pacman_repo_version.txt, installed by
@@ -29,16 +31,22 @@ name: Natron testing bundles
 # licence text, two copies of a library found by the lookup by name, a failed SPDX download,
 # several installed versions of a package).
 #
-# Natron's scripts and pins (sdk_release.sh, macos_sdk.sh, tools/sdk-pins.txt, install_natron_pacman_repo.sh with
-# tools/MINGW-packages/natron_repo_common.sh, tools/tart/provision.sh with
-# tools/jenkins/macos-release.sh, collect_bundled_licenses.sh with its lists, the reusable
-# weekly_key.yml that computes and records the build key and weekly_release.yml that publishes)
+# Natron's scripts and pins (sdk_release.sh, linux_sdk.sh with linux_sdk_hash.sh, macos_sdk.sh,
+# tools/sdk-pins.txt, install_natron_pacman_repo.sh with tools/MINGW-packages/natron_repo_common.sh,
+# tools/tart/provision.sh with tools/jenkins/macos-release.sh, collect_bundled_licenses.sh with
+# its lists, the reusable weekly_key.yml that computes and records the build key and
+# weekly_release.yml that publishes)
 # are used at one Natron (RB-2.6) commit, written in six places that are bumped together when
 # Natron changes one of the above: NATRON_CI below, the "uses:" lines and script_refs of the
 # key and publish jobs, and the NATRON_CI of platforms.yml's macOS job. SDK_BRANCH, the branch of
 # that commit, is set below and in platforms.yml's macOS job: change both when NATRON_CI moves to
 # another branch (tools/sdk-pins.txt has the lines of every maintained branch, so a stale
-# SDK_BRANCH doesn't fail, it builds with that branch's macOS SDKs).
+# SDK_BRANCH doesn't fail the pins: it builds with that branch's macOS SDKs, and its Linux SDKs
+# only if the linux-sdk release has their archives, which it keeps for RB-2.6's pins).
+# The SDK releases keep the archives that Natron's current tools/sdk-pins.txt or a v* tag pins, the
+# two newest per architecture and those under 30 days old: bump NATRON_CI when RB-2.6 changes its
+# SDK pins; otherwise, once the release has pruned the SDK that NATRON_CI pins, the weekly run fails
+# to download it.
 #
 # Weekly (Saturday 03:17 UTC, with extended.yml) and on demand, never on pull requests. No job is
 # pinned (NatronGitHub/Natron#2156): every job installs rolling packages (dnf in rockylinux:9,
@@ -61,17 +69,17 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # NatronGitHub/Natron (RB-2.6) commit of sdk_release.sh, macos_sdk.sh, tools/sdk-pins.txt (the macOS SDKs),
-  # install_natron_pacman_repo.sh (and the package repository version it pins),
-  # build-Linux-installer.sh's SYSTEM_LIBS_RE and collect_bundled_licenses.sh (with its
-  # tools/license lists); bump it with the "uses:" lines and script_refs of the key and publish
-  # jobs, and platforms.yml's macOS job. The licence lists stay at this commit while the SDKs
-  # and MSYS2 packages roll forward: a new bundled library without a licence file that Natron's
+  # NatronGitHub/Natron (RB-2.6) commit of sdk_release.sh, linux_sdk.sh, macos_sdk.sh,
+  # tools/sdk-pins.txt (the SDKs), install_natron_pacman_repo.sh (and the package repository
+  # version it pins), build-Linux-installer.sh's SYSTEM_LIBS_RE and collect_bundled_licenses.sh
+  # (with its tools/license lists); bump it with the "uses:" lines and script_refs of the key and
+  # publish jobs, and platforms.yml's macOS job. The licence lists stay at this commit while the
+  # MSYS2 packages roll forward: a new bundled library without a licence file that Natron's
   # bundled-libraries.txt doesn't list fails its leg until Natron lists it and this pin is bumped
   NATRON_CI: 6b5d127f2c4a2ba71fd087a40520823c80f462ba
-  # the Natron branch whose lines of tools/sdk-pins.txt ("<branch> macos-<arch> <ID> <SHA-256>")
-  # macos_sdk.sh pin reads; without it, the script derives the branch from this run's ref
-  # (master), through tools/jenkins/release-ref.sh, which isn't checked out
+  # the Natron branch whose lines of tools/sdk-pins.txt ("<branch> <platform>-<arch> <ID>
+  # <SHA-256>") linux_sdk.sh pin and macos_sdk.sh pin read; without it, the scripts derive the
+  # branch from this run's ref (master), through tools/jenkins/release-ref.sh (not checked out)
   SDK_BRANCH: RB-2.6
 
 jobs:
@@ -80,7 +88,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      # the matrix include lists of the linux and macos jobs: the architectures that have an SDK
+      # the matrix include lists of the linux and macos jobs: each architecture with its SDK
       linux: ${{ steps.sdk.outputs.linux }}
       macos: ${{ steps.sdk.outputs.macos }}
       build_id: ${{ steps.sdk.outputs.build_id }}
@@ -101,47 +109,35 @@ jobs:
           ref: ${{ env.NATRON_CI }}
           path: natron-ci
           persist-credentials: false
-          # sdk_release.sh; macos_sdk.sh (with its macos_sdk_definition.sh) and tools/sdk-pins.txt, for
-          # the macOS pins
+          # linux_sdk.sh (with linux_sdk_hash.sh), macos_sdk.sh (with macos_sdk_definition.sh) and
+          # tools/sdk-pins.txt, for the pins
           sparse-checkout: |
-            .github/workflows/sdk_release.sh
+            .github/workflows/linux_sdk.sh
+            .github/workflows/linux_sdk_hash.sh
             .github/workflows/macos_sdk.sh
             .github/workflows/macos_sdk_definition.sh
             tools/MINGW-packages/windows_pacman_repo_version.txt
             tools/sdk-pins.txt
           sparse-checkout-cone-mode: false
       - id: sdk
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          # sdk_release.sh find reports a failure to read the release (an API or token error too)
-          # as no archive: fail here first, so that an empty result below is a missing archive
-          gh release view linux-sdk -R NatronGitHub/Natron --json tagName > /dev/null
-          # the matrix include list of the jobs of $3 (<arch>=<runner>...): the architectures that
-          # have an SDK on release $1 (the newest complete <prefix $2><arch>- archive); the others
-          # are skipped, with a notice
-          include() {
-            local rel=$1 prefix=$2 os=$3 a arch runner id
-            shift 3
-            for a in "$@"; do
-              arch=${a%%=*} runner=${a#*=}
-              # ("<upload date> <ID>" lines, newest first)
-              id=$(natron-ci/.github/workflows/sdk_release.sh -R NatronGitHub/Natron find "$rel" "$prefix$arch-" | awk 'NR == 1 {print $2}')
-              echo "sdk.$os-$arch=${id:-none}" >> key.txt
-              if [ -n "$id" ]; then
-                jq -cn --arg arch "$arch" --arg runner "$runner" --arg sdk "$id" '$ARGS.named'
-              else
-                echo "::notice::no $prefix$arch- archive on NatronGitHub/Natron's $rel release: $os $arch is skipped" >> notices.txt
-              fi
-            done | jq -cs .
-          }
           echo "self=$GITHUB_SHA" > key.txt
           git ls-tree HEAD | awk '$2 == "commit" {print "submodule." $4 "=" $3}' >> key.txt
-          linux=$(include linux-sdk natron-sdk-linux- linux x86_64=ubuntu-24.04 aarch64=ubuntu-24.04-arm)
+          # Linux: the SDKs that the SDK_BRANCH lines of tools/sdk-pins.txt pin, "<ID> <image
+          # digest>", read by Natron's own parser, so that it follows the file format of NATRON_CI
+          # (any: no staleness check, the job of Natron's CI); a missing or invalid pin fails the
+          # run. The linux job checks the download against the archive's .sha256 asset
+          linux=$(for a in x86_64=ubuntu-24.04 aarch64=ubuntu-24.04-arm; do
+              arch=${a%%=*} runner=${a#*=}
+              pin=$(natron-ci/.github/workflows/linux_sdk.sh pin "$arch" any) ||
+                { echo "::error::no valid $SDK_BRANCH linux-$arch SDK pin in NatronGitHub/Natron's tools/sdk-pins.txt at $NATRON_CI" >&2; exit 1; }
+              read -r id _ <<< "$pin"
+              echo "sdk.linux-$arch=$id" >> key.txt
+              jq -cn --arg arch "$arch" --arg runner "$runner" --arg sdk "$id" '$ARGS.named'
+            done | jq -cs .)
           # macOS: the SDKs that the SDK_BRANCH lines of tools/sdk-pins.txt pin, "<ID> <SHA-256 of
-          # ID.tar.zst>", read by Natron's own parser, so that it follows the file format of
-          # NATRON_CI (any: no staleness check, which needs Natron's tools/MacPorts and is the job
-          # of Natron's CI); a missing or invalid pin fails the run. The macos job checks the
+          # ID.tar.zst>", read in the same way (any: the staleness check needs Natron's
+          # tools/MacPorts); a missing or invalid pin fails the run. The macos job checks the
           # download against the SHA-256
           macos=$(for a in arm64=macos-15 x86_64=macos-15-intel; do
               arch=${a%%=*} runner=${a#*=}
@@ -151,7 +147,6 @@ jobs:
               echo "sdk.macos-$arch=$id" >> key.txt
               jq -cn --arg arch "$arch" --arg runner "$runner" --arg sdk "$id" --arg sha256 "$sum" '$ARGS.named'
             done | jq -cs .)
-          [ ! -f notices.txt ] || cat notices.txt
           # Windows: the package repository that Natron's build pins (install_natron_pacman_repo.sh
           # fails if it isn't published)
           echo "sdk.windows-ucrt64=natron_package_repo-$(cat natron-ci/tools/MINGW-packages/windows_pacman_repo_version.txt)" >> key.txt
@@ -180,7 +175,6 @@ jobs:
 
   linux:
     needs: inputs
-    if: needs.inputs.outputs.linux != '[]'
     name: Linux ${{ matrix.arch }} (Rocky Linux 9, Natron SDK)
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
@@ -431,7 +425,6 @@ jobs:
 
   macos:
     needs: inputs
-    if: needs.inputs.outputs.macos != '[]'
     name: macOS ${{ matrix.arch }} (Natron macOS SDK, macOS 14.0)
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
