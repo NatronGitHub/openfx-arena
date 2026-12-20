@@ -225,14 +225,11 @@ pingImageFrames(const std::string& filename, std::vector<Magick::Image>* frames)
     struct ImageInfoDeleter {
         void operator()(MagickCore::ImageInfo* p) const { MagickCore::DestroyImageInfo(p); }
     };
-    struct ExceptionInfoDeleter {
-        void operator()(MagickCore::ExceptionInfo* p) const { MagickCore::DestroyExceptionInfo(p); }
-    };
     struct ImageListDeleter {
         void operator()(MagickCore::Image* p) const { MagickCore::DestroyImageList(p); }
     };
     std::unique_ptr<MagickCore::ImageInfo, ImageInfoDeleter> info(MagickCore::CloneImageInfo(nullptr));
-    std::unique_ptr<MagickCore::ExceptionInfo, ExceptionInfoDeleter> exception(MagickCore::AcquireExceptionInfo());
+    MagickExceptionInfoPtr exception(MagickCore::AcquireExceptionInfo());
     MagickCore::CopyMagickString(info->filename, filename.c_str(), sizeof(info->filename));
     std::unique_ptr<MagickCore::Image, ImageListDeleter> list(MagickCore::PingImage(info.get(), exception.get()));
     // each frame, taken off the list, is then owned by its Magick::Image

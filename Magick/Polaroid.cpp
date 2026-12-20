@@ -159,10 +159,7 @@ static void
 polaroidWithoutCaption(Magick::Image& image,
                        double angle)
 {
-    struct ExceptionInfoDeleter {
-        void operator()(MagickCore::ExceptionInfo* p) const { MagickCore::DestroyExceptionInfo(p); }
-    };
-    std::unique_ptr<MagickCore::ExceptionInfo, ExceptionInfoDeleter> exception(MagickCore::AcquireExceptionInfo());
+    MagickExceptionInfoPtr exception(MagickCore::AcquireExceptionInfo());
 #if MagickLibVersion >= 0x700
     MagickCore::Image* polaroid = MagickCore::PolaroidImage(image.constImage(), nullptr, nullptr, angle,
                                                             MagickCore::UndefinedInterpolatePixel, exception.get());
