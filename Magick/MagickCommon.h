@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <Magick++.h>
@@ -22,6 +23,13 @@ static_assert(sizeof(off_t) == 8, "build with -D_FILE_OFFSET_BITS=64, as ImageMa
 #include "ofxsMultiThread.h"
 #include "ofxsThreadSuite.h"
 #include "CascadeMenu.h" // cascadeOption, stripCascadePrefix
+
+// Destroys an ExceptionInfo of MagickCore::AcquireExceptionInfo(), as the deleter of a std::unique_ptr.
+struct MagickExceptionInfoDeleter
+{
+    void operator()(MagickCore::ExceptionInfo* p) const { MagickCore::DestroyExceptionInfo(p); }
+};
+using MagickExceptionInfoPtr = std::unique_ptr<MagickCore::ExceptionInfo, MagickExceptionInfoDeleter>;
 
 // The openmp param of the ImageMagick plug-ins: secret and ignored (#261, #266), kept so that old
 // projects load. Each plug-in defines its own kParamOpenMPDefault
@@ -317,9 +325,9 @@ magickFontForRender(OFX::ImageEffect& effect,
         font = defaultFont;
     }
     bool installed = false;
-    MagickCore::ExceptionInfo* exception = MagickCore::AcquireExceptionInfo();
+    MagickExceptionInfoPtr exception(MagickCore::AcquireExceptionInfo());
     std::size_t n = 0;
-    const MagickCore::TypeInfo** types = MagickCore::GetTypeInfoList("*", &n, exception);
+    const MagickCore::TypeInfo** types = MagickCore::GetTypeInfoList("*", &n, exception.get());
     for (std::size_t i = 0; types && (i < n) && !installed; ++i) {
         // as ImageMagick compares the names, regardless of case
         installed = types[i]->name && ( MagickCore::LocaleCompare( types[i]->name, font.c_str() ) == 0 );
@@ -327,7 +335,6 @@ magickFontForRender(OFX::ImageEffect& effect,
     if (types) {
         MagickCore::RelinquishMagickMemory( static_cast<void*>(types) );
     }
-    MagickCore::DestroyExceptionInfo(exception);
     OFX::ofxsRenderFailsUnless(effect, installed, ("Font family '" + font + "' is not installed").c_str());
 
     return font;

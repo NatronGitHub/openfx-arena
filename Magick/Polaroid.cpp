@@ -153,24 +153,18 @@ PolaroidPlugin::~PolaroidPlugin()
 // or blank one: it sizes the caption from text metrics that it never measured for an empty text
 // (uninitialised), usually with NegativeOrZeroImageSize. Call it without a caption.
 // ImageMagick 7 takes a NULL caption; ImageMagick 6 reads the image's Caption property, which this
-// image doesn't have. Without a caption, PolaroidImage() doesn't use the DrawInfo.
+// image doesn't have. PolaroidImage() reads the DrawInfo only to draw a caption (and CloneDrawInfo()
+// takes a NULL one), in ImageMagick 6 and 7 alike, so none is passed.
 static void
 polaroidWithoutCaption(Magick::Image& image,
                        double angle)
 {
-    struct DrawInfoDeleter {
-        void operator()(MagickCore::DrawInfo* p) const { MagickCore::DestroyDrawInfo(p); }
-    };
-    struct ExceptionInfoDeleter {
-        void operator()(MagickCore::ExceptionInfo* p) const { MagickCore::DestroyExceptionInfo(p); }
-    };
-    std::unique_ptr<MagickCore::DrawInfo, DrawInfoDeleter> drawInfo(MagickCore::AcquireDrawInfo());
-    std::unique_ptr<MagickCore::ExceptionInfo, ExceptionInfoDeleter> exception(MagickCore::AcquireExceptionInfo());
+    MagickExceptionInfoPtr exception(MagickCore::AcquireExceptionInfo());
 #if MagickLibVersion >= 0x700
-    MagickCore::Image* polaroid = MagickCore::PolaroidImage(image.constImage(), drawInfo.get(), nullptr, angle,
+    MagickCore::Image* polaroid = MagickCore::PolaroidImage(image.constImage(), nullptr, nullptr, angle,
                                                             MagickCore::UndefinedInterpolatePixel, exception.get());
 #else
-    MagickCore::Image* polaroid = MagickCore::PolaroidImage(image.constImage(), drawInfo.get(), angle, exception.get());
+    MagickCore::Image* polaroid = MagickCore::PolaroidImage(image.constImage(), nullptr, angle, exception.get());
 #endif
     // as Magick++ does: replaceImage() takes the result (a null one only on an error), and
     // throwException() throws the error or warning, if any

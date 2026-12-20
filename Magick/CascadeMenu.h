@@ -62,17 +62,17 @@ stripCascadePrefix(std::string& option)
 }
 
 // the name of option index of menu (an OFX::ChoiceParam; a template, so that this header needs no
-// OFX header): the option, without its "x/" prefix if the menu cascades (in Natron). index must be
-// an option of menu.
+// OFX header): the option, without its "x/" prefix if prefixed, i.e. if the options were built with
+// cascadeOption() (in Natron). index must be an option of menu.
 template<class ChoiceParam>
 std::string
 cascadeOptionName(const ChoiceParam& menu,
                   int index,
-                  bool cascading)
+                  bool prefixed)
 {
     std::string option;
     menu.getOption(index, option);
-    if (cascading) {
+    if (prefixed) {
         stripCascadePrefix(option);
     }
 
