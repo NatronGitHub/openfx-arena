@@ -30,6 +30,7 @@
 
 #include <climits>
 #include <cmath>
+#include <list>
 #include <algorithm>
 #include <memory>
 #include <mutex>

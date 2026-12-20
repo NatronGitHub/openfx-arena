@@ -18,7 +18,6 @@
 
 #include <string>
 #include <vector>
-#include <list>
 
 #include <pango/pangocairo.h>
 #include <pango/pangofc-fontmap.h>
@@ -33,74 +32,12 @@ public:
         RichTextAlignRight,
         RichTextAlignCenter
     };
-    enum RichTextVAligmnet
-    {
-        RichTextAlignTop,
-        RichTextAlignMiddle,
-        RichTextAlignBottom
-    };
     enum RichTextWrap
     {
         RichTextWrapNone,
         RichTextWrapWord,
         RichTextWrapChar,
         RichTextWrapWordChar
-    };
-    enum RichTextHintStyle
-    {
-        RichTextHintDefault,
-        RichTextHintNone,
-        RichTextHintSlight,
-        RichTextHintMedium,
-        RichTextHintFull
-    };
-    enum RichTextHintMetrics
-    {
-        RichTextHintMetricsDefault,
-        RichTextHintMetricsOn,
-        RichTextHintMetricsOff
-    };
-    enum RichTextFontAntialias
-    {
-        RichTextFontAntialiasDefault,
-        RichTextFontAntialiasNone,
-        RichTextFontAntialiasGray,
-        RichTextFontAntialiasSubpixel
-    };
-    enum RichTextFontSubpixel
-    {
-        RichTextFontSubpixelDefault,
-        RichTextFontSubpixelRGB,
-        RichTextFontSubpixelBGR,
-        RichTextFontSubpixelVRGB,
-        RichTextFontSubpixelVBGR
-    };
-    enum RichTextFontStretch
-    {
-        RichTextFontStretchUltraCondensed,
-        RichTextFontStretchExtraCondensed,
-        RichTextFontStretchCondensed,
-        RichTextFontStretchSemiCondensed,
-        RichTextFontStretchNormal,
-        RichTextFontStretchSemiExpanded,
-        RichTextFontStretchExpanded,
-        RichTextFontStretchExtraExpanded,
-        RichTextFontStretchUltraExpanded
-    };
-    enum RichTextFontWeight
-    {
-        RichTextFontWeightThin,
-        RichTextFontWeightUltraLight,
-        RichTextFontWeightLight,
-        RichTextFontWeightSemiLight,
-        RichTextFontWeightBook,
-        RichTextFontWeightNormal,
-        RichTextFontWeightMedium,
-        RichTextFontWeightSemiBold,
-        RichTextFontWeightBold,
-        RichTextFontWeightUltraBold,
-        RichTextFontWeightHeavy,
-        RichTextFontWeightUltraHeavy
     };
     struct RichTextRenderResult
     {
@@ -116,31 +53,6 @@ public:
         double start;
         double end;
         std::string str;
-    };
-    struct RichTextColor
-    {
-        double r;
-        double g;
-        double b;
-        double a;
-    };
-    struct RichTextStyle
-    {
-        int wrap;
-        int align;
-        int valign;
-        bool justify;
-        int stretch;
-        int weight;
-        int hint;
-        int metrics;
-        int aa;
-        int subpixel;
-        int letterSpace;
-        double strokeWidth;
-        RichTextColor textColor;
-        RichTextColor strokeColor;
-        RichTextColor backgroundColor;
     };
 
     /** @brief extract string from start to end */
@@ -184,9 +96,6 @@ public:
     /** @brief is string legacy Natron "rich text" html? */
     static bool isNatronLegacyRichText(const std::string &str);
 
-    /** @brief is string valid Pango markup? */
-    static bool isMarkup(const std::string &str);
-
     /** @brief convert html to pango markup */
     static const std::string convertHtmlToMarkup(const std::string &str,
                                                  double renderScale = 0.0);
@@ -212,30 +121,6 @@ public:
     static void setLayoutWidth(PangoLayout *layout,
                                int width);
 
-    /** @brief set font hint style */
-    static void setFontHintStyleOption(cairo_font_options_t *options,
-                                       int hint = RichTextHintDefault);
-
-    /** @brief set font hint metrics */
-    static void setFontHintMetricsOption(cairo_font_options_t *options,
-                                         int metric = RichTextHintMetricsDefault);
-
-    /** @brief set font antialias */
-    static void setFontAntialiasOption(cairo_font_options_t *options,
-                                       int antialias = RichTextFontAntialiasDefault);
-
-    /** @brief set font subpixel order */
-    static void setFontSubpixelOption(cairo_font_options_t *options,
-                                      int subpixel = RichTextFontSubpixelDefault);
-
-    /** @brief set font stretch */
-    static void setFontStretchDescription(PangoFontDescription *description,
-                                          int stretch = RichTextFontStretchNormal);
-
-    /** @brief set font weight */
-    static void setFontWeightDescription(PangoFontDescription *description,
-                                         int weight = RichTextFontWeightNormal);
-
     /** @brief a new layout for cr, on a FreeType+fontconfig fontmap of its own that uses fc (not
         the thread's default fontmap, which lives as long as the thread and which the thread's
         other users share); release it with g_object_unref() */
@@ -255,32 +140,8 @@ public:
                                                bool flip = false,
                                                bool noBuffer = false);
 
-    /** @brief render text to buffer */
-    static RichTextRenderResult renderText(int width,
-                                           int height,
-                                           FcConfig *fc,
-                                           const std::string &txt,
-                                           const std::string &font,
-                                           RichTextStyle style,
-                                           double x,
-                                           double y,
-                                           double scX,
-                                           double scY,
-                                           double skX,
-                                           double skY,
-                                           double rX,
-                                           double rY,
-                                           double rotate,
-                                           bool flip = false,
-                                           bool noBuffer = false);
-
     /** @brief parse SRT subtitle file */
     static std::vector<RichTextSubtitle> parseSRT(const std::string &filename);
-
-    /** @brief generate font family list */
-    static std::list<std::string> getFontFamilyList(FcConfig *fc,
-                                                    const std::string &extra = std::string(),
-                                                    bool extraisDir = false);
 
     /** @brief read text from file */
     static std::string readTextFile(const std::string &txt);
