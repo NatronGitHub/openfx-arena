@@ -908,6 +908,17 @@ elseif(NOT _pmsg STREQUAL "")
 else()
   message("ok   readpsd_edit_clears")
 endif()
+# ... and a valid layer picked after the invalid one clears it (the layer branch of changedParam())
+render_report(readpsd_edit_clears_layer ${_psdlayer} -s layer=1)
+if(NOT "${_r}" STREQUAL "0")
+  message("FAIL readpsd_edit_clears_layer: hostDemo failed (${_r})\n${_log}")
+  math(EXPR _failed "${_failed} + 1")
+elseif(NOT _pmsg STREQUAL "")
+  message("FAIL readpsd_edit_clears_layer: the pick of a valid layer left the message \"${_pmsg}\"")
+  math(EXPR _failed "${_failed} + 1")
+else()
+  message("ok   readpsd_edit_clears_layer")
+endif()
 
 # ReadPSD's ICC menus list the profiles by their description, in UTF-8: lcms's ASCII description
 # cut each character to one byte, so that a profile described "Écran" was listed as the invalid

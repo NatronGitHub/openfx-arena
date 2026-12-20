@@ -1163,8 +1163,9 @@ void ReadPSDPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std
         if (paramName == icc.menu->getName()) {
             // a pick sets the name, but not a pick of the extra option of a missing name, which is not
             // a profile name; nor the plug-in's own change, from _setupChoice(), which keeps a name that
-            // this machine doesn't have (#342)
-            if (args.reason != OFX::eChangePluginEdit) {
+            // this machine doesn't have (#342); nor a time change on an animated menu, where the name,
+            // which animates too, already has its keys and the message is the render's
+            if (args.reason == OFX::eChangeUserEdit) {
                 int index = 0;
                 icc.menu->getValueAtTime(args.time, index);
                 if (index >= 0 && index < icc.nOptions) {
@@ -1194,6 +1195,9 @@ void ReadPSDPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std
         }
     }
     if (paramName == kParamImageLayer) {
+        if (args.reason == OFX::eChangeTime) {
+            return; // (an animated layer: the render reports a layer past the file's)
+        }
         // the file stays loaded when a choice past the last layer is picked: report it, or clear it
         std::vector<Magick::Image> frames;
         getFrames(&frames);
