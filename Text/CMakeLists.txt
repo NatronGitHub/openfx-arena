@@ -80,7 +80,7 @@ add_ofx_plugin(Text INFO_PLIST Info.plist SOURCES ${_sources})
 supportext_add_sources(Text COMPONENTS TRANSFORM_INTERACT FILEOPEN)
 target_include_directories(Text PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${_arena}/Magick") # PackedImage.h
+    "${_arena}/Magick") # PackedImage.h, CascadeMenu.h
 target_link_libraries(Text PRIVATE openfx::Support PkgConfig::FONTCONFIG PkgConfig::PANGO)
 # warnings in Debug builds, as the root CMakeLists.txt
 target_compile_options(Text PRIVATE "$<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-Wall;-Wextra>")
