@@ -1782,7 +1782,7 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
         PangoLayoutIter* const iter = pango_layout_get_iter(layout);
         do {
             PangoLayoutRun* const run = pango_layout_iter_get_run_readonly(iter);
-            cairo_scaled_font_t* const font = (run && run->item->analysis.font) ? pango_cairo_font_get_scaled_font( PANGO_CAIRO_FONT(run->item->analysis.font) ) : NULL;
+            cairo_scaled_font_t* const font = (run && run->item->analysis.font) ? pango_cairo_font_get_scaled_font( PANGO_CAIRO_FONT(run->item->analysis.font) ) : nullptr;
             if (font) {
                 cairo_matrix_t f;
                 cairo_scaled_font_get_font_matrix(font, &f);
@@ -1887,7 +1887,7 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
                 moveToLayoutOrigin();
             }
 
-            layoutPath(NULL);
+            layoutPath(nullptr);
             if (_v7 && autoSize) {
                 // within the margin, at any render scale
                 cairo_set_line_width( cr, autoSizeMargin * (std::min)(args.renderScale.x, args.renderScale.y) );
@@ -1940,7 +1940,7 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
                 } else {
                     // the outlines, filled with the Color: the colours, underlines and strikethroughs of a
                     // markup are not drawn at that size
-                    layoutPath(NULL);
+                    layoutPath(nullptr);
                     cairo_fill(cr);
                 }
             }
