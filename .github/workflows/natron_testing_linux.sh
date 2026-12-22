@@ -11,7 +11,8 @@
 # (SYSTEM_LIBS_RE, read from the single-quoted SYSTEM_LIBS_RE='...' line of the checkout's
 # tools/jenkins/build-Linux-installer.sh: glibc, the GCC runtime, OpenGL, the desktop
 # libraries...), as Natron's installPlugin does, and Contents/Resources/Licenses their licences
-# (the checkout's collect_bundled_licenses.sh, strict) and Arena's.
+# (the checkout's collect_bundled_licenses.sh, strict) and Arena's; no LGPL library may be linked
+# statically (the checkout's check-static-lgpl.sh, run before stripping).
 # openfx's linuxCheckBundle.sh then checks it strictly (every other library bundled, rpaths, EL9
 # symbol versions).
 set -euo pipefail
@@ -80,6 +81,9 @@ licdir=$bundle/Contents/Resources/Licenses
 mkdir -p "$licdir/openfx-arena"
 cp COPYING "$licdir/openfx-arena/"
 chmod 755 "$bundle"/Libraries/*
+# no LGPL library linked statically (Natron's check-static-lgpl.sh, as its installers run it):
+# before stripping, while the binaries still have their symbol tables
+bash "$natron/tools/license/check-static-lgpl.sh" "$bundle"
 strip -s "$bundle"/Libraries/*
 # shellcheck disable=SC2016 # $ORIGIN is for the dynamic loader
 for f in "$bundle"/Libraries/*; do patchelf --set-rpath '$ORIGIN' "$f"; done
