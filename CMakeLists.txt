@@ -824,6 +824,15 @@ endif()
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/reader_window.cmake")
                 set_tests_properties(${_name} PROPERTIES LABELS ${_kind})
             endforeach()
+            # the readers' colorspace guess with a config that has no "sRGB", as Natron 2.6's
+            # (tests/regression/readersrgb/cases.cmake)
+            add_test(NAME regression_reader_srgb COMMAND "${CMAKE_COMMAND}"
+                -DREADER_WINDOW=$<TARGET_FILE:reader_window> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR} -DREADPDF=${_readpdf}
+                -DSAMPLES=${_samples} -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config-srgb-d65.ocio
+                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/reader-srgb
+                -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/readersrgb/cases.cmake
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/reader_window.cmake")
+            set_tests_properties(regression_reader_srgb PROPERTIES LABELS regression)
 
             # the readers on malformed and missing files (tests/common/reader_malformed.cmake, #128, #129): each
             # must fail cleanly, with an error and its message, without crashing
