@@ -31,11 +31,27 @@ name: Natron testing bundles
 # licence text, two copies of a library found by the lookup by name, a failed SPDX download,
 # several installed versions of a package).
 #
+# The corresponding source of every bundle (NatronGitHub/Natron#2664, as Natron's
+# sdk-source-mirror.rst says for the plug-in repositories' bundles): Natron's
+# tools/license/check-static-lgpl.sh first checks that no LGPL library is linked statically into the
+# bundle (before stripping), then tools/license/source-archive.sh collect -i openfx-arena-<commit>
+# writes SOURCES.txt, which says where the source of everything in the bundle is (on SourceForge,
+# under Third_Party/Sources/openfx-arena-<commit>/), and sources/, the list of those sources,
+# both at the root of the zip; SOURCES.txt is also published next to the zip, as
+# <build>.SOURCES.txt. On Linux, the manifest is the SDK's own list (the linux-sdk release's
+# <ID>.sources.tar.xz asset, -K), which has every library that the bundle takes from the SDK; on
+# macOS and Windows, the MacPorts ports and MSYS2 packages that own the bundled libraries, and the
+# port or package of the ImageMagick that Arena.ofx links statically (through one file of it); a
+# bundled library that no port or package owns fails the job there (SOURCE_ARCHIVE_STRICT). The
+# maintainer uploads the sources with source-archive.sh stage, from the published bundles.
+#
 # Natron's scripts and pins (sdk_release.sh, linux_sdk.sh with linux_sdk_hash.sh, macos_sdk.sh,
-# tools/sdk-pins.txt, install_natron_pacman_repo.sh with tools/MINGW-packages/natron_repo_common.sh,
-# tools/tart/provision.sh with tools/jenkins/macos-release.sh, collect_bundled_licenses.sh with
-# its lists, the reusable weekly_key.yml that computes and records the build key and
-# weekly_release.yml that publishes)
+# tools/sdk-pins.txt, the linux-sdk release's <ID>.sources.tar.xz,
+# install_natron_pacman_repo.sh with tools/MINGW-packages (natron_repo_common.sh, and the
+# PKGBUILDs that source-archive.sh reads), tools/tart/provision.sh with
+# tools/jenkins/macos-release.sh, collect_bundled_licenses.sh with its lists,
+# check-static-lgpl.sh and source-archive.sh, the reusable weekly_key.yml that computes and records
+# the build key and weekly_release.yml that publishes)
 # are used at one Natron (RB-2.6) commit, written in six places that are bumped together when
 # Natron changes one of the above: NATRON_CI below, the "uses:" lines and script_refs of the
 # key and publish jobs, and the NATRON_CI of platforms.yml's macOS job. SDK_BRANCH, the branch of
@@ -71,12 +87,13 @@ concurrency:
 env:
   # NatronGitHub/Natron (RB-2.6) commit of sdk_release.sh, linux_sdk.sh, macos_sdk.sh,
   # tools/sdk-pins.txt (the SDKs), install_natron_pacman_repo.sh (and the package repository
-  # version it pins), build-Linux-installer.sh's SYSTEM_LIBS_RE and collect_bundled_licenses.sh
-  # (with its tools/license lists); bump it with the "uses:" lines and script_refs of the key and
-  # publish jobs, and platforms.yml's macOS job. The licence lists stay at this commit while the
-  # MSYS2 packages roll forward: a new bundled library without a licence file that Natron's
-  # bundled-libraries.txt doesn't list fails its leg until Natron lists it and this pin is bumped
-  NATRON_CI: 6b5d127f2c4a2ba71fd087a40520823c80f462ba
+  # version it pins), build-Linux-installer.sh's SYSTEM_LIBS_RE, collect_bundled_licenses.sh
+  # (with its tools/license lists), check-static-lgpl.sh and source-archive.sh; bump it with the
+  # "uses:" lines and script_refs of the key and publish jobs, and platforms.yml's macOS job. The
+  # licence lists stay at this commit while the MSYS2 packages roll forward: a new bundled library
+  # without a licence file that Natron's bundled-libraries.txt doesn't list fails its leg until
+  # Natron lists it and this pin is bumped
+  NATRON_CI: ffb5a262c0e6dcf907699a9b11c6b226fc214245
   # the Natron branch whose lines of tools/sdk-pins.txt ("<branch> <platform>-<arch> <ID>
   # <SHA-256>") linux_sdk.sh pin and macos_sdk.sh pin read; without it, the scripts derive the
   # branch from this run's ref (master), through tools/jenkins/release-ref.sh (not checked out)
@@ -163,9 +180,9 @@ jobs:
     needs: inputs
     # read-only: the build key, recorded as the weekly-key artifact on every run. Its unchanged
     # output is not used: every job here is rolling (see above), so no weekly run is skipped
-    uses: NatronGitHub/Natron/.github/workflows/weekly_key.yml@6b5d127f2c4a2ba71fd087a40520823c80f462ba
+    uses: NatronGitHub/Natron/.github/workflows/weekly_key.yml@ffb5a262c0e6dcf907699a9b11c6b226fc214245
     with:
-      script_ref: 6b5d127f2c4a2ba71fd087a40520823c80f462ba
+      script_ref: ffb5a262c0e6dcf907699a9b11c6b226fc214245
       tag: natron_testing
       # the same as the publish job's
       pattern: >-
@@ -206,6 +223,8 @@ jobs:
             tools/jenkins/build-Linux-installer.sh
             tools/license/bundled-libraries.txt
             tools/license/components
+            tools/license/check-static-lgpl.sh
+            tools/license/source-archive.sh
           sparse-checkout-cone-mode: false
       - name: Download the SDK
         env:
@@ -213,6 +232,11 @@ jobs:
         run: |
           echo "SDK: $SDK" | tee -a "$GITHUB_STEP_SUMMARY"
           natron-ci/.github/workflows/sdk_release.sh -R NatronGitHub/Natron download linux-sdk "$SDK.tar.zst" "$RUNNER_TEMP/sdk"
+          # the list of the SDK's sources (its "collect -S" output), for the bundle's SOURCES.txt
+          # (in a directory of its own: download empties the directory first)
+          natron-ci/.github/workflows/sdk_release.sh -R NatronGitHub/Natron download linux-sdk "$SDK.sources.tar.xz" "$RUNNER_TEMP/sdk-sources-dl"
+          mkdir "$RUNNER_TEMP/sdk-sources"
+          tar -xJf "$RUNNER_TEMP/sdk-sources-dl/$SDK.sources.tar.xz" -C "$RUNNER_TEMP/sdk-sources"
           mkdir "$RUNNER_TEMP/sdk/root"
           zstd -dc "$RUNNER_TEMP/sdk/$SDK.tar.zst" | tar -xf - -C "$RUNNER_TEMP/sdk/root"
           rm "$RUNNER_TEMP/sdk/$SDK.tar.zst"
@@ -254,8 +278,15 @@ jobs:
             "Arena.ofx.bundle/Libraries has the libraries it needs, except the system libraries that Natron's packages never bundle (glibc, the GCC runtime, OpenGL, X11...)." \
             "Their licences are in Arena.ofx.bundle/Contents/Resources/Licenses (LIBRARIES.txt: the package of each library;" \
             "natron-sdk: Natron's component licence texts and the SDK's natron-sdk.txt, for the libraries of Natron's SDK)." \
+            "SOURCES.txt says where the source code of everything in the bundle is." \
             "${v2[@]}" > README.txt
-          zip -qry "$GITHUB_WORKSPACE/out/$NAME.zip" Arena.ofx.bundle README.txt
+          # SOURCES.txt and sources/ (Natron's source-archive.sh, see the top of this file): the SDK's
+          # own list of sources (-K)
+          bash "$GITHUB_WORKSPACE/natron-ci/tools/license/source-archive.sh" collect -p linux -a "$(uname -m)" \
+            -n "$GITHUB_WORKSPACE/natron-ci" -c "$NATRON_CI" -i "openfx-arena-$GITHUB_SHA" -K "$RUNNER_TEMP/sdk-sources" \
+            -o sources -s SOURCES.txt
+          zip -qry "$GITHUB_WORKSPACE/out/$NAME.zip" Arena.ofx.bundle README.txt SOURCES.txt sources
+          cp SOURCES.txt "$GITHUB_WORKSPACE/out/$NAME.SOURCES.txt"
           ls -l "$GITHUB_WORKSPACE/out"
       - name: Upload the bundle
         uses: actions/upload-artifact@v7
@@ -299,10 +330,11 @@ jobs:
           sparse-checkout: |
             .github/workflows/install_natron_pacman_repo.sh
             .github/workflows/collect_bundled_licenses.sh
-            tools/MINGW-packages/natron_repo_common.sh
-            tools/MINGW-packages/windows_pacman_repo_version.txt
+            tools/MINGW-packages/
             tools/license/bundled-libraries.txt
             tools/license/components
+            tools/license/check-static-lgpl.sh
+            tools/license/source-archive.sh
           sparse-checkout-cone-mode: false
       - uses: msys2/setup-msys2@v2
         with:
@@ -366,6 +398,9 @@ jobs:
             cp "$(cygpath -u "$d")" "$bindir/"
             echo "$(basename "$d") $(cygpath -u "$d")" >> sources.txt
           done
+          # no LGPL library linked statically (Natron's check-static-lgpl.sh, as its installers run
+          # it): before stripping, while the binaries still have their symbol tables
+          bash natron-ci/tools/license/check-static-lgpl.sh "$bindir"
           strip -s "$bindir"/*.dll "$bindir/Arena.ofx"
           { echo '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             echo '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">'
@@ -382,6 +417,13 @@ jobs:
           licdir=$CMAKE_BUNDLE/Contents/Resources/Licenses
           mkdir -p "$licdir/openfx-arena"
           cp COPYING "$licdir/openfx-arena/"
+          # MSYS2's Cairo and mpg123 packages have licence files, so the script doesn't add Natron's
+          # texts of their components; but the bundle conveys these LGPL-2.1-only libraries under the
+          # GPL 3.0, as the Linux and macOS bundles say, which lets SOURCES.txt point to SourceForge
+          # (Natron's sdk-source-mirror.rst): add Natron's components/README.md and the GPL 3.0 text
+          mkdir -p "$licdir/natron-components"
+          cp natron-ci/tools/license/components/README.md natron-ci/tools/license/components/LICENSE-GPL-3.0.txt \
+            "$licdir/natron-components/"
       - name: Verify that the bundle loads with only the bundle and System32 on PATH
         run: |
           set -eo pipefail
@@ -401,15 +443,36 @@ jobs:
         run: |
           set -eo pipefail
           out=$PWD/out
+          ws=$PWD
           repo=natron_package_repo-$(cat natron-ci/tools/MINGW-packages/windows_pacman_repo_version.txt)
           cd install/OFX/Plugins
           printf '%s\r\n' "Windows x86-64 testing build (MSYS2 UCRT64, Natron's package repository $repo), not a release." \
             "openfx-arena $GITHUB_REF_NAME ($GITHUB_SHA), built by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             "Arena.ofx.bundle/Contents/Win64 has the DLLs it needs, listed in the manifest of Arena.ofx." \
             "Their licences are in Arena.ofx.bundle/Contents/Resources/Licenses (LIBRARIES.txt: the package of each DLL)." \
+            "SOURCES.txt says where the source code of everything in the bundle is." \
             "It needs an x86-64 processor with SSE4.2 (x86-64-v2); to check: https://natron.readthedocs.io/en/rb-2.6/guide/getstarted-installation.html#checking-the-processor and https://en.wikipedia.org/wiki/X86-64#Microarchitecture_levels (Windows 11: Sysinternals Coreinfo; Windows 10: CPU-Z)." \
             > README.txt
-          zip -qr "$out/$NAME.zip" Arena.ofx.bundle README.txt
+          # SOURCES.txt and sources/ (Natron's source-archive.sh, see the top of this file): the MSYS2
+          # packages, Natron's among them, that own the bundled DLLs, and Natron's ImageMagick package,
+          # which Arena.ofx links statically: a copy of its magick program, alone in a directory
+          # (collect takes directories, and maps a file to its package by name), so that collect lists
+          # it as it lists the package of a bundled DLL
+          im_pkg=$MINGW_PACKAGE_PREFIX-natron_imagemagick
+          im_files=$(pacman -Qlq "$im_pkg")
+          im_file=$(sed -n '/\/bin\/magick\.exe$/{p;q;}' <<< "$im_files")
+          [ -f "$im_file" ] || { echo "::error::no magick program of $im_pkg"; exit 1; }
+          echo "ImageMagick: $im_pkg, through $im_file"
+          im_dir=$(mktemp -d)
+          cp "$im_file" "$im_dir/"
+          SOURCE_ARCHIVE_STRICT=1 bash "$ws/natron-ci/tools/license/source-archive.sh" collect -p windows -a "$MSYSTEM_CARCH" \
+            -n "$ws/natron-ci" -c "$NATRON_CI" -i "openfx-arena-$GITHUB_SHA" \
+            -o sources -s SOURCES.txt Arena.ofx.bundle "$im_dir"
+          rm -rf "$im_dir"
+          awk -F'\t' -v p="$im_pkg" '$1 == "package" && $2 == p { f = 1 } END { exit !f }' sources/SOURCES-MANIFEST.txt ||
+            { echo "::error::sources/SOURCES-MANIFEST.txt lacks $im_pkg"; exit 1; }
+          zip -qr "$out/$NAME.zip" Arena.ofx.bundle README.txt SOURCES.txt sources
+          cp SOURCES.txt "$out/$NAME.SOURCES.txt"
           ls -l "$out"
       - name: Upload the bundle
         uses: actions/upload-artifact@v7
@@ -470,6 +533,8 @@ jobs:
             tools/jenkins/macos-release.sh
             tools/license/bundled-libraries.txt
             tools/license/components
+            tools/license/check-static-lgpl.sh
+            tools/license/source-archive.sh
           sparse-checkout-cone-mode: false
       - name: Download the SDK and restore it into /opt/local (macos_sdk.sh)
         env:
@@ -534,6 +599,8 @@ jobs:
           licdir=$CMAKE_BUNDLE/Contents/Resources/Licenses
           mkdir -p "$licdir/openfx-arena"
           cp COPYING "$licdir/openfx-arena/"
+          # no LGPL library linked statically (Natron's check-static-lgpl.sh, as its installers run it)
+          bash natron-ci/tools/license/check-static-lgpl.sh "$CMAKE_BUNDLE"
           # sealed again with the licences, as ofx_deploy_bundle() does
           codesign -f -s - "$CMAKE_BUNDLE"
           codesign --verify --strict "$CMAKE_BUNDLE"
@@ -551,12 +618,33 @@ jobs:
       - name: Make the zip
         run: |
           out=$PWD/out
+          ws=$PWD
           cd install/OFX/Plugins
           printf '%s\n' "macOS $(uname -m) testing build (macOS 14.0 and later, Natron's SDK $SDK), not a release." \
             "openfx-arena $GITHUB_REF_NAME ($GITHUB_SHA), built by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             "Arena.ofx.bundle has the MacPorts libraries it needs, OpenMP runtime (libomp) included, and their licences in Contents/Resources/Licenses." \
+            "SOURCES.txt says where the source code of everything in the bundle is." \
             > README.txt
-          zip -qry "$out/$NAME.zip" Arena.ofx.bundle README.txt
+          # SOURCES.txt and sources/ (Natron's source-archive.sh, see the top of this file): the
+          # MacPorts ports that own the bundled libraries, with their Portfiles, and the ImageMagick7
+          # port, which Arena.ofx links statically: a copy of its magick program, alone in a directory
+          # (collect takes directories, and maps a file to its port by name), so that collect lists it
+          # as it lists the port of a bundled library
+          export PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
+          im_files=$(port -q contents ImageMagick7)
+          im_file=$(sed -n 's/^ *//; /\/bin\/magick$/{p;q;}' <<< "$im_files")
+          [ -f "$im_file" ] || { echo "::error::no magick program of the ImageMagick7 port"; exit 1; }
+          echo "ImageMagick: the ImageMagick7 port, through $im_file"
+          im_dir=$(mktemp -d)
+          cp -p "$im_file" "$im_dir/"
+          SOURCE_ARCHIVE_STRICT=1 bash "$ws/natron-ci/tools/license/source-archive.sh" collect -p macos -a "$(uname -m)" \
+            -n "$ws/natron-ci" -c "$NATRON_CI" -i "openfx-arena-$GITHUB_SHA" \
+            -o sources -s SOURCES.txt Arena.ofx.bundle/Contents "$im_dir"
+          rm -rf "$im_dir"
+          awk -F'\t' '$1 == "port" && $2 == "ImageMagick7" { f = 1 } END { exit !f }' sources/SOURCES-MANIFEST.txt ||
+            { echo "::error::sources/SOURCES-MANIFEST.txt lacks the ImageMagick7 port"; exit 1; }
+          zip -qry "$out/$NAME.zip" Arena.ofx.bundle README.txt SOURCES.txt sources
+          cp SOURCES.txt "$out/$NAME.SOURCES.txt"
           ls -l "$out"
       - name: Upload the bundle
         uses: actions/upload-artifact@v7
@@ -580,11 +668,11 @@ jobs:
     # master only; the bundles whose tests passed (a job that failed or was skipped uploaded
     # nothing, and its assets on natron_testing stay as they are)
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.inputs.result == 'success' && needs.key.result == 'success' }}
-    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@6b5d127f2c4a2ba71fd087a40520823c80f462ba
+    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@ffb5a262c0e6dcf907699a9b11c6b226fc214245
     permissions:
       contents: write
     with:
-      script_ref: 6b5d127f2c4a2ba71fd087a40520823c80f462ba
+      script_ref: ffb5a262c0e6dcf907699a9b11c6b226fc214245
       tag: natron_testing
       pattern: >-
         openfx-arena-master-Linux-x86_64- openfx-arena-master-Linux-aarch64- openfx-arena-master-Windows-x86_64-
