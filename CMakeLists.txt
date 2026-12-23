@@ -824,15 +824,22 @@ endif()
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/reader_window.cmake")
                 set_tests_properties(${_name} PROPERTIES LABELS ${_kind})
             endforeach()
-            # the readers' colorspace guess with a config that has no "sRGB", as Natron 2.6's
+            # the readers' colorspace guess with a config whose sRGB is "sRGB D65", as Natron 2.6's: without
+            # "sRGB" (srgb-d65), and with "sRGB" as its alias (srgb-alias); each must save "sRGB D65"
             # (tests/regression/readersrgb/cases.cmake)
-            add_test(NAME regression_reader_srgb COMMAND "${CMAKE_COMMAND}"
-                -DREADER_WINDOW=$<TARGET_FILE:reader_window> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR} -DREADPDF=${_readpdf}
-                -DSAMPLES=${_samples} -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config-srgb-d65.ocio
-                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/reader-srgb
-                -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/readersrgb/cases.cmake
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/reader_window.cmake")
-            set_tests_properties(regression_reader_srgb PROPERTIES LABELS regression)
+            foreach(_config srgb-d65 srgb-alias)
+                set(_name regression_reader_srgb)
+                if(_config STREQUAL "srgb-alias")
+                    set(_name regression_reader_srgb_alias)
+                endif()
+                add_test(NAME ${_name} COMMAND "${CMAKE_COMMAND}"
+                    -DREADER_WINDOW=$<TARGET_FILE:reader_window> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR} -DREADPDF=${_readpdf}
+                    -DSAMPLES=${_samples} -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config-${_config}.ocio
+                    -DWORK=${CMAKE_CURRENT_BINARY_DIR}/reader-${_config}
+                    -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/regression/readersrgb/cases.cmake
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/reader_window.cmake")
+                set_tests_properties(${_name} PROPERTIES LABELS regression)
+            endforeach()
 
             # the readers on malformed and missing files (tests/common/reader_malformed.cmake, #128, #129): each
             # must fail cleanly, with an error and its message, without crashing

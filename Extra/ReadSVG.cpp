@@ -32,7 +32,6 @@
 #include "ofxNatron.h"
 #include "GenericReader.h"
 #include "GenericOCIO.h"
-#include "ReaderColorspace.h" // Arena::srgbColorspaceName
 #include "ofxsMacros.h"
 #include "ofxsMultiPlane.h"
 #include "ofxsImageEffect.h"
@@ -908,8 +907,10 @@ bool ReadSVGPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
 {
     assert(colorspace && filePremult && components && componentCount);
 # ifdef OFX_IO_USING_OCIO
-    const std::string srgb = Arena::srgbColorspaceName(*_ocio);
-    if (!srgb.empty()) {
+    // the name that a menu edit saves for sRGB (e.g. "sRGB D65" in Natron's config, color_picking in nuke-default);
+    // the reader keeps its default if the config has none
+    const std::string srgb = _ocio->colorspaceNameInConfig("sRGB");
+    if ( _ocio->hasColorspace( srgb.c_str() ) ) {
         *colorspace = srgb;
     }
 # endif
