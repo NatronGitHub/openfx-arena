@@ -24,6 +24,7 @@
 #include <libxml/parser.h>
 #include "GenericReader.h"
 #include "GenericOCIO.h"
+#include "ReaderColorspace.h" // Arena::srgbColorspaceName
 #include "ofxsMacros.h"
 #include "ofxsImageEffect.h"
 #include "lodepng.h"
@@ -249,7 +250,10 @@ bool ReadKritaPlugin::guessParamsFromFilename(const std::string& /*newFile*/,
 {
     assert(colorspace && filePremult && components && componentCount);
 # ifdef OFX_IO_USING_OCIO
-    *colorspace = "sRGB";
+    const std::string srgb = Arena::srgbColorspaceName(*_ocio);
+    if (!srgb.empty()) {
+        *colorspace = srgb;
+    }
 # endif
     int startingTime = getStartingTime();
     std::string filename;
