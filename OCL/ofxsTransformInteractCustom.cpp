@@ -1359,7 +1359,7 @@ TransformInteractCustomHelper::ctrlDown() const
         return true;
     }
 #ifdef OFXS_HAVE_KEY_MODIFIERS
-    return (_interact->getKeyModifiers() & kNatronOfxKeyModifierControl) != 0;
+    return (_interact->getKeyModifiers() & OFXS_KEY_MODIFIER_CONTROL) != 0;
 #else
     return _modifierStateCtrl > 0;
 #endif
@@ -1369,7 +1369,7 @@ bool
 TransformInteractCustomHelper::shiftDown() const
 {
 #ifdef OFXS_HAVE_KEY_MODIFIERS
-    return (_interact->getKeyModifiers() & kNatronOfxKeyModifierShift) != 0;
+    return (_interact->getKeyModifiers() & OFXS_KEY_MODIFIER_SHIFT) != 0;
 #else
     return _modifierStateShift > 0;
 #endif
