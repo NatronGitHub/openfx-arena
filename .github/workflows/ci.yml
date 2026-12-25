@@ -34,9 +34,10 @@ on:
         default: false
   push:
     branches: [master, 'RB-*']
-    # not the rolling natron_testing pre-release tag, if it is ever pushed by hand (natron-testing.yml creates it with
-    # GITHUB_TOKEN, which starts no run)
-    tags: ['*', '!natron_testing']
+    # not the release tags that natron-testing.yml uses (the rolling natron_testing pre-release and the
+    # natron-sources release of the bundles' source), if one is ever pushed by hand: the workflow creates
+    # them with GITHUB_TOKEN, which starts no run
+    tags: ['*', '!natron_testing', '!natron-sources']
     # the files that no job of this workflow builds, reads or runs: the docs and licences, .gitignore,
     # the weekly workflows (this one calls only platforms.yml), the OCL plug-ins (built only by the
     # weekly extras build, extended.yml) and Magick's old ImageMagick build script and patches. Pull
