@@ -133,9 +133,11 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     # actions: write only for platforms.yml's caches job (master pushes), which deletes superseded caches
+    # (and lists the open pull requests: pull-requests: read)
     permissions:
       contents: read
       actions: write
+      pull-requests: read
     uses: ./.github/workflows/platforms.yml
     with:
       # C++ standard policy: C++17 per push/PR (Natron RB-2.6 Qt5), C++20 in extended.yml
