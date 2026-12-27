@@ -121,11 +121,18 @@ public:
     static void setLayoutWidth(PangoLayout *layout,
                                int width);
 
-    /** @brief a new layout for cr, on a FreeType+fontconfig fontmap of its own that uses fc (not
-        the thread's default fontmap, which lives as long as the thread and which the thread's
-        other users share); release it with g_object_unref() */
+    /** @brief a new FreeType+fontconfig fontmap that uses fc (not the thread's default fontmap,
+        which lives as long as the thread and which the thread's other users share), NULL if pango
+        was built without FreeType support; release it with g_object_unref(). A fontmap isn't
+        thread-safe: one thread at a time may use it and the layouts made on it. The first call
+        keeps libpangoft2 loaded after the plug-in binary is unloaded (pango's fontconfig
+        thread of a released fontmap may still be running) */
+    static PangoFontMap* createFontMap(FcConfig *fc);
+
+    /** @brief a new layout for cr on fontmap, as pango_cairo_create_layout() makes one on the
+        default fontmap (which it uses if fontmap is NULL); release it with g_object_unref() */
     static PangoLayout* createLayout(cairo_t *cr,
-                                     FcConfig *fc);
+                                     PangoFontMap *fontmap);
 
     /** @brief render rich text to buffer */
     static RichTextRenderResult renderRichText(int width,

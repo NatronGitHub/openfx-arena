@@ -2,7 +2,7 @@
  * mt_unload: render a plug-in with several threads, then unload its binary, and exit.
  *
  *   mt_unload [--threads N] [--frames N] [--wait ms] [--min-threads N] [--interactive] [--size WxH]
- *             <identifier> <major> <filter|general> [name=value...]
+ *             [--expect-loaded NAME] <identifier> <major> <filter|general> [name=value...]
  *
  * Checks that the plug-ins survive a host that unloads the binary after a multi-threaded render,
  * as openfx's hostDemo does at exit (PluginCache::clearPluginCache(), openfx #174; PR #114). openfx-gmic
@@ -40,6 +40,9 @@
  * ImageMagick on one thread for sequential renders and on several for interactive ones, so the
  * interactive render must be the first to start ImageMagick's OpenMP threads (with
  * MAGICK_THREAD_LIMIT unset: setting it bypasses the guard).
+ * --expect-loaded NAME fails the test unless an image whose file name contains NAME is still loaded
+ * after the unload: a library that the plug-in keeps loaded on purpose, because threads that it
+ * can't join may still run its code (libpangoft2 for Text, RichText.cpp's keepPangoFt2Loaded()).
  * --size WxH makes the inputs W×H canonical pixels instead of the project's 768x576 (hostDemo's
  * --views main:WxH), and clips the render window to that instead of the project: ImageMagick picks
  * its thread count from the image size, and a PAL SD image gets it only part of the OpenMP team
@@ -428,6 +431,7 @@ main(int argc, char** argv)
     int minThreads = 1;
     bool interactive = false;
     int sizeW = 0, sizeH = 0; // --size
+    std::string expectLoaded; // --expect-loaded
     int i = 1;
     for (; i < argc && std::strncmp(argv[i], "--", 2) == 0; ++i) {
         const std::string arg = argv[i];
@@ -445,6 +449,8 @@ main(int argc, char** argv)
             continue; // no value
         } else if (arg == "--size" && i + 1 < argc && parseSize(argv[i + 1], &sizeW, &sizeH)) {
             // (parseSize() set sizeW and sizeH)
+        } else if (arg == "--expect-loaded" && i + 1 < argc && argv[i + 1][0]) {
+            expectLoaded = argv[i + 1];
         } else {
             argc = 0; // usage
             break;
@@ -452,7 +458,7 @@ main(int argc, char** argv)
         ++i;
     }
     if (argc - i < 3) {
-        std::fprintf(stderr, "Usage: %s [--threads N] [--frames N] [--wait ms] [--min-threads N] [--interactive] [--size WxH] <identifier> <major> <filter|general> [name=value...]\n", argv[0]);
+        std::fprintf(stderr, "Usage: %s [--threads N] [--frames N] [--wait ms] [--min-threads N] [--interactive] [--size WxH] [--expect-loaded NAME] <identifier> <major> <filter|general> [name=value...]\n", argv[0]);
         return 2;
     }
     const std::string pluginId = argv[i];
@@ -566,6 +572,16 @@ main(int argc, char** argv)
             }
 #endif
             std::fprintf(stderr, "Error: the plug-in binary %s is still loaded after the unload%s\n", images[k].c_str(), why);
+            ret = 1;
+        }
+    }
+    if (!expectLoaded.empty()) {
+        bool found = false;
+        for (size_t k = 0; k < images.size() && !found; ++k) {
+            found = baseName(images[k]).find(expectLoaded) != std::string::npos;
+        }
+        if (!found) {
+            std::fprintf(stderr, "Error: no %s image is still loaded after the unload: the plug-in should keep it loaded\n", expectLoaded.c_str());
             ret = 1;
         }
     }
