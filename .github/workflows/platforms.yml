@@ -7,9 +7,10 @@ name: Platform builds
 # ccache. Its directory is kept by actions/cache and saved only by pushes to master and the weekly
 # runs (extended.yml, on master), whose caches pull requests and merge groups can restore, and only
 # when the run's key isn't saved yet (not on a re-run). Each save adds a key, so the caches job then
-# deletes master's superseded ccache and MSYS2 caches: GitHub evicts the least recently used caches
-# of a repository past 10 GB, and the weekly-only keys went first. macOS never runs on merge groups
-# (the macos job's if:).
+# deletes master's superseded ccache and MSYS2 caches, and those of merge groups and closed pull
+# requests: GitHub evicts the least recently used caches of a repository past 10 GB, and the
+# weekly-only keys went first (cache-keepalive.yml keeps those accessed). macOS never runs on merge
+# groups (the macos job's if:).
 
 on:
   workflow_call:
@@ -434,8 +435,10 @@ jobs:
     # after master's saves (pushes and the weekly runs; see the top): keep only the newest of master's
     # ccache caches per key prefix (the key without its commit) and of its MSYS2 package caches per
     # configuration (the key without its package files), and delete the others, which no run restores.
-    # The only job with actions: write (the callers grant it to this workflow, whose other jobs keep
-    # contents: read), and it runs no code of the repository.
+    # Also delete the caches of merge groups and of the pull requests that are no longer open (the MSYS2
+    # package caches that setup-msys2 saves on every ref, about 0.5 GB each), which no run restores either.
+    # The only job with actions: write and pull-requests: read (the callers grant them to this workflow,
+    # whose other jobs keep contents: read), and it runs no code of the repository.
     name: Delete superseded caches
     needs: [linux, windows]
     if: >-
@@ -445,6 +448,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       actions: write
+      pull-requests: read
     steps:
       - name: Delete superseded caches
         shell: bash
@@ -461,4 +465,17 @@ jobs:
             while read -r id key; do
               echo "Deleting $key"
               gh cache delete "$id" || echo "::warning::could not delete cache $id ($key)"
+            done
+          # merge groups (refs/heads/gh-readonly-queue/...) and closed pull requests (refs/pull/<N>/merge)
+          open=$(gh pr list --state open --limit 1000 --json number --jq '.[].number')
+          gh cache list --limit 1000 --json id,key,ref --jq '
+            .[] | select(.ref | startswith("refs/pull/") or startswith("refs/heads/gh-readonly-queue/"))
+            | "\(.id) \(.ref) \(.key)"' |
+            while read -r id ref key; do
+              if [[ $ref == refs/pull/* ]]; then
+                pr=${ref#refs/pull/}
+                grep -qxF "${pr%%/*}" <<< "$open" && continue
+              fi
+              echo "Deleting $key ($ref)"
+              gh cache delete "$id" || echo "::warning::could not delete cache $id ($key, $ref)"
             done

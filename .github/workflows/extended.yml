@@ -33,9 +33,11 @@ concurrency:
 jobs:
   build:
     # actions: write only for platforms.yml's caches job (the weekly run), which deletes superseded caches
+    # (and lists the open pull requests: pull-requests: read)
     permissions:
       contents: read
       actions: write
+      pull-requests: read
     uses: ./.github/workflows/platforms.yml
     with:
       cxxstd: ${{ (github.event_name == 'workflow_dispatch' && inputs.cxxstd) || 'c++20' }}
