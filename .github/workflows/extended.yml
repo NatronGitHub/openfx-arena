@@ -8,6 +8,8 @@ name: Extended builds
 # The weekly run is never skipped, even if master didn't change: every job builds against
 # rolling system packages (MSYS2 with update: true, Ubuntu's updates, the macOS runner's Xcode), so a week
 # without a commit can still break the build (e.g. a new poppler).
+# Its C++20 ccache caches, which only the next weekly restores, are kept alive mid-week by
+# cache-keepalive.yml (GitHub deletes a cache not accessed in over 7 days).
 
 on:
   workflow_dispatch:

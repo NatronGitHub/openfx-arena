@@ -1,0 +1,40 @@
+name: Keep the weekly caches
+
+# extended.yml's weekly run (Saturday) saves master's C++20 ccache caches, which only the next weekly
+# restores, and GitHub deletes a cache that hasn't been accessed in over 7 days. This run restores them
+# on Monday and Thursday, so that each is accessed at most 4 days apart, even in a week without a
+# weekly or when a scheduled run starts late. A restore only, no build. Each
+# is restored on the OS and with the path that saved it (platforms.yml saves without enableCrossOsArchive,
+# and both are part of the cache's version); a missing cache fails the run (the weekly saved none).
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '43 4 * * 1,4' # Monday and Thursday 04:43 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    name: Restore ${{ matrix.prefix }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-26.04
+            prefix: ccache-linux-c++20-extras-ON-
+          - os: windows-latest
+            prefix: ccache-windows-ucrt64-c++20-
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: Restore the newest cache
+        uses: actions/cache/restore@v6
+        with:
+          # platforms.yml's CCACHE_DIR
+          path: ${{ github.workspace }}/.ccache
+          # no such key: restore-keys picks the newest cache of the prefix
+          key: ${{ matrix.prefix }}keepalive
+          restore-keys: ${{ matrix.prefix }}
+          fail-on-cache-miss: true
