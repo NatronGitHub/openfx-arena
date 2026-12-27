@@ -6,8 +6,10 @@ name: Platform builds
 # (BUILD_TESTING: ctest loads the bundle). Linux and Windows compile through
 # ccache. Its directory is kept by actions/cache and saved only by pushes to master and the weekly
 # runs (extended.yml, on master), whose caches pull requests and merge groups can restore, and only
-# when the run's key isn't saved yet (not on a re-run). macOS never runs on merge groups (the macos
-# job's if:).
+# when the run's key isn't saved yet (not on a re-run). Each save adds a key, so the caches job then
+# deletes master's superseded ccache and MSYS2 caches: GitHub evicts the least recently used caches
+# of a repository past 10 GB, and the weekly-only keys went first. macOS never runs on merge groups
+# (the macos job's if:).
 
 on:
   workflow_call:
@@ -427,3 +429,36 @@ jobs:
         with:
           name: openfx-arena-macos-release-${{ inputs.cxxstd }}
           path: ${{ env.CMAKE_BUNDLE }}
+
+  caches:
+    # after master's saves (pushes and the weekly runs; see the top): keep only the newest of master's
+    # ccache caches per key prefix (the key without its commit) and of its MSYS2 package caches per
+    # configuration (the key without its package files), and delete the others, which no run restores.
+    # The only job with actions: write (the callers grant it to this workflow, whose other jobs keep
+    # contents: read), and it runs no code of the repository.
+    name: Delete superseded caches
+    needs: [linux, windows]
+    if: >-
+      ${{ !cancelled() && !inputs.skip && (github.event_name == 'push' || github.event_name == 'schedule') &&
+      github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    steps:
+      - name: Delete superseded caches
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # a concurrent run may have deleted a cache already: warn, don't fail
+          gh cache list --ref refs/heads/master --limit 1000 --json id,key,createdAt --jq '
+            map(select(.key | startswith("ccache-") or startswith("msys2-pkgs-"))
+              | .group = (if (.key | startswith("ccache-")) then (.key | sub("-[0-9a-f]{40}$"; ""))
+                          else (.key | sub("-files:.*$"; "")) end))
+            | group_by(.group) | map(sort_by(.createdAt) | .[:-1][]) | .[] | "\(.id) \(.key)"' |
+            while read -r id key; do
+              echo "Deleting $key"
+              gh cache delete "$id" || echo "::warning::could not delete cache $id ($key)"
+            done
