@@ -129,8 +129,9 @@ endforeach()
 # CTM's translation, past the range of cairo's fixed-point coordinates, and came back elsewhere.
 # Without a font that draws the block solid, these image checks are skipped.
 # Far past that range, at 1e9, the image must be all or nothing, not a part of the block: empty, or
-# the white canvas of the Scale of 30 (cairo 1.18 on macOS draws nothing from a Scale between 1e7
-# and 2e7 at a size of 16).
+# the white canvas of the Scale of 30 (at a size of 16, cairo 1.18 on macOS draws nothing from a
+# Scale between 1e7 and 2e7, Windows, MSYS2, draws nothing at 1e9, and the Linux builds cover the
+# canvas).
 file(WRITE "${WORK}/block.txt" "█")
 set(_block net.fxarena.openfx.Text 7 general -s canvas=64,48 -s center=34.1333333,24 -s centerInteract=1
            -s "file=${WORK}/block.txt")
@@ -247,7 +248,7 @@ endif()
 # the same block, centred on a 64x48 document, at a size of 64 and a Scale of 1000 (64000 pixels
 # per em), and at a size of 16 and a Scale of 3e4 (480000 pixels per em), must give the white
 # canvas of a Scale of 30.
-# (the baseline lower at a size of 64, so that the block still covers the document's centre)
+# (the baseline is lower at a size of 64, so that the block still covers the document's centre)
 foreach(_f "16;30" "64;48")
   list(GET _f 0 _size)
   list(GET _f 1 _y)
