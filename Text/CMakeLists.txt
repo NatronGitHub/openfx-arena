@@ -81,7 +81,8 @@ supportext_add_sources(Text COMPONENTS TRANSFORM_INTERACT FILEOPEN)
 target_include_directories(Text PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${_arena}/Magick") # PackedImage.h, CascadeMenu.h
-target_link_libraries(Text PRIVATE openfx::Support PkgConfig::FONTCONFIG PkgConfig::PANGO)
+# CMAKE_DL_LIBS: dladdr() and dlopen() (RichText.cpp), which glibc before 2.34 has in libdl
+target_link_libraries(Text PRIVATE openfx::Support PkgConfig::FONTCONFIG PkgConfig::PANGO ${CMAKE_DL_LIBS})
 # warnings in Debug builds, as the root CMakeLists.txt
 target_compile_options(Text PRIVATE "$<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-Wall;-Wextra>")
 ofx_plugin_resources(Text ${_resources})

@@ -27,6 +27,18 @@
 #include <cstring>
 #include <memory>
 #include <stdexcept>
+#include <cstdio> // keepPangoFt2Loaded's warning
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h> // GetModuleHandleExW (keepPangoFt2Loaded)
+#else
+#include <dlfcn.h> // dladdr, dlopen (keepPangoFt2Loaded)
+#endif
 
 const std::string RichText::extract(const std::string &str,
                                     const std::string &start,
@@ -421,15 +433,54 @@ void RichText::setLayoutWidth(PangoLayout *layout,
     pango_layout_set_width(layout, width * PANGO_SCALE);
 }
 
-PangoLayout* RichText::createLayout(cairo_t *cr,
-                                    FcConfig *fc)
+// Each fontmap starts a "[pango] fontconfig" thread in libpangoft2, which ends on its own some time
+// after the fontmap is released, and nothing can join it. When the host unloads the plug-in binary
+// right after an instance has released its fontmaps, libpangoft2 would be unmapped with it while
+// that thread still runs its code, and the host crashes (Linux, hostDemo). So keep libpangoft2, and
+// with it the libraries it uses, loaded after the plug-in binary is unloaded, as
+// ofxsPinOpenMPRuntime() does for the OpenMP runtime. The plug-in binary itself still unloads,
+// unless pango is linked statically into it.
+static void keepPangoFt2Loaded()
 {
+    static const bool kept = [] { // once per binary, thread-safe initialisation
+#if defined(_WIN32)
+        // by name: with MinGW, pango's functions are reached through import thunks in the plug-in
+        // binary, so pinning the module of their address would pin the plug-in binary instead
+        HMODULE h = NULL;
+        const bool ok = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN, L"libpangoft2-1.0-0.dll", &h) != 0;
+#elif defined(RTLD_NOLOAD) && defined(RTLD_NODELETE)
+        // ELF systems and macOS: one more reference, deliberately never closed
+        Dl_info info;
+        const bool ok = dladdr(reinterpret_cast<void*>(&pango_fc_font_map_set_config), &info) != 0 && info.dli_fname &&
+                        *info.dli_fname && dlopen(info.dli_fname, RTLD_LAZY | RTLD_NOLOAD | RTLD_NODELETE) != nullptr;
+#else
+        const bool ok = false;
+#endif
+        if (!ok) {
+            std::fprintf(stderr, "openfx-arena: warning: could not keep libpangoft2 loaded: the host may crash when it unloads the plug-in\n");
+        }
+
+        return ok;
+    }();
+    (void)kept;
+}
+
+PangoFontMap* RichText::createFontMap(FcConfig *fc)
+{
+    keepPangoFt2Loaded();
     PangoFontMap *map = pango_cairo_font_map_new_for_font_type(CAIRO_FONT_TYPE_FT); // transfer full, may be NULL
-    if (!map) { return pango_cairo_create_layout(cr); } // pango built without FreeType support
-    pango_fc_font_map_set_config((PangoFcFontMap*)map, fc); // takes its own reference on fc
+    if (map) {
+        pango_fc_font_map_set_config((PangoFcFontMap*)map, fc); // takes its own reference on fc
+    }
+    return map;
+}
+
+PangoLayout* RichText::createLayout(cairo_t *cr,
+                                    PangoFontMap *fontmap)
+{
+    if (!fontmap) { return pango_cairo_create_layout(cr); } // pango built without FreeType support
     // as pango_cairo_create_layout() does with the default fontmap
-    PangoContext *context = pango_font_map_create_context(map);
-    g_object_unref(map); // the context holds its own reference
+    PangoContext *context = pango_font_map_create_context(fontmap);
     pango_cairo_update_context(cr, context);
     PangoLayout *layout = pango_layout_new(context);
     g_object_unref(context); // the layout holds its own reference
@@ -463,7 +514,9 @@ RichText::RichTextRenderResult RichText::renderRichText(int width,
     // setup surface and layout, released even if an exception is thrown
     const std::unique_ptr<cairo_surface_t, decltype(&cairo_surface_destroy)> surfaceOwner(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height), &cairo_surface_destroy);
     const std::unique_ptr<cairo_t, decltype(&cairo_destroy)> crOwner(cairo_create(surfaceOwner.get()), &cairo_destroy);
-    const std::unique_ptr<PangoLayout, decltype(&g_object_unref)> layoutOwner(RichText::createLayout(crOwner.get(), fc), &g_object_unref);
+    // a fontmap of its own, for this render
+    const std::unique_ptr<PangoFontMap, decltype(&g_object_unref)> fontmapOwner(RichText::createFontMap(fc), &g_object_unref);
+    const std::unique_ptr<PangoLayout, decltype(&g_object_unref)> layoutOwner(RichText::createLayout(crOwner.get(), fontmapOwner.get()), &g_object_unref);
     cairo_surface_t *surface = surfaceOwner.get();
     cairo_t *cr = crOwner.get();
     PangoLayout *layout = layoutOwner.get();

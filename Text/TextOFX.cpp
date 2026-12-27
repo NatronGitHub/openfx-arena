@@ -17,7 +17,6 @@
 */
 
 #include <pango/pangocairo.h>
-#include <pango/pangofc-fontmap.h>
 #include <fontconfig/fontconfig.h>
 
 #include "ofxsMacros.h"
@@ -33,7 +32,9 @@
 #include <list>
 #include <algorithm>
 #include <memory>
+#include <vector>
 #include <mutex>
+#include <new> // std::bad_alloc
 #include <sstream>
 #include <string>
 #include <utility>
@@ -320,6 +321,7 @@ struct PangoLayoutDeleter { void operator()(PangoLayout* p) const { g_object_unr
 struct PangoAttrListDeleter { void operator()(PangoAttrList* p) const { pango_attr_list_unref(p); } };
 struct FcConfigDeleter { void operator()(FcConfig* p) const { FcConfigDestroy(p); } };
 struct PangoFontMapDeleter { void operator()(PangoFontMap* p) const { g_object_unref(p); } };
+typedef std::unique_ptr<PangoFontMap, PangoFontMapDeleter> PangoFontMapPtr;
 
 static
 std::list<std::string> _genFonts(OFX::ChoiceParam *fontName, OFX::StringParam *fontOverride, FcConfig *fontConfig, bool properMenu, const std::string& fontNameDefault, const std::string& fontNameAltDefault)
@@ -412,21 +414,6 @@ std::list<std::string> _genFonts(OFX::ChoiceParam *fontName, OFX::StringParam *f
     return fonts;
 }
 
-// A fontconfig/FreeType pango fontmap that uses fcConfig, for one render or one measurement
-// (pango_fc_font_map_set_config() takes its own reference on fcConfig, pango >= 1.42). Not the
-// thread's default fontmap, which lives as long as the thread (on Windows, the main thread's is
-// never released) and which the thread's other users share (librsvg's, in ReadSVG). NULL if
-// pango was built without FreeType support: makeLayout() then uses the default fontmap.
-static std::unique_ptr<PangoFontMap, PangoFontMapDeleter>
-makeFontmap(FcConfig *fcConfig)
-{
-    std::unique_ptr<PangoFontMap, PangoFontMapDeleter> fontmap( pango_cairo_font_map_new_for_font_type(CAIRO_FONT_TYPE_FT) );
-    if (fontmap) {
-        pango_fc_font_map_set_config( (PangoFcFontMap*)fontmap.get(), fcConfig );
-    }
-    return fontmap;
-}
-
 // What makeLayout() makes: v7 uses one layout in render() and getRegionOfDefinition(); v6 keeps
 // its two.
 enum LayoutUseEnum
@@ -460,8 +447,9 @@ public:
     void resetCenter(double time);
     void setFontDesc(int stretch, int weight, PangoFontDescription* desc);
 
-    /** @brief a new layout for cr with the text params at time, at the render scale (autoSize:
-        as in getRelativeFrame()); markup: out, the Markup param, or false if the text didn't parse */
+    /** @brief a new layout for cr on fontmap (a FontmapLease's) with the text params at time, at the
+        render scale (autoSize: as in getRelativeFrame()); markup: out, the Markup param, or false if
+        the text didn't parse */
     std::unique_ptr<PangoLayout, PangoLayoutDeleter> makeLayout(cairo_t* cr, PangoFontMap* fontmap, double time, bool autoSize, const OfxPointD& renderScale, LayoutUseEnum use, bool* markup);
 
     /** @brief The frame that relative font sizes and positions refer to, in canonical coordinates. */
@@ -475,6 +463,27 @@ public:
     FcConfig* fcConfigRef();
 
 private:
+    /** @brief the current fontconfig config (a reference of its own, from fcConfigRef()) and a
+        fontmap that uses it, for one render or one measurement: an idle one of _fontmaps, else a
+        new one (NULL if pango has no FreeType support: the layouts then use the default fontmap).
+        The lease gives the fontmap back to _fontmaps if its config is still the current one.
+        Declare it before the layouts made on it, which must be released first. */
+    class FontmapLease
+    {
+    public:
+        explicit FontmapLease(TextFXPlugin& effect);
+        ~FontmapLease();
+        FontmapLease(const FontmapLease&) = delete;
+        FontmapLease& operator=(const FontmapLease&) = delete;
+        FcConfig* fcConfig() const { return _fcConfig.get(); }
+        PangoFontMap* get() const { return _fontmap.get(); }
+
+    private:
+        TextFXPlugin& _effect;
+        const std::unique_ptr<FcConfig, FcConfigDeleter> _fcConfig; // released after _fontmap
+        PangoFontMapPtr _fontmap;
+    };
+
     /** @brief The font family at time: the Font family string, or, if it is empty, the option of the menu
         (without the prefix of Natron's cascading menu), or the default font. knownOption: out, whether the
         menu's value is one of its options, or the menu is not read (the string is set), or it has no options
@@ -553,6 +562,16 @@ private:
     // because render threads may be using it concurrently (see fcConfigRef()).
     FcConfig* _fcConfig;
     std::mutex _fcConfigMutex;
+    // The idle fontmaps of _fcConfig (FontmapLease), under _fcConfigMutex, emptied when _fcConfig
+    // is replaced: a new fontmap starts with empty font caches, and pango starts a thread for
+    // each one, which made renders and getRegionOfDefinition() calls several times slower than
+    // on a fontmap that is used again. A fontmap isn't thread-safe: a lease gives it to one
+    // render or measurement at a time. There are at most as many as the renders and measurements
+    // that the instance ran at the same time, and each one keeps its caches and pango's thread
+    // until _fcConfig is replaced or the instance is destroyed. Not the thread's default
+    // fontmap, which lives as long as the thread and which the thread's other users share
+    // (librsvg's, in ReadSVG).
+    std::vector<PangoFontMapPtr> _fontmaps;
     OFX::DoubleParam *_scrollX;
     OFX::DoubleParam *_scrollY;
     OFX::StringParam *_srt;
@@ -732,10 +751,42 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
 
 TextFXPlugin::~TextFXPlugin()
 {
-    // the fontmaps of the renders still running hold their own reference, if any
+    _fontmaps.clear(); // no render or measurement is running (no lease)
     if (_fcConfig) {
         FcConfigDestroy(_fcConfig);
     }
+}
+
+TextFXPlugin::FontmapLease::FontmapLease(TextFXPlugin& effect)
+: _effect(effect)
+, _fcConfig( effect.fcConfigRef() )
+{
+    {
+        std::lock_guard<std::mutex> lock(_effect._fcConfigMutex);
+        if (_fcConfig.get() == _effect._fcConfig && !_effect._fontmaps.empty()) {
+            _fontmap = std::move(_effect._fontmaps.back());
+            _effect._fontmaps.pop_back();
+            return;
+        }
+    }
+    _fontmap.reset( RichText::createFontMap( _fcConfig.get() ) );
+}
+
+TextFXPlugin::FontmapLease::~FontmapLease()
+{
+    if (!_fontmap) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(_effect._fcConfigMutex);
+    // the lease's reference keeps its config alive: no other config can have its address
+    if (_fcConfig.get() == _effect._fcConfig) {
+        try {
+            _effect._fontmaps.push_back( std::move(_fontmap) );
+        } catch (const std::bad_alloc&) {
+            // _fontmap is unchanged: released with the lease
+        }
+    }
+    // else the config was replaced: the fontmap is released with the lease
 }
 
 FcConfig*
@@ -1073,13 +1124,15 @@ void TextFXPlugin::setFontDesc(int stretch, int weight, PangoFontDescription* de
 std::string
 TextFXPlugin::getFontFamily(double time, bool* knownOption) const
 {
-    const int fontCount = _fontName->getNOptions();
-    const int fontID = _fontName->getValueAtTime(time);
     std::string font = _font->getValueAtTime(time);
-    // (the menu is read only if the string is empty)
-    *knownOption = !font.empty() || (fontID >= 0 && fontID < fontCount) || (fontCount == 0);
-    if ( font.empty() && (fontID >= 0) && (fontID < fontCount) ) { // always prefer font, use fontName if empty
-        _fontName->getOption(fontID, font);
+    *knownOption = true;
+    if ( font.empty() ) { // always prefer font, use fontName if empty (the menu is read only then)
+        const int fontCount = _fontName->getNOptions();
+        const int fontID = _fontName->getValueAtTime(time);
+        *knownOption = (fontID >= 0 && fontID < fontCount) || (fontCount == 0);
+        if ( (fontID >= 0) && (fontID < fontCount) ) {
+            _fontName->getOption(fontID, font);
+        }
     }
     // cascade menu (the Font family string or the menu option)
     if (gHostIsNatron) {
@@ -1237,17 +1290,8 @@ TextFXPlugin::makeLayout(cairo_t* cr, PangoFontMap* fontmap, double time, bool a
         size = (std::max)(1., std::floor(getFontSize(time, autoSize) * renderScale.x + 0.5));
     }
 
-    // the layout's context takes the transform and the font options of cr now, as
-    // pango_cairo_create_layout() does with the default fontmap
-    std::unique_ptr<PangoLayout, PangoLayoutDeleter> layoutOwner;
-    if (fontmap) {
-        PangoContext* const context = pango_font_map_create_context(fontmap);
-        pango_cairo_update_context(cr, context);
-        layoutOwner.reset( pango_layout_new(context) );
-        g_object_unref(context); // the layout holds its own reference
-    } else {
-        layoutOwner.reset( pango_cairo_create_layout(cr) );
-    }
+    // the layout's context takes the transform and the font options of cr now
+    std::unique_ptr<PangoLayout, PangoLayoutDeleter> layoutOwner( RichText::createLayout(cr, fontmap) );
     PangoLayout* const layout = layoutOwner.get();
 
     if (use != eLayoutV6RoD) {
@@ -1510,14 +1554,9 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
 
     cairo_status_t status;
 
-    std::unique_ptr<PangoFontMap, PangoFontMapDeleter> fontmap;
-    {
-        FcConfig* fcConfig = fcConfigRef();
-        // released also when the check fails the render
-        const std::unique_ptr<FcConfig, FcConfigDeleter> fcConfigOwner(fcConfig);
-        checkRenderParams(args.time, fcConfig);
-        fontmap = makeFontmap(fcConfig); // the fontmap holds its own reference
-    }
+    // the config and a fontmap, released also when the check fails the render
+    const FontmapLease fontmap(*this);
+    checkRenderParams(args.time, fontmap.fcConfig());
 
     // the owners release the handles, also when this throws; the raw pointers don't own them
     const std::unique_ptr<cairo_surface_t, CairoSurfaceDeleter> surfaceOwner( cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height) );
@@ -2091,12 +2130,15 @@ void TextFXPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std:
         if (newConfig) {
             _genFonts(_fontName, _fontOverride, newConfig, gHostIsNatron, font, kParamFontNameAltDefault);
             FcConfig* oldConfig;
+            std::vector<PangoFontMapPtr> oldFontmaps; // they use oldConfig, released outside the lock
             {
                 std::lock_guard<std::mutex> lock(_fcConfigMutex);
                 oldConfig = _fcConfig;
                 _fcConfig = newConfig;
+                oldFontmaps.swap(_fontmaps);
             }
             if (oldConfig) {
+                // the leases still running hold their own reference, and their fontmaps another
                 FcConfigDestroy(oldConfig);
             }
         }
@@ -2151,11 +2193,7 @@ bool TextFXPlugin::getRegionOfDefinition(const OFX::RegionOfDefinitionArguments 
         double strokeWidth;
         strokeWidth_->getValueAtTime(args.time, strokeWidth);
 
-        std::unique_ptr<PangoFontMap, PangoFontMapDeleter> fontmap;
-        {
-            const std::unique_ptr<FcConfig, FcConfigDeleter> fcConfig( fcConfigRef() );
-            fontmap = makeFontmap( fcConfig.get() ); // the fontmap holds its own reference
-        }
+        const FontmapLease fontmap(*this);
 
         // This surface is only used to measure the layout, and its size does not affect
         // the measurement. (It used to be sized from the output rod, which is uninitialized here.)

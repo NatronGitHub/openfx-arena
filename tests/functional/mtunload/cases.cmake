@@ -36,7 +36,11 @@ check(net.fxarena.openfx.Texture 3 general width=320 height=240)
 check(net.fxarena.openfx.Text 5 general width=320 height=240)
 # TextOFX (pango, cairo, fontconfig), and the readers that use glib-based libraries or
 # ImageMagick
+# Text keeps libpangoft2 loaded after the unload, because pango's fontconfig thread of a released
+# fontmap may still run its code (keepPangoFt2Loaded(), RichText.cpp)
+set(_opts --expect-loaded libpangoft2)
 check(net.fxarena.openfx.Text 7 general)
+set(_opts "")
 check(net.fxarena.openfx.ReadSVG 4 general filename=@SAMPLES@/sample.svg)
 if(READPDF)
   check(fr.inria.openfx.ReadPDF 1 general filename=@SAMPLES@/sample.pdf)

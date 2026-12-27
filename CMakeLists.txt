@@ -891,6 +891,24 @@ endif()
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/text_srt.cmake")
             set_tests_properties(regression_text_srt PROPERTIES LABELS regression)
 
+            # TextOFX's fontmaps, shared by renders and region-of-definition calls on several
+            # threads at once and replaced by custom font changes (tests/common/text_fontmaps.cpp):
+            # hostDemo calls everything on one thread
+            find_package(Threads REQUIRED)
+            add_executable(text_fontmaps tests/common/text_fontmaps.cpp
+                "${_hd}/hostDemoClipInstance.cpp" "${_hd}/hostDemoEffectInstance.cpp"
+                "${_hd}/hostDemoHostDescriptor.cpp" "${_hd}/hostDemoParamInstance.cpp")
+            target_include_directories(text_fontmaps PRIVATE "${_hd}")
+            target_link_libraries(text_fontmaps PRIVATE OfxHost PkgConfig::FONTCONFIG Threads::Threads)
+            ofx_host_stack(text_fontmaps)
+            add_test(NAME text_fontmaps COMMAND "${CMAKE_COMMAND}"
+                -DTEXT_FONTMAPS=$<TARGET_FILE:text_fontmaps> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR}
+                -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
+                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/text-fontmaps
+                -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/text_fontmaps.cmake")
+            set_tests_properties(text_fontmaps PROPERTIES LABELS functional)
+
             # Windows: reader_window, mt_unload and text_srt have the 8 MB stack reserve of
             # ofx_host_stack() above (https://github.com/NatronGitHub/openfx/issues/469), read from
             # their PE headers by openfx's own check
@@ -898,7 +916,7 @@ endif()
                 add_test(NAME regression_stack_reserve COMMAND "${CMAKE_COMMAND}"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/OpenFX/HostSupport/tests/regression/stackReserve.cmake"
                     $<TARGET_FILE:reader_window> $<TARGET_FILE:mt_unload>
-                    $<TARGET_FILE:text_srt>)
+                    $<TARGET_FILE:text_srt> $<TARGET_FILE:text_fontmaps>)
                 set_tests_properties(regression_stack_reserve PROPERTIES LABELS regression)
             endif()
         endif()
