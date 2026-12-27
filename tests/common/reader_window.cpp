@@ -3,7 +3,8 @@
  * or entirely outside of it (#108).
  *
  *   reader_window <identifier> <major> [name=value...] [--before name=value]... [--after name=value]...
- *                 [--changed name=value]... [--expect name=value]... [--scale s] [--window x1,y1,x2,y2]...
+ *                 [--changed name=value]... [--time-changed name=value]... [--expect name=value]...
+ *                 [--scale s] [--window x1,y1,x2,y2]...
  *                 [--placement file dx dy] [--rod x1,y1,x2,y2] [--expect-error text]
  *
  * A small OFX host built on openfx's HostSupport and hostDemo's host classes (hostDemo itself
@@ -42,8 +43,13 @@
  * an instance changed action: a reader then sees, as for a filename that varies with time (a
  * sequence), another file than the one it loaded (#320). --changed then sets a parameter with the
  * instance changed actions, as Natron changes the filename of a Python project's reader after its
- * script set the parameters (https://github.com/NatronGitHub/Natron/issues/2536), and --expect
- * checks a choice (by the label of its option) or a string parameter after that. --rod checks the RoD.
+ * script set the parameters (https://github.com/NatronGitHub/Natron/issues/2536). --time-changed
+ * does the same with the reason kOfxChangeTime, as a host does for an animated parameter when the
+ * time changes (only "the time has changed and this has affected the value of the object because
+ * it varies over time", ofxCore.h; the value given is the parameter's value at the new time, not a
+ * write by the host): the --changed and --time-changed actions are sent in the order given.
+ * --expect checks a choice (by the label of its option) or a string parameter after that.
+ * --rod checks the RoD.
  * The output depth is float. OFX_PLUGIN_PATH must contain the bundle (no standard paths, no
  * plug-in cache) and OCIO must be set, as for hostDemo. Exit status: 0 if every check passes.
  */
@@ -55,6 +61,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "ofxCore.h"
@@ -135,9 +142,10 @@ setParamValue(OFX::Host::ImageEffect::Instance* instance, const std::string& ass
     return true;
 }
 
-// set a parameter from "name=value", then send the instance changed actions
+// set a parameter from "name=value", then send the instance changed actions, for a user edit
+// (kOfxChangeUserEdited) or another reason
 bool
-setParam(OFX::Host::ImageEffect::Instance* instance, const std::string& assignment)
+setParam(OFX::Host::ImageEffect::Instance* instance, const std::string& assignment, const char* reason = kOfxChangeUserEdited)
 {
     if (!setParamValue(instance, assignment)) {
         return false;
@@ -145,9 +153,9 @@ setParam(OFX::Host::ImageEffect::Instance* instance, const std::string& assignme
     const std::string name = assignment.substr(0, assignment.find('='));
     OfxPointD scale;
     scale.x = scale.y = 1.;
-    instance->beginInstanceChangedAction(kOfxChangeUserEdited);
-    const OfxStatus st2 = instance->paramInstanceChangedAction(name, kOfxChangeUserEdited, 0., scale);
-    instance->endInstanceChangedAction(kOfxChangeUserEdited);
+    instance->beginInstanceChangedAction(reason);
+    const OfxStatus st2 = instance->paramInstanceChangedAction(name, reason, 0., scale);
+    instance->endInstanceChangedAction(reason);
     if (st2 != kOfxStatOK && st2 != kOfxStatReplyDefault) {
         std::fprintf(stderr, "Error: instance changed action failed for %s (status %d)\n", name.c_str(), (int)st2);
         return false;
@@ -326,7 +334,7 @@ int
 main(int argc, char** argv)
 {
     if (argc < 3) {
-        std::fprintf(stderr, "Usage: %s <identifier> <major> [name=value...] [--before name=value]... [--after name=value]... [--changed name=value]... [--expect name=value]... [--scale s] [--window x1,y1,x2,y2]... [--placement file dx dy] [--rod x1,y1,x2,y2] [--expect-error text]\n", argv[0]);
+        std::fprintf(stderr, "Usage: %s <identifier> <major> [name=value...] [--before name=value]... [--after name=value]... [--changed name=value]... [--time-changed name=value]... [--expect name=value]... [--scale s] [--window x1,y1,x2,y2]... [--placement file dx dy] [--rod x1,y1,x2,y2] [--expect-error text]\n", argv[0]);
         return 2;
     }
     const std::string pluginId = argv[1];
@@ -334,7 +342,7 @@ main(int argc, char** argv)
     std::vector<std::string> assignments;
     std::vector<std::string> beforeAssignments;
     std::vector<std::string> afterAssignments;
-    std::vector<std::string> changedAssignments;
+    std::vector<std::pair<std::string, const char*> > changedAssignments; // and their reasons
     std::vector<std::string> expectParams;
     std::string expectError;
     std::vector<int> expectRoD;
@@ -361,7 +369,9 @@ main(int argc, char** argv)
         } else if (arg == "--after" && i + 1 < argc) {
             afterAssignments.push_back(argv[++i]);
         } else if (arg == "--changed" && i + 1 < argc) {
-            changedAssignments.push_back(argv[++i]);
+            changedAssignments.push_back(std::make_pair(std::string(argv[++i]), kOfxChangeUserEdited));
+        } else if (arg == "--time-changed" && i + 1 < argc) {
+            changedAssignments.push_back(std::make_pair(std::string(argv[++i]), kOfxChangeTime));
         } else if (arg == "--expect" && i + 1 < argc) {
             expectParams.push_back(argv[++i]);
         } else if (arg == "--rod" && i + 1 < argc) {
@@ -464,7 +474,7 @@ main(int argc, char** argv)
             }
         }
         for (size_t k = 0; k < changedAssignments.size(); ++k) {
-            if (!setParam(instance.get(), changedAssignments[k])) {
+            if (!setParam(instance.get(), changedAssignments[k].first, changedAssignments[k].second)) {
                 return 1;
             }
         }

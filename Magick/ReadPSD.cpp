@@ -1180,6 +1180,12 @@ void ReadPSDPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std
             return;
         }
         if (paramName == icc.name->getName()) {
+            if (args.reason == OFX::eChangeTime) {
+                // the name animates: a time change edits nothing, and _setupChoice() would write a
+                // key into the menu, or change its options, at each frame visited where the menu's
+                // keys don't match the name's (decodePlane() reads the name at the render time)
+                return;
+            }
             // a host or a script that sets the name, or the menu branch above, on a host that reports
             // the plug-in's change of the name (Natron): _setupChoice() then runs twice per pick, and
             // the second call does nothing
