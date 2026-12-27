@@ -33,10 +33,13 @@ endif()
 check(net.fxarena.openfx.ReadPSD 2 sample.psd --after iccOutSelected=NoSuchProfile
       --changed "filename=${SAMPLES}/sample.psd"
       --expect "iccOut=NoSuchProfile (not installed)" --expect iccOutSelected=NoSuchProfile)
-# a time change on the ICC menu, which animates: kOfxChangeTime says only that "the time has changed and
-# this has affected the value of the object because it varies over time" (ofxCore.h), so ReadPSD must
-# not edit the hidden profile name, which animates too. The name and the menu are set without telling
+# a time change on the ICC menu or on its hidden profile name, which both animate: kOfxChangeTime says
+# only that "the time has changed and this has affected the value of the object because it varies
+# over time" (ofxCore.h), so ReadPSD must edit neither. The name and the menu are set without telling
 # the plug-in, as the keys of an animated name and menu that don't line up (a key of the menu deleted,
-# an expression on it). The menu branch wrote the menu's option into the name (it set "None")
+# an expression on it). The menu branch wrote the menu's option into the name (it set "None"); the name
+# branch put the menu back to the name's option, here the extra option "NoSuchProfile (not installed)"
 check(net.fxarena.openfx.ReadPSD 2 sample.psd --after iccOutSelected=NoSuchProfile --after iccOut=0
       --time-changed iccOut=0 --expect iccOut=None --expect iccOutSelected=NoSuchProfile)
+check(net.fxarena.openfx.ReadPSD 2 sample.psd --after iccOutSelected=NoSuchProfile --after iccOut=0
+      --time-changed iccOutSelected=NoSuchProfile --expect iccOut=None --expect iccOutSelected=NoSuchProfile)
