@@ -364,10 +364,10 @@ jobs:
           test -f "$repo/natron.db.tar.gz"
           p=$MINGW_PACKAGE_PREFIX
           # Arena's libraries, as in Natron's natron-build-deps-common (natron_imagemagick: Natron's
-          # static Q32 HDRI ImageMagick 7); python-numpy: for ctest's readpsd_layers; expat: for
-          # openfx's HostSupport (hostDemo)
+          # static Q32 HDRI ImageMagick 7; natron_sox: Natron's sox_ng, which installs sox.h and sox.pc);
+          # python-numpy: for ctest's readpsd_layers; expat: for openfx's HostSupport (hostDemo)
           pkgs="$p-cc $p-omp $p-pkgconf $p-cmake $p-ninja $p-ntldd $p-natron_imagemagick $p-opencolorio $p-lcms2
-            $p-fontconfig $p-pango $p-librsvg $p-libxml2 $p-libzip $p-libcdr $p-librevenge $p-sox $p-poppler
+            $p-fontconfig $p-pango $p-librsvg $p-libxml2 $p-libzip $p-libcdr $p-librevenge $p-natron_sox $p-poppler
             $p-python-numpy $p-expat"
           # shellcheck disable=SC2086 # one package per word
           pacman -S --needed --noconfirm $pkgs
