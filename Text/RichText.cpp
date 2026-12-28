@@ -18,6 +18,7 @@
 
 #include "RichText.h"
 #include "ofxsFileOpen.h" // OFX::read_file_utf8
+#include "ofxsPinLibrary.h" // OFX::ofxsPinLibraryOf (keepPangoFt2Loaded)
 
 #include <iostream>
 #include <sstream>
@@ -28,17 +29,6 @@
 #include <memory>
 #include <stdexcept>
 #include <cstdio> // keepPangoFt2Loaded's warning
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h> // GetModuleHandleExW (keepPangoFt2Loaded)
-#else
-#include <dlfcn.h> // dladdr, dlopen (keepPangoFt2Loaded)
-#endif
 
 const std::string RichText::extract(const std::string &str,
                                     const std::string &start,
@@ -438,24 +428,16 @@ void RichText::setLayoutWidth(PangoLayout *layout,
 // right after an instance has released its fontmaps, libpangoft2 would be unmapped with it while
 // that thread still runs its code, and the host crashes (Linux, hostDemo). So keep libpangoft2, and
 // with it the libraries it uses, loaded after the plug-in binary is unloaded, as
-// ofxsPinOpenMPRuntime() does for the OpenMP runtime. The plug-in binary itself still unloads,
-// unless pango is linked statically into it.
+// ofxsPinOpenMPRuntime() does for the OpenMP runtime, with SupportExt's ofxsPinLibraryOf()
+// (ofxsPinLibrary.h). The plug-in binary itself still unloads, unless pango is linked statically
+// into it.
 static void keepPangoFt2Loaded()
 {
     static const bool kept = [] { // once per binary, thread-safe initialisation
-#if defined(_WIN32)
-        // by name: with MinGW, pango's functions are reached through import thunks in the plug-in
-        // binary, so pinning the module of their address would pin the plug-in binary instead
-        HMODULE h = NULL;
-        const bool ok = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN, L"libpangoft2-1.0-0.dll", &h) != 0;
-#elif defined(RTLD_NOLOAD) && defined(RTLD_NODELETE)
-        // ELF systems and macOS: one more reference, deliberately never closed
-        Dl_info info;
-        const bool ok = dladdr(reinterpret_cast<void*>(&pango_fc_font_map_set_config), &info) != 0 && info.dli_fname &&
-                        *info.dli_fname && dlopen(info.dli_fname, RTLD_LAZY | RTLD_NOLOAD | RTLD_NODELETE) != nullptr;
-#else
-        const bool ok = false;
-#endif
+        // Windows: by name, since with MinGW pango's functions are reached through import thunks in
+        // the plug-in binary, and pinning the module of their address would pin the plug-in instead
+        const bool ok = OFX::ofxsPinLibraryOf(reinterpret_cast<const void*>(&pango_fc_font_map_set_config),
+                                              L"libpangoft2-1.0-0.dll");
         if (!ok) {
             std::fprintf(stderr, "openfx-arena: warning: could not keep libpangoft2 loaded: the host may crash when it unloads the plug-in\n");
         }
