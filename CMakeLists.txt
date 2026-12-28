@@ -798,12 +798,16 @@ endif()
         # reader_window is a small host built from hostDemo's host classes, since hostDemo
         # renders the whole RoD of a plug-in without tiles, whatever --window
         if(TARGET Arena)
+            # the test hosts below (reader_window, mt_unload, text_srt, text_fontmaps): hostDemo's host
+            # classes and what the test hosts share (tests/common/test_host.h), built once
             set(_hd "${CMAKE_CURRENT_SOURCE_DIR}/OpenFX/HostSupport/examples")
-            add_executable(reader_window tests/common/reader_window.cpp
+            add_library(arena_test_host STATIC tests/common/test_host.cpp
                 "${_hd}/hostDemoClipInstance.cpp" "${_hd}/hostDemoEffectInstance.cpp"
                 "${_hd}/hostDemoHostDescriptor.cpp" "${_hd}/hostDemoParamInstance.cpp")
-            target_include_directories(reader_window PRIVATE "${_hd}")
-            target_link_libraries(reader_window PRIVATE OfxHost)
+            target_include_directories(arena_test_host PUBLIC "${_hd}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/common")
+            target_link_libraries(arena_test_host PUBLIC OfxHost)
+            add_executable(reader_window tests/common/reader_window.cpp)
+            target_link_libraries(reader_window PRIVATE arena_test_host)
             # on Windows, an 8 MB main-thread stack, as Natron.exe and hostDemo (openfx's
             # ofx_host_stack(), https://github.com/NatronGitHub/openfx/issues/469): it runs the
             # plug-ins' actions on that thread
@@ -855,11 +859,8 @@ endif()
             # ImageMagick's OpenMP), then the binary unloaded before exit (tests/common/mt_unload.cmake): no
             # crash, even at exit (#114). mt_unload is hostDemo's host with HostSupport's multi-thread
             # suite set to several threads, since hostDemo leaves it at one
-            add_executable(mt_unload tests/common/mt_unload.cpp
-                "${_hd}/hostDemoClipInstance.cpp" "${_hd}/hostDemoEffectInstance.cpp"
-                "${_hd}/hostDemoHostDescriptor.cpp" "${_hd}/hostDemoParamInstance.cpp")
-            target_include_directories(mt_unload PRIVATE "${_hd}")
-            target_link_libraries(mt_unload PRIVATE OfxHost ${CMAKE_DL_LIBS})
+            add_executable(mt_unload tests/common/mt_unload.cpp)
+            target_link_libraries(mt_unload PRIVATE arena_test_host ${CMAKE_DL_LIBS})
             # on Windows, an 8 MB main-thread stack, as reader_window
             ofx_host_stack(mt_unload)
             add_test(NAME render_Arena_mt_unload COMMAND "${CMAKE_COMMAND}"
@@ -875,11 +876,8 @@ endif()
             # the frames that TextOFX keys the cues of a subtitle file on (tests/regression/textsrt):
             # text_srt is hostDemo's host with string params that keep their keys, which hostDemo's
             # don't
-            add_executable(text_srt tests/common/text_srt.cpp
-                "${_hd}/hostDemoClipInstance.cpp" "${_hd}/hostDemoEffectInstance.cpp"
-                "${_hd}/hostDemoHostDescriptor.cpp" "${_hd}/hostDemoParamInstance.cpp")
-            target_include_directories(text_srt PRIVATE "${_hd}")
-            target_link_libraries(text_srt PRIVATE OfxHost)
+            add_executable(text_srt tests/common/text_srt.cpp)
+            target_link_libraries(text_srt PRIVATE arena_test_host)
             # on Windows, an 8 MB main-thread stack, as reader_window
             ofx_host_stack(text_srt)
             add_test(NAME regression_text_srt COMMAND "${CMAKE_COMMAND}"
@@ -895,11 +893,8 @@ endif()
             # threads at once and replaced by custom font changes (tests/common/text_fontmaps.cpp):
             # hostDemo calls everything on one thread
             find_package(Threads REQUIRED)
-            add_executable(text_fontmaps tests/common/text_fontmaps.cpp
-                "${_hd}/hostDemoClipInstance.cpp" "${_hd}/hostDemoEffectInstance.cpp"
-                "${_hd}/hostDemoHostDescriptor.cpp" "${_hd}/hostDemoParamInstance.cpp")
-            target_include_directories(text_fontmaps PRIVATE "${_hd}")
-            target_link_libraries(text_fontmaps PRIVATE OfxHost PkgConfig::FONTCONFIG Threads::Threads)
+            add_executable(text_fontmaps tests/common/text_fontmaps.cpp)
+            target_link_libraries(text_fontmaps PRIVATE arena_test_host PkgConfig::FONTCONFIG Threads::Threads)
             ofx_host_stack(text_fontmaps)
             add_test(NAME text_fontmaps COMMAND "${CMAKE_COMMAND}"
                 -DTEXT_FONTMAPS=$<TARGET_FILE:text_fontmaps> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR}
@@ -909,8 +904,20 @@ endif()
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/text_fontmaps.cmake")
             set_tests_properties(text_fontmaps PROPERTIES LABELS functional)
 
-            # Windows: reader_window, mt_unload and text_srt have the 8 MB stack reserve of
-            # ofx_host_stack() above (https://github.com/NatronGitHub/openfx/issues/469), read from
+            # the test hosts reject an integer argument out of the int range instead of testing a
+            # wrapped value (4294967297 was taken as 1): TestHost::parseInt() (mt_unload's
+            # --threads, and every integer or choice parameter) and reader_window's lists
+            # (--rod); both are rejected before any plug-in is loaded
+            # (https://github.com/NatronGitHub/openfx-arena/pull/428)
+            add_test(NAME regression_test_host_int_range COMMAND mt_unload --threads 4294967297 test.host.none 1 filter)
+            add_test(NAME regression_test_host_int_list_range COMMAND reader_window test.host.none 1 --rod 0,0,4294967297,1)
+            set_tests_properties(regression_test_host_int_range PROPERTIES LABELS regression
+                PASS_REGULAR_EXPRESSION "^Usage: ")
+            set_tests_properties(regression_test_host_int_list_range PROPERTIES LABELS regression
+                PASS_REGULAR_EXPRESSION "^Error: --rod x1,y1,x2,y2")
+
+            # Windows: reader_window, mt_unload, text_srt and text_fontmaps have the 8 MB stack reserve
+            # of ofx_host_stack() above (https://github.com/NatronGitHub/openfx/issues/469), read from
             # their PE headers by openfx's own check
             if(WIN32)
                 add_test(NAME regression_stack_reserve COMMAND "${CMAKE_COMMAND}"

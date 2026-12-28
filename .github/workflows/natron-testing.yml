@@ -700,6 +700,10 @@ jobs:
         with:
           pattern: pkg-*
           path: pkg
+          # flat in pkg/ whether one or several platforms built (without it, download-artifact
+          # extracts a single matching artifact flat and several into pkg/<artifact>/); the zip names
+          # differ by platform
+          merge-multiple: true
       - name: Upload their sources to natron-sources
         env:
           GH_TOKEN: ${{ github.token }}
@@ -708,7 +712,7 @@ jobs:
           # the sources/ folder of each bundle (collect's manifest), as publish reads them
           dirs=()
           shopt -s nullglob
-          for z in pkg/*/*.zip; do
+          for z in pkg/*.zip; do
             d=$RUNNER_TEMP/bundles/$(basename "$z" .zip)
             mkdir -p "$d"
             unzip -q "$z" 'sources/*' -d "$d"

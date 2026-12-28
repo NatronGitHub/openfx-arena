@@ -27,7 +27,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <list>
 #include <map>
 #include <string>
 #include <thread>
@@ -37,61 +36,32 @@
 
 #include "ofxCore.h"
 #include "ofxImageEffect.h"
-#ifdef OFX_EXTENSIONS_NUKE
-#include "nuke/fnOfxExtensions.h"
-#endif
 
-#include "ofxhPropertySuite.h"
-#include "ofxhClip.h"
-#include "ofxhParam.h"
 #include "ofxhImageEffect.h"
-#include "ofxhPluginAPICache.h"
-#include "ofxhPluginCache.h"
-#include "ofxhHost.h"
 #include "ofxhImageEffectAPI.h"
 
 #include "hostDemoHostDescriptor.h"
 #include "hostDemoEffectInstance.h"
 #include "hostDemoClipInstance.h"
 
+#include "test_host.h"
+
 namespace {
 
 const char* const kTestText = "Hamburgefonstiv";
 const OfxPointD kScaleOne = {1., 1.};
 
-// set a string or boolean param, then send the instance changed action, at time 0
+// set a string or boolean ("1") param, then send the instance changed action, at time 0
 bool
 setParam(OFX::Host::ImageEffect::Instance* instance, const std::string& name, const std::string& value)
 {
-    OFX::Host::Param::Instance* p = instance->getParam(name);
-    OfxStatus st = kOfxStatErrUnsupported;
-    if (OFX::Host::Param::StringInstance* s = dynamic_cast<OFX::Host::Param::StringInstance*>(p)) {
-        st = s->set(value.c_str());
-    } else if (OFX::Host::Param::BooleanInstance* b = dynamic_cast<OFX::Host::Param::BooleanInstance*>(p)) {
-        st = b->set(value == "1");
-    }
-    if (st != kOfxStatOK) {
-        std::fprintf(stderr, "Error: could not set %s (status %d)\n", name.c_str(), (int)st);
-        return false;
-    }
-    instance->beginInstanceChangedAction(kOfxChangeUserEdited);
-    st = instance->paramInstanceChangedAction(name, kOfxChangeUserEdited, 0., kScaleOne);
-    instance->endInstanceChangedAction(kOfxChangeUserEdited);
-    if (st != kOfxStatOK && st != kOfxStatReplyDefault) {
-        std::fprintf(stderr, "Error: instance changed action failed for %s (status %d)\n", name.c_str(), (int)st);
-        return false;
-    }
-    return true;
+    return TestHost::setParam(instance, name + "=" + value);
 }
 
 bool
 getRoD(OFX::Host::ImageEffect::Instance* instance, double t, OfxRectD* rod)
 {
-    const OfxStatus st = instance->getRegionOfDefinitionAction(t, kScaleOne,
-#ifdef OFX_EXTENSIONS_NUKE
-                                                               0,
-#endif
-                                                               *rod);
+    const OfxStatus st = TestHost::getRegionOfDefinition(instance, t, kScaleOne, rod);
     return st == kOfxStatOK || st == kOfxStatReplyDefault;
 }
 
@@ -110,18 +80,7 @@ renderFrames(MyHost::MyEffectInstance* instance, int n)
         std::fprintf(stderr, "Error: no output clip\n");
         return false;
     }
-    OfxStatus st = instance->beginRenderAction(0., n - 1, 1., false, kScaleOne, /*sequential=*/true, /*interactive=*/false,
-#ifdef OFX_SUPPORTS_OPENGLRENDER
-                                               /*openGLRender=*/false,
-#  ifdef OFX_EXTENSIONS_NATRON
-                                               /*contextData=*/NULL,
-#  endif
-#endif
-                                               /*draftRender=*/false
-#ifdef OFX_EXTENSIONS_NUKE
-                                               , 0 /* view*/
-#endif
-                                               );
+    OfxStatus st = TestHost::beginRender(instance, 0., n - 1, kScaleOne, /*sequential=*/true, /*interactive=*/false);
     bool ok = st == kOfxStatOK || st == kOfxStatReplyDefault;
     for (int t = 0; t < n && ok; ++t) {
         OfxRectD rod;
@@ -131,51 +90,13 @@ renderFrames(MyHost::MyEffectInstance* instance, int n)
             break;
         }
         const OfxRectI window = MyHost::canonicalToPixelEnclosing(rod, kScaleOne, instance->getProjectPixelAspectRatio());
-        std::map<OFX::Host::ImageEffect::ClipInstance*, OfxRectD> rois;
-        instance->setRenderState(kScaleOne, window, rois);
-        output->releaseOutputImage();
-        const int imageErrors = MyHost::gImageErrors;
-#ifdef OFX_EXTENSIONS_NUKE
-        std::list<std::string> planes;
-        planes.push_back(kFnOfxImagePlaneColour);
-#endif
-        st = instance->renderAction(t, kOfxImageFieldNone, window, kScaleOne, /*sequentialRender=*/true, /*interactiveRender=*/false,
-#ifdef OFX_SUPPORTS_OPENGLRENDER
-                                    /*openGLRender=*/false,
-#  ifdef OFX_EXTENSIONS_NATRON
-                                    /*contextData=*/NULL,
-#  endif
-#endif
-                                    /*draftRender=*/false
-#if defined(OFX_EXTENSIONS_VEGAS) || defined(OFX_EXTENSIONS_NUKE)
-                                    , /*view=*/0
-#endif
-#ifdef OFX_EXTENSIONS_VEGAS
-                                    , /*nViews=*/1
-#endif
-#ifdef OFX_EXTENSIONS_NUKE
-                                    , planes
-#endif
-                                    );
-        instance->clearRenderState();
-        if (st != kOfxStatOK || !output->getOutputImage() || MyHost::gImageErrors != imageErrors) {
+        if (!TestHost::render(instance, output, t, kScaleOne, window, window, /*sequential=*/true, /*interactive=*/false, &st)) {
             std::fprintf(stderr, "Error: the render failed at t=%d (status %d)\n", t, (int)st);
             ok = false;
         }
         output->releaseOutputImage();
     }
-    instance->endRenderAction(0., n - 1, 1., false, kScaleOne, /*sequential=*/true, /*interactive=*/false,
-#ifdef OFX_SUPPORTS_OPENGLRENDER
-                              /*openGLRender=*/false,
-#  ifdef OFX_EXTENSIONS_NATRON
-                              /*contextData=*/NULL,
-#  endif
-#endif
-                              /*draftRender=*/false
-#ifdef OFX_EXTENSIONS_NUKE
-                              , 0 /* view*/
-#endif
-                              );
+    TestHost::endRender(instance, 0., n - 1, kScaleOne, /*sequential=*/true, /*interactive=*/false);
     return ok;
 }
 
@@ -280,25 +201,18 @@ main(int argc, char** argv)
     }
     std::printf("fonts: %s (%s), %s (%s)\n", families[0].c_str(), files[0].c_str(), families[1].c_str(), files[1].c_str());
 
-    OFX::Host::PluginCache::useStdOFXPluginsLocation(false);
-    OFX::Host::PluginCache::getPluginCache()->setCacheVersion("textFontmapsV1");
     int ret = 0;
     {
         MyHost::Host host;
         OFX::Host::ImageEffect::PluginCache imageEffectPluginCache(&host);
-        imageEffectPluginCache.registerInCache(*OFX::Host::PluginCache::getPluginCache());
-        OFX::Host::PluginCache::getPluginCache()->scanPluginFiles();
+        TestHost::scanPlugins(imageEffectPluginCache, "textFontmapsV1");
         OFX::Host::ImageEffect::ImageEffectPlugin* plugin = imageEffectPluginCache.getPluginById("net.fxarena.openfx.Text", 7);
         if (!plugin) {
             std::fprintf(stderr, "Error: net.fxarena.openfx.Text v7 not found in OFX_PLUGIN_PATH\n");
             return 1;
         }
         OFX::Host::auto_ptr<OFX::Host::ImageEffect::Instance> instance(plugin->createInstance(kOfxImageEffectContextGeneral, NULL));
-        // send kOfxActionDestroyInstance while the instance is still whole, as hostDemo does
-        struct DestroyInstanceGuard {
-            OFX::Host::ImageEffect::Instance* instance;
-            ~DestroyInstanceGuard() { if (instance) { instance->destroyInstanceAction(); } }
-        } destroyInstanceGuard = { instance.get() };
+        const TestHost::DestroyInstanceGuard destroyInstanceGuard(instance.get());
         MyHost::MyEffectInstance* myInstance = dynamic_cast<MyHost::MyEffectInstance*>(instance.get());
         OfxStatus st = myInstance ? instance->createInstanceAction() : kOfxStatFailed;
         if ((st != kOfxStatOK && st != kOfxStatReplyDefault) || !instance->getClipPreferences()) {
