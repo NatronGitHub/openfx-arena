@@ -904,6 +904,18 @@ endif()
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/text_fontmaps.cmake")
             set_tests_properties(text_fontmaps PROPERTIES LABELS functional)
 
+            # the test hosts reject an integer argument out of the int range instead of testing a
+            # wrapped value (4294967297 was taken as 1): TestHost::parseInt() (mt_unload's
+            # --threads, and every integer or choice parameter) and reader_window's lists
+            # (--rod); both are rejected before any plug-in is loaded
+            # (https://github.com/NatronGitHub/openfx-arena/pull/428)
+            add_test(NAME regression_test_host_int_range COMMAND mt_unload --threads 4294967297 test.host.none 1 filter)
+            add_test(NAME regression_test_host_int_list_range COMMAND reader_window test.host.none 1 --rod 0,0,4294967297,1)
+            set_tests_properties(regression_test_host_int_range PROPERTIES LABELS regression
+                PASS_REGULAR_EXPRESSION "^Usage: ")
+            set_tests_properties(regression_test_host_int_list_range PROPERTIES LABELS regression
+                PASS_REGULAR_EXPRESSION "^Error: --rod x1,y1,x2,y2")
+
             # Windows: reader_window, mt_unload, text_srt and text_fontmaps have the 8 MB stack reserve
             # of ofx_host_stack() above (https://github.com/NatronGitHub/openfx/issues/469), read from
             # their PE headers by openfx's own check

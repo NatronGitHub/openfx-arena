@@ -88,12 +88,11 @@ parseInts(const std::string& s, std::vector<int>& v)
     std::stringstream ss(s);
     std::string item;
     while (std::getline(ss, item, ',')) {
-        char* end = NULL;
-        const long l = std::strtol(item.c_str(), &end, 10);
-        if (item.empty() || *end != '\0') {
+        int i = 0;
+        if (!TestHost::parseInt(item, &i)) {
             return false;
         }
-        v.push_back((int)l);
+        v.push_back(i);
     }
     return true;
 }

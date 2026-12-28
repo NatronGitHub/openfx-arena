@@ -53,7 +53,7 @@ private:
     OFX::Host::ImageEffect::Instance* _instance;
 };
 
-// parse a decimal integer, the whole of s
+// parse a decimal integer, the whole of s; false if s isn't one, or if it is out of the int range
 bool parseInt(const std::string& s, int* v);
 
 // set a parameter from "name=value" (string, integer, choice index, double, boolean: 0, 1, false,

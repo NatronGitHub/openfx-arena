@@ -4,8 +4,10 @@
 
 #include "test_host.h"
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <list>
 #include <map>
 #include <string>
@@ -32,11 +34,12 @@ bool
 parseInt(const std::string& s, int* v)
 {
     char* end = nullptr;
+    errno = 0;
     const long l = std::strtol(s.c_str(), &end, 10);
-    if (s.empty() || *end != '\0') {
+    if (s.empty() || *end != '\0' || errno == ERANGE || l < std::numeric_limits<int>::min() || l > std::numeric_limits<int>::max()) {
         return false;
     }
-    *v = (int)l;
+    *v = static_cast<int>(l);
     return true;
 }
 
