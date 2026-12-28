@@ -55,9 +55,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <list>
-#include <map>
-#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -78,40 +75,23 @@
 
 #include "ofxCore.h"
 #include "ofxImageEffect.h"
-#ifdef OFX_EXTENSIONS_NUKE
-#include "nuke/fnOfxExtensions.h"
-#endif
 
 #include "ofxhBinary.h"
-#include "ofxhPropertySuite.h"
-#include "ofxhClip.h"
-#include "ofxhParam.h"
-#include "ofxhMemory.h"
-#include "ofxhImageEffect.h"
-#include "ofxhPluginAPICache.h"
 #include "ofxhPluginCache.h"
-#include "ofxhHost.h"
+#include "ofxhImageEffect.h"
 #include "ofxhImageEffectAPI.h"
 
 #include "hostDemoHostDescriptor.h"
 #include "hostDemoEffectInstance.h"
 #include "hostDemoClipInstance.h"
 
+#include "test_host.h"
+
 namespace {
 
-// --- the actions ------------------------------------------------------------------------------
+using TestHost::parseInt;
 
-bool
-parseInt(const std::string& s, int* v)
-{
-    char* end = NULL;
-    const long l = std::strtol(s.c_str(), &end, 10);
-    if (s.empty() || *end != '\0') {
-        return false;
-    }
-    *v = (int)l;
-    return true;
-}
+// --- the actions ------------------------------------------------------------------------------
 
 // parse "WxH", W and H positive
 bool
@@ -119,54 +99,6 @@ parseSize(const std::string& s, int* w, int* h)
 {
     const std::string::size_type x = s.find('x');
     return x != std::string::npos && parseInt(s.substr(0, x), w) && *w >= 1 && parseInt(s.substr(x + 1), h) && *h >= 1;
-}
-
-// set a parameter from "name=value" (string, integer, choice index, double, boolean), then send
-// the instance changed actions
-bool
-setParam(OFX::Host::ImageEffect::Instance* instance, const std::string& assignment)
-{
-    const std::string::size_type eq = assignment.find('=');
-    if (eq == std::string::npos || eq == 0) {
-        std::fprintf(stderr, "Error: expected name=value, got \"%s\"\n", assignment.c_str());
-        return false;
-    }
-    const std::string name = assignment.substr(0, eq);
-    const std::string value = assignment.substr(eq + 1);
-    OFX::Host::Param::Instance* p = instance->getParam(name);
-    if (!p) {
-        std::fprintf(stderr, "Error: no parameter \"%s\"\n", name.c_str());
-        return false;
-    }
-    OfxStatus st = kOfxStatErrUnsupported;
-    int iv = 0;
-    if (OFX::Host::Param::StringInstance* s = dynamic_cast<OFX::Host::Param::StringInstance*>(p)) {
-        st = s->set(value.c_str());
-    } else if (OFX::Host::Param::IntegerInstance* i = dynamic_cast<OFX::Host::Param::IntegerInstance*>(p)) {
-        st = parseInt(value, &iv) ? i->set(iv) : kOfxStatErrValue;
-    } else if (OFX::Host::Param::ChoiceInstance* c = dynamic_cast<OFX::Host::Param::ChoiceInstance*>(p)) {
-        st = parseInt(value, &iv) ? c->set(iv) : kOfxStatErrValue;
-    } else if (OFX::Host::Param::BooleanInstance* b = dynamic_cast<OFX::Host::Param::BooleanInstance*>(p)) {
-        st = (value == "1" || value == "true") ? b->set(true) : (value == "0" || value == "false") ? b->set(false) : kOfxStatErrValue;
-    } else if (OFX::Host::Param::DoubleInstance* d = dynamic_cast<OFX::Host::Param::DoubleInstance*>(p)) {
-        char* end = NULL;
-        const double v = std::strtod(value.c_str(), &end);
-        st = (!value.empty() && *end == '\0') ? d->set(v) : kOfxStatErrValue;
-    }
-    if (st != kOfxStatOK) {
-        std::fprintf(stderr, "Error: could not set %s (status %d)\n", assignment.c_str(), (int)st);
-        return false;
-    }
-    OfxPointD scale;
-    scale.x = scale.y = 1.;
-    instance->beginInstanceChangedAction(kOfxChangeUserEdited);
-    const OfxStatus st2 = instance->paramInstanceChangedAction(name, kOfxChangeUserEdited, 0., scale);
-    instance->endInstanceChangedAction(kOfxChangeUserEdited);
-    if (st2 != kOfxStatOK && st2 != kOfxStatReplyDefault) {
-        std::fprintf(stderr, "Error: instance changed action failed for %s (status %d)\n", name.c_str(), (int)st2);
-        return false;
-    }
-    return true;
 }
 
 // render frames 0..nFrames-1, each with its RoD clipped to the project (or to the inputs' size of
@@ -193,18 +125,7 @@ renderFrames(MyHost::MyEffectInstance* instance, int nFrames, bool interactive, 
         std::fprintf(stderr, "Error: no output clip\n");
         return false;
     }
-    OfxStatus stat = instance->beginRenderAction(0., nFrames - 1, 1., false, scale, /*sequential=*/!interactive, /*interactive=*/interactive,
-#ifdef OFX_SUPPORTS_OPENGLRENDER
-                                                 /*openGLRender=*/false,
-#  ifdef OFX_EXTENSIONS_NATRON
-                                                 /*contextData=*/NULL,
-#  endif
-#endif
-                                                 /*draftRender=*/false
-#ifdef OFX_EXTENSIONS_NUKE
-                                                 , 0 /* view*/
-#endif
-                                                 );
+    OfxStatus stat = TestHost::beginRender(instance, 0., nFrames - 1, scale, /*sequential=*/!interactive, interactive);
     if (stat != kOfxStatOK && stat != kOfxStatReplyDefault) {
         std::fprintf(stderr, "Error: begin render action failed (status %d)\n", (int)stat);
         return false;
@@ -214,11 +135,7 @@ renderFrames(MyHost::MyEffectInstance* instance, int nFrames, bool interactive, 
         instance->timeLineGotoTime(t);
         OfxRectD rodD;
         rodD.x1 = rodD.y1 = rodD.x2 = rodD.y2 = 0.;
-        stat = instance->getRegionOfDefinitionAction(t, scale,
-#ifdef OFX_EXTENSIONS_NUKE
-                                                     0,
-#endif
-                                                     rodD);
+        stat = TestHost::getRegionOfDefinition(instance, t, scale, &rodD);
         if (stat != kOfxStatOK && stat != kOfxStatReplyDefault) {
             std::fprintf(stderr, "Error: get region of definition action failed at t=%d (status %d)\n", t, (int)stat);
             ok = false;
@@ -235,53 +152,14 @@ renderFrames(MyHost::MyEffectInstance* instance, int nFrames, bool interactive, 
             ok = false;
             break;
         }
-        std::map<OFX::Host::ImageEffect::ClipInstance*, OfxRectD> rois;
-        instance->setRenderState(scale, window, rois);
-        outputClip->releaseOutputImage();
-        const int imageErrors = MyHost::gImageErrors;
-#ifdef OFX_EXTENSIONS_NUKE
-        std::list<std::string> planes;
-        planes.push_back(kFnOfxImagePlaneColour);
-#endif
-        stat = instance->renderAction(t, kOfxImageFieldNone, window, scale,
-                                      /*sequentialRender=*/!interactive, /*interactiveRender=*/interactive,
-#ifdef OFX_SUPPORTS_OPENGLRENDER
-                                      /*openGLRender=*/false,
-#  ifdef OFX_EXTENSIONS_NATRON
-                                      /*contextData=*/NULL,
-#  endif
-#endif
-                                      /*draftRender=*/false
-#if defined(OFX_EXTENSIONS_VEGAS) || defined(OFX_EXTENSIONS_NUKE)
-                                      , /*view=*/0
-#endif
-#ifdef OFX_EXTENSIONS_VEGAS
-                                      , /*nViews=*/1
-#endif
-#ifdef OFX_EXTENSIONS_NUKE
-                                      , planes
-#endif
-                                      );
-        instance->clearRenderState();
-        if (stat != kOfxStatOK || !outputClip->getOutputImage() || MyHost::gImageErrors != imageErrors) {
+        if (!TestHost::render(instance, outputClip, t, scale, window, window, /*sequential=*/!interactive, interactive, &stat)) {
             std::fprintf(stderr, "Error: render at t=%d failed (status %d%s)\n", t, (int)stat,
                          outputClip->getOutputImage() ? "" : ", no output image");
             ok = false;
         }
         outputClip->releaseOutputImage();
     }
-    instance->endRenderAction(0., nFrames - 1, 1., false, scale, /*sequential=*/!interactive, /*interactive=*/interactive,
-#ifdef OFX_SUPPORTS_OPENGLRENDER
-                              /*openGLRender=*/false,
-#  ifdef OFX_EXTENSIONS_NATRON
-                              /*contextData=*/NULL,
-#  endif
-#endif
-                              /*draftRender=*/false
-#ifdef OFX_EXTENSIONS_NUKE
-                              , 0 /* view*/
-#endif
-                              );
+    TestHost::endRender(instance, 0., nFrames - 1, scale, /*sequential=*/!interactive, interactive);
     return ok;
 }
 
@@ -472,8 +350,6 @@ main(int argc, char** argv)
     std::vector<std::string> assignments(argv + i + 3, argv + argc);
     const std::string what = pluginId + " v" + argv[i + 1];
 
-    OFX::Host::PluginCache::useStdOFXPluginsLocation(false);
-    OFX::Host::PluginCache::getPluginCache()->setCacheVersion("mtUnloadV1");
     int ret = 0;
     int threadsAfterRender = 0;
     int threadsAfterSequential = 0; // with --interactive
@@ -483,8 +359,7 @@ main(int argc, char** argv)
         OFX::Host::ImageEffect::setNumThreads(numThreads);
         MyHost::Host myHost;
         OFX::Host::ImageEffect::PluginCache imageEffectPluginCache(&myHost);
-        imageEffectPluginCache.registerInCache(*OFX::Host::PluginCache::getPluginCache());
-        OFX::Host::PluginCache::getPluginCache()->scanPluginFiles();
+        TestHost::scanPlugins(imageEffectPluginCache, "mtUnloadV1");
         OFX::Host::ImageEffect::ImageEffectPlugin* plugin = imageEffectPluginCache.getPluginById(pluginId, pluginMajor);
         if (!plugin) {
             std::fprintf(stderr, "Error: %s not found in OFX_PLUGIN_PATH\n", what.c_str());
@@ -495,12 +370,7 @@ main(int argc, char** argv)
         }
         {
             OFX::Host::auto_ptr<OFX::Host::ImageEffect::Instance> instance(plugin->createInstance(context, NULL));
-            // send kOfxActionDestroyInstance while the instance is still whole, as hostDemo does
-            // (openfx#190), before the auto_ptr deletes it
-            struct DestroyInstanceGuard {
-                OFX::Host::ImageEffect::Instance* instance;
-                ~DestroyInstanceGuard() { if (instance) { instance->destroyInstanceAction(); } }
-            } destroyInstanceGuard = { instance.get() };
+            const TestHost::DestroyInstanceGuard destroyInstanceGuard(instance.get());
             MyHost::MyEffectInstance* myInstance = dynamic_cast<MyHost::MyEffectInstance*>(instance.get());
             if (!myInstance) {
                 std::fprintf(stderr, "Error: could not create an instance of %s\n", what.c_str());
@@ -525,7 +395,7 @@ main(int argc, char** argv)
                 return 1;
             }
             for (size_t k = 0; k < assignments.size(); ++k) {
-                if (!setParam(instance.get(), assignments[k])) {
+                if (!TestHost::setParam(instance.get(), assignments[k])) {
                     return 1;
                 }
             }

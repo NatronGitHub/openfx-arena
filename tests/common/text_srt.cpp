@@ -20,17 +20,15 @@
 #include "ofxCore.h"
 #include "ofxImageEffect.h"
 
-#include "ofxhPropertySuite.h"
 #include "ofxhParam.h"
 #include "ofxhImageEffect.h"
-#include "ofxhPluginAPICache.h"
-#include "ofxhPluginCache.h"
-#include "ofxhHost.h"
 #include "ofxhImageEffectAPI.h"
 
 #include "hostDemoHostDescriptor.h"
 #include "hostDemoEffectInstance.h"
 #include "hostDemoParamInstance.h"
+
+#include "test_host.h"
 
 namespace {
 
@@ -78,22 +76,6 @@ public:
     }
 };
 
-// set a param with the instance changed action, at time 0
-bool
-changeParam(OFX::Host::ImageEffect::Instance* instance, const std::string& name)
-{
-    OfxPointD scale;
-    scale.x = scale.y = 1.;
-    instance->beginInstanceChangedAction(kOfxChangeUserEdited);
-    const OfxStatus st = instance->paramInstanceChangedAction(name, kOfxChangeUserEdited, 0., scale);
-    instance->endInstanceChangedAction(kOfxChangeUserEdited);
-    if (st != kOfxStatOK && st != kOfxStatReplyDefault) {
-        std::fprintf(stderr, "Error: instance changed action failed for %s (status %d)\n", name.c_str(), st);
-        return false;
-    }
-    return true;
-}
-
 } // namespace
 
 int
@@ -105,12 +87,9 @@ main(int argc, char** argv)
     }
     const int major = std::atoi(argv[1]);
 
-    OFX::Host::PluginCache::useStdOFXPluginsLocation(false);
-    OFX::Host::PluginCache::getPluginCache()->setCacheVersion("textSrtV1");
     Host host;
     OFX::Host::ImageEffect::PluginCache imageEffectPluginCache(&host);
-    imageEffectPluginCache.registerInCache(*OFX::Host::PluginCache::getPluginCache());
-    OFX::Host::PluginCache::getPluginCache()->scanPluginFiles();
+    TestHost::scanPlugins(imageEffectPluginCache, "textSrtV1");
     OFX::Host::ImageEffect::ImageEffectPlugin* plugin = imageEffectPluginCache.getPluginById("net.fxarena.openfx.Text", major);
     if (!plugin) {
         std::fprintf(stderr, "Error: net.fxarena.openfx.Text v%d not found in OFX_PLUGIN_PATH\n", major);
@@ -122,18 +101,14 @@ main(int argc, char** argv)
         std::fprintf(stderr, "Error: could not create an instance\n");
         return 1;
     }
-    // send kOfxActionDestroyInstance while the instance is still whole, as reader_window.cpp
-    struct DestroyInstanceGuard {
-        OFX::Host::ImageEffect::Instance* instance;
-        ~DestroyInstanceGuard() { instance->destroyInstanceAction(); }
-    } destroyInstanceGuard = { instance.get() };
+    const TestHost::DestroyInstanceGuard destroyInstanceGuard(instance.get());
     OfxStatus stat = instance->createInstanceAction();
     if (stat != kOfxStatOK && stat != kOfxStatReplyDefault) {
         std::fprintf(stderr, "Error: create instance action failed (status %d)\n", stat);
         return 1;
     }
     OFX::Host::Param::DoubleInstance* fps = dynamic_cast<OFX::Host::Param::DoubleInstance*>(instance->getParam("fps"));
-    if (!fps || fps->set(std::atof(argv[3])) != kOfxStatOK || !changeParam(instance.get(), "fps")) {
+    if (!fps || fps->set(std::atof(argv[3])) != kOfxStatOK || !TestHost::instanceChanged(instance.get(), "fps")) {
         std::fprintf(stderr, "Error: could not set fps\n");
         return 1;
     }
@@ -143,7 +118,7 @@ main(int argc, char** argv)
         std::fprintf(stderr, "Error: no subtitle or text param\n");
         return 1;
     }
-    if (subtitle->set(argv[2]) != kOfxStatOK || !changeParam(instance.get(), "subtitle")) {
+    if (subtitle->set(argv[2]) != kOfxStatOK || !TestHost::instanceChanged(instance.get(), "subtitle")) {
         return 1;
     }
     for (const auto& key : text->keys()) {

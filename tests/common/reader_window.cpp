@@ -57,8 +57,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <list>
-#include <map>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -66,26 +64,22 @@
 
 #include "ofxCore.h"
 #include "ofxImageEffect.h"
-#ifdef OFX_EXTENSIONS_NUKE
-#include "nuke/fnOfxExtensions.h"
-#endif
 
-#include "ofxhBinary.h"
 #include "ofxhPropertySuite.h"
-#include "ofxhClip.h"
 #include "ofxhParam.h"
-#include "ofxhMemory.h"
 #include "ofxhImageEffect.h"
-#include "ofxhPluginAPICache.h"
-#include "ofxhPluginCache.h"
-#include "ofxhHost.h"
 #include "ofxhImageEffectAPI.h"
 
 #include "hostDemoHostDescriptor.h"
 #include "hostDemoEffectInstance.h"
 #include "hostDemoClipInstance.h"
 
+#include "test_host.h"
+
 namespace {
+
+using TestHost::setParam;
+using TestHost::setParamValue;
 
 bool
 parseInts(const std::string& s, std::vector<int>& v)
@@ -100,65 +94,6 @@ parseInts(const std::string& s, std::vector<int>& v)
             return false;
         }
         v.push_back((int)l);
-    }
-    return true;
-}
-
-// set a parameter from "name=value", without the instance changed actions
-bool
-setParamValue(OFX::Host::ImageEffect::Instance* instance, const std::string& assignment)
-{
-    const std::string::size_type eq = assignment.find('=');
-    if (eq == std::string::npos || eq == 0) {
-        std::fprintf(stderr, "Error: expected name=value, got \"%s\"\n", assignment.c_str());
-        return false;
-    }
-    const std::string name = assignment.substr(0, eq);
-    const std::string value = assignment.substr(eq + 1);
-    OFX::Host::Param::Instance* p = instance->getParam(name);
-    if (!p) {
-        std::fprintf(stderr, "Error: no parameter \"%s\"\n", name.c_str());
-        return false;
-    }
-    OfxStatus st = kOfxStatErrUnsupported;
-    std::vector<int> iv;
-    if (OFX::Host::Param::StringInstance* s = dynamic_cast<OFX::Host::Param::StringInstance*>(p)) {
-        st = s->set(value.c_str());
-    } else if (OFX::Host::Param::IntegerInstance* i = dynamic_cast<OFX::Host::Param::IntegerInstance*>(p)) {
-        st = (parseInts(value, iv) && iv.size() == 1) ? i->set(iv[0]) : kOfxStatErrValue;
-    } else if (OFX::Host::Param::ChoiceInstance* c = dynamic_cast<OFX::Host::Param::ChoiceInstance*>(p)) {
-        st = (parseInts(value, iv) && iv.size() == 1) ? c->set(iv[0]) : kOfxStatErrValue;
-    } else if (OFX::Host::Param::BooleanInstance* b = dynamic_cast<OFX::Host::Param::BooleanInstance*>(p)) {
-        st = (value == "1" || value == "true") ? b->set(true) : (value == "0" || value == "false") ? b->set(false) : kOfxStatErrValue;
-    } else if (OFX::Host::Param::DoubleInstance* d = dynamic_cast<OFX::Host::Param::DoubleInstance*>(p)) {
-        char* end = NULL;
-        const double v = std::strtod(value.c_str(), &end);
-        st = (!value.empty() && *end == '\0') ? d->set(v) : kOfxStatErrValue;
-    }
-    if (st != kOfxStatOK) {
-        std::fprintf(stderr, "Error: could not set %s (status %d)\n", assignment.c_str(), (int)st);
-        return false;
-    }
-    return true;
-}
-
-// set a parameter from "name=value", then send the instance changed actions, for a user edit
-// (kOfxChangeUserEdited) or another reason
-bool
-setParam(OFX::Host::ImageEffect::Instance* instance, const std::string& assignment, const char* reason = kOfxChangeUserEdited)
-{
-    if (!setParamValue(instance, assignment)) {
-        return false;
-    }
-    const std::string name = assignment.substr(0, assignment.find('='));
-    OfxPointD scale;
-    scale.x = scale.y = 1.;
-    instance->beginInstanceChangedAction(reason);
-    const OfxStatus st2 = instance->paramInstanceChangedAction(name, reason, 0., scale);
-    instance->endInstanceChangedAction(reason);
-    if (st2 != kOfxStatOK && st2 != kOfxStatReplyDefault) {
-        std::fprintf(stderr, "Error: instance changed action failed for %s (status %d)\n", name.c_str(), (int)st2);
-        return false;
     }
     return true;
 }
@@ -224,75 +159,26 @@ render(MyHost::MyEffectInstance* instance, MyHost::MyClipInstance* outputClip, c
     // the output image covers the render state's window: the RoD (a full RoD image, as for a
     // plug-in without tiles), and the render window if it goes out of the RoD, whatever the
     // render window passed to the render action
-    std::map<OFX::Host::ImageEffect::ClipInstance*, OfxRectD> rois;
-    instance->setRenderState(renderScale, unionRect(rod, window), rois);
-    outputClip->releaseOutputImage();
-    const int imageErrors = MyHost::gImageErrors;
-#ifdef OFX_EXTENSIONS_NUKE
-    std::list<std::string> planes;
-    planes.push_back(kFnOfxImagePlaneColour);
-#endif
-    const OfxStatus stat = instance->renderAction(0., kOfxImageFieldNone, window, renderScale,
-                                                  /*sequentialRender=*/false, /*interactiveRender=*/false,
-#ifdef OFX_SUPPORTS_OPENGLRENDER
-                                                  /*openGLRender=*/false,
-#  ifdef OFX_EXTENSIONS_NATRON
-                                                  /*contextData=*/NULL,
-#  endif
-#endif
-                                                  /*draftRender=*/false
-#if defined(OFX_EXTENSIONS_VEGAS) || defined(OFX_EXTENSIONS_NUKE)
-                                                  , /*view=*/0
-#endif
-#ifdef OFX_EXTENSIONS_VEGAS
-                                                  , /*nViews=*/1
-#endif
-#ifdef OFX_EXTENSIONS_NUKE
-                                                  , planes
-#endif
-                                                  );
-    instance->clearRenderState();
-    MyHost::MyImage* image = outputClip->getOutputImage();
-    if (stat != kOfxStatOK || !image || MyHost::gImageErrors != imageErrors) {
+    OfxStatus stat = kOfxStatOK;
+    if (!TestHost::render(instance, outputClip, 0., renderScale, unionRect(rod, window), window,
+                          /*sequential=*/false, /*interactive=*/false, &stat)) {
         std::fprintf(stderr, "Error: render of (%d,%d,%d,%d) failed (status %d%s)\n", window.x1, window.y1, window.x2, window.y2,
-                     (int)stat, image ? "" : ", no output image");
+                     (int)stat, outputClip->getOutputImage() ? "" : ", no output image");
         return NULL;
     }
-    return image;
+    return outputClip->getOutputImage();
 }
 
 OfxStatus
 beginRender(OFX::Host::ImageEffect::Instance* instance, const OfxPointD& renderScale)
 {
-    return instance->beginRenderAction(0., 0., 1., false, renderScale, false, /*interactive=*/false,
-#ifdef OFX_SUPPORTS_OPENGLRENDER
-                                       /*openGLRender=*/false,
-#  ifdef OFX_EXTENSIONS_NATRON
-                                       /*contextData=*/NULL,
-#  endif
-#endif
-                                       /*draftRender=*/false
-#ifdef OFX_EXTENSIONS_NUKE
-                                       , 0 /* view*/
-#endif
-                                       );
+    return TestHost::beginRender(instance, 0., 0., renderScale, /*sequential=*/false, /*interactive=*/false);
 }
 
 void
 endRender(OFX::Host::ImageEffect::Instance* instance, const OfxPointD& renderScale)
 {
-    instance->endRenderAction(0., 0., 1., false, renderScale, false, /*interactive=*/false,
-#ifdef OFX_SUPPORTS_OPENGLRENDER
-                              /*openGLRender=*/false,
-#  ifdef OFX_EXTENSIONS_NATRON
-                              /*contextData=*/NULL,
-#  endif
-#endif
-                              /*draftRender=*/false
-#ifdef OFX_EXTENSIONS_NUKE
-                              , 0 /* view*/
-#endif
-                              );
+    TestHost::endRender(instance, 0., 0., renderScale, /*sequential=*/false, /*interactive=*/false);
 }
 
 // the RoD at t=0, in pixels at renderScale
@@ -301,11 +187,7 @@ getRoD(OFX::Host::ImageEffect::Instance* instance, const OfxPointD& renderScale,
 {
     OfxRectD rodD;
     rodD.x1 = rodD.y1 = rodD.x2 = rodD.y2 = 0.;
-    const OfxStatus stat = instance->getRegionOfDefinitionAction(0., renderScale,
-#ifdef OFX_EXTENSIONS_NUKE
-                                                                 0,
-#endif
-                                                                 rodD);
+    const OfxStatus stat = TestHost::getRegionOfDefinition(instance, 0., renderScale, &rodD);
     if (stat != kOfxStatOK && stat != kOfxStatReplyDefault) {
         std::fprintf(stderr, "Error: get region of definition action failed (status %d)\n", (int)stat);
         return false;
@@ -416,12 +298,9 @@ main(int argc, char** argv)
         what = ss.str();
     }
 
-    OFX::Host::PluginCache::useStdOFXPluginsLocation(false);
-    OFX::Host::PluginCache::getPluginCache()->setCacheVersion("readerWindowV1");
     MyHost::Host myHost;
     OFX::Host::ImageEffect::PluginCache imageEffectPluginCache(&myHost);
-    imageEffectPluginCache.registerInCache(*OFX::Host::PluginCache::getPluginCache());
-    OFX::Host::PluginCache::getPluginCache()->scanPluginFiles();
+    TestHost::scanPlugins(imageEffectPluginCache, "readerWindowV1");
     OFX::Host::ImageEffect::ImageEffectPlugin* plugin = imageEffectPluginCache.getPluginById(pluginId, pluginMajor);
     if (!plugin) {
         std::fprintf(stderr, "Error: %s not found in OFX_PLUGIN_PATH\n", what.c_str());
@@ -431,13 +310,7 @@ main(int argc, char** argv)
     int failures = 0;
     {
         OFX::Host::auto_ptr<OFX::Host::ImageEffect::Instance> instance(plugin->createInstance(kOfxImageEffectContextGeneral, NULL));
-        // send kOfxActionDestroyInstance while the instance is still whole, before it is deleted
-        // (the guard is destroyed before the auto_ptr), as hostDemo does (openfx#190): the
-        // HostSupport destructor only sends it as a safety net, once the overridden virtuals are gone
-        struct DestroyInstanceGuard {
-            OFX::Host::ImageEffect::Instance* instance;
-            ~DestroyInstanceGuard() { if (instance) { instance->destroyInstanceAction(); } }
-        } destroyInstanceGuard = { instance.get() };
+        const TestHost::DestroyInstanceGuard destroyInstanceGuard(instance.get());
         MyHost::MyEffectInstance* myInstance = dynamic_cast<MyHost::MyEffectInstance*>(instance.get());
         if (!myInstance) {
             std::fprintf(stderr, "Error: could not create an instance of %s\n", what.c_str());
