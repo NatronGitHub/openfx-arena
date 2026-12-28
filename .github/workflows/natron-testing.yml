@@ -99,7 +99,7 @@ env:
   # licence lists stay at this commit while the MSYS2 packages roll forward: a new bundled library
   # without a licence file that Natron's bundled-libraries.txt doesn't list fails its leg until
   # Natron lists it and this pin is bumped
-  NATRON_CI: 4c1f5063d08545286a4311dab735e436ee7a85cb
+  NATRON_CI: e6818a550ba75be09025cac464f8e2e040be9d26
   # the Natron branch whose lines of tools/sdk-pins.txt ("<branch> <platform>-<arch> <ID>
   # <SHA-256>") linux_sdk.sh pin and macos_sdk.sh pin read; without it, the scripts derive the
   # branch from this run's ref (master), through tools/jenkins/release-ref.sh (not checked out)
@@ -186,9 +186,9 @@ jobs:
     needs: inputs
     # read-only: the build key, recorded as the weekly-key artifact on every run. Its unchanged
     # output is not used: every job here is rolling (see above), so no weekly run is skipped
-    uses: NatronGitHub/Natron/.github/workflows/weekly_key.yml@4c1f5063d08545286a4311dab735e436ee7a85cb
+    uses: NatronGitHub/Natron/.github/workflows/weekly_key.yml@e6818a550ba75be09025cac464f8e2e040be9d26
     with:
-      script_ref: 4c1f5063d08545286a4311dab735e436ee7a85cb
+      script_ref: e6818a550ba75be09025cac464f8e2e040be9d26
       tag: natron_testing
       # the same as the publish job's
       pattern: >-
@@ -364,10 +364,10 @@ jobs:
           test -f "$repo/natron.db.tar.gz"
           p=$MINGW_PACKAGE_PREFIX
           # Arena's libraries, as in Natron's natron-build-deps-common (natron_imagemagick: Natron's
-          # static Q32 HDRI ImageMagick 7); python-numpy: for ctest's readpsd_layers; expat: for
-          # openfx's HostSupport (hostDemo)
+          # static Q32 HDRI ImageMagick 7; natron_sox: Natron's sox_ng, which installs sox.h and sox.pc);
+          # python-numpy: for ctest's readpsd_layers; expat: for openfx's HostSupport (hostDemo)
           pkgs="$p-cc $p-omp $p-pkgconf $p-cmake $p-ninja $p-ntldd $p-natron_imagemagick $p-opencolorio $p-lcms2
-            $p-fontconfig $p-pango $p-librsvg $p-libxml2 $p-libzip $p-libcdr $p-librevenge $p-sox $p-poppler
+            $p-fontconfig $p-pango $p-librsvg $p-libxml2 $p-libzip $p-libcdr $p-librevenge $p-natron_sox $p-poppler
             $p-python-numpy $p-expat"
           # shellcheck disable=SC2086 # one package per word
           pacman -S --needed --noconfirm $pkgs
@@ -730,11 +730,11 @@ jobs:
     # nothing, and its assets on natron_testing stay as they are), once their sources are on
     # natron-sources
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.inputs.result == 'success' && needs.key.result == 'success' && needs.sources.result == 'success' }}
-    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@4c1f5063d08545286a4311dab735e436ee7a85cb
+    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@e6818a550ba75be09025cac464f8e2e040be9d26
     permissions:
       contents: write
     with:
-      script_ref: 4c1f5063d08545286a4311dab735e436ee7a85cb
+      script_ref: e6818a550ba75be09025cac464f8e2e040be9d26
       tag: natron_testing
       pattern: >-
         openfx-arena-master-Linux-x86_64- openfx-arena-master-Linux-aarch64- openfx-arena-master-Windows-x86_64-
