@@ -162,8 +162,9 @@ endmacro()
 arena_pkg_check_modules(MAGICK ${MAGICK_PKG_CONFIG})
 arena_pkg_check_modules(LCMS2 lcms2)
 arena_pkg_check_modules(FONTCONFIG fontconfig)
-# pangoft2: pango_fc_font_map_set_config() (Text, pangofc-fontmap.h)
-arena_pkg_check_modules(PANGO pangocairo pangoft2)
+# pango 1.42: pango_font_description_set_variations() (Text); pangoft2: pango_fc_font_map_set_config()
+# (Text, pangofc-fontmap.h)
+arena_pkg_check_modules(PANGO "pango>=1.42" pangocairo pangoft2)
 arena_pkg_check_modules(XML libxml-2.0)
 arena_pkg_check_modules(ZIP libzip)
 arena_pkg_check_modules(SVG librsvg-2.0)
@@ -793,6 +794,15 @@ endif()
                 -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/functional/nonascii/cases.cmake
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
             set_tests_properties(nonascii_paths PROPERTIES LABELS functional)
+            # TextOFX 7's Font variations on a variable font (tests/functional/fontvariations/cases.cmake)
+            add_test(NAME text_font_variations COMMAND "${CMAKE_COMMAND}"
+                -DHOSTDEMO=$<TARGET_FILE:hostDemo> -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR}
+                -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
+                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/text-font-variations -DSAMPLES=${_samples}
+                -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache
+                -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/functional/fontvariations/cases.cmake
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/render_checks.cmake")
+            set_tests_properties(text_font_variations PROPERTIES LABELS functional)
         endif()
 
         # the readers with render windows smaller than the image (#105, tests/common/reader_window.cmake):

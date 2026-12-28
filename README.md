@@ -52,7 +52,7 @@ Experimental, not shipped, added to ``Arena.ofx`` with ``-DRICHTEXT=ON``:
  * fontconfig *(Text/RichText)*
  * libxml2 *(OpenRaster/ReadKrita/HaldCLUT)*
  * libzip 1.x *(OpenRaster/ReadKrita)*
- * pango 1.38 *(Text/RichText)*
+ * pango 1.42 *(Text/RichText)*
  * cairo *(Text/ReadCDR/ReadSVG/ReadPDF)*
  * librsvg2 *(ReadCDR/ReadSVG)*
  * libcdr 0.1.x *(ReadCDR)*
@@ -147,3 +147,5 @@ Some plug-ins and functions are licensed under the GNU Lesser General Public Lic
  * Text/RichTextOFX.cpp
 
 The CorelDRAW sample of the tests, `tests/functional/readcdr/fdo65220-2.cdr`, comes from LibreOffice and is licensed under the Mozilla Public License 2.0 (`tests/functional/readcdr/MPL-2.0.txt`; its origin is in `PROVENANCE.md` there). It is test data only, not part of the plug-ins.
+
+The variable font of the Text tests, `tests/functional/fontvariations/AlbertSans-wght.ttf`, is Albert Sans from Google Fonts and is licensed under the SIL Open Font License 1.1 (`tests/functional/fontvariations/OFL.txt`; its origin is in `PROVENANCE.md` there). It is test data only, not part of the plug-ins.

@@ -64,8 +64,9 @@ add_subdirectory("${_arena}/OpenFX" OpenFX EXCLUDE_FROM_ALL)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
-# pangoft2: pango_fc_font_map_set_config() (pangofc-fontmap.h)
-pkg_check_modules(PANGO REQUIRED IMPORTED_TARGET pangocairo pangoft2)
+# pango 1.42: pango_font_description_set_variations(); pangoft2: pango_fc_font_map_set_config()
+# (pangofc-fontmap.h)
+pkg_check_modules(PANGO REQUIRED IMPORTED_TARGET "pango>=1.42" pangocairo pangoft2)
 
 set(_sources TextOFX.cpp RichText.cpp)
 set(_resources net.fxarena.openfx.Text.png net.fxarena.openfx.Text.svg)
