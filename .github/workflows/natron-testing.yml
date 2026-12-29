@@ -360,8 +360,8 @@ jobs:
             tee -a "$GITHUB_STEP_SUMMARY"
           # Natron's script downloads the zip that Natron pins (after a try on this repository's
           # release: a 404), adds it to pacman.conf as [natron], and installs Natron's packages that
-          # replace MSYS2's (freetype); NATRON_REPO_NO_LOCAL_BUILD: fail if the zip isn't published,
-          # instead of building the repository for hours
+          # replace MSYS2's (freetype, librsvg, poppler without NSS, ...); NATRON_REPO_NO_LOCAL_BUILD:
+          # fail if the zip isn't published, instead of building the repository for hours
           repo="$(cygpath -u "$RUNNER_TEMP")/natron_pacman_repo"
           NATRON_REPO_NO_LOCAL_BUILD=1 bash natron-ci/.github/workflows/install_natron_pacman_repo.sh natron-ci "$repo"
           test -f "$repo/natron.db.tar.gz"
@@ -374,6 +374,19 @@ jobs:
             $p-python-numpy $p-expat"
           # shellcheck disable=SC2086 # one package per word
           pacman -S --needed --noconfirm $pkgs
+          # [natron] comes last in pacman.conf, so that install may have replaced Natron's builds
+          # (librsvg, poppler without NSS) with older MSYS2 ones: put Natron's back. As in Natron's
+          # own builds, an MSYS2 build newer than Natron's stays (freetype)
+          older() {
+            pacman -Sl natron | sed -n 's/^natron \([^ ]*\) \([^ ]*\) \[installed: \([^]]*\)\]$/\1 \2 \3/p' |
+              while read -r name ours theirs; do [ "$(vercmp "$theirs" "$ours")" -ge 0 ] || echo "$name"; done
+          }
+          [ -n "$(pacman -Sl natron)" ] || { echo "::error::pacman -Sl natron lists no package"; exit 1; }
+          back=$(older)
+          # shellcheck disable=SC2086
+          [ -z "$back" ] || pacman -S --noconfirm $(printf 'natron/%s ' $back)
+          back=$(older)
+          [ -z "$back" ] || { echo "::error::older than Natron's: $back"; exit 1; }
           # (pacman --noconfirm skips a target whose dependencies can't be resolved, and exits 0)
           # shellcheck disable=SC2086
           pacman -Q $pkgs
