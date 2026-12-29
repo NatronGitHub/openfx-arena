@@ -391,9 +391,7 @@ std::list<std::string> _genFonts(OFX::ChoiceParam *fontName, OFX::StringParam *f
     fonts.sort();
     fonts.unique();
 
-    if (fontName) {
-        fontName->resetOptions();
-    }
+    std::vector<std::string> items; // the options of the menu
     std::list<std::string>::const_iterator font;
     for(font = fonts.begin(); font != fonts.end(); ++font) {
         std::string fontNameString = *font;
@@ -407,9 +405,7 @@ std::list<std::string> _genFonts(OFX::ChoiceParam *fontName, OFX::StringParam *f
             fontItem=fontNameString;
         }
 
-        if (fontName) {
-            fontName->appendOption(fontItem);
-        }
+        items.push_back(fontItem);
         if (fontNameString == fontNameDefault) {
             defaultFont=fontIndex;
         }
@@ -421,6 +417,17 @@ std::list<std::string> _genFonts(OFX::ChoiceParam *fontName, OFX::StringParam *f
     }
 
     if (fontName) {
+        std::vector<std::string> current;
+        fontName->getOptions(&current);
+        // only if the options change: Natron takes a menu that a plug-in rebuilds while it creates an
+        // instance, even with the same options, as a change of the menu's saved value, and every
+        // project with a Text node loaded marked modified
+        if (current != items) {
+            fontName->resetOptions();
+            for (const std::string& item : items) {
+                fontName->appendOption(item);
+            }
+        }
         if (defaultFont >= 0) {
             fontName->setDefault(defaultFont);
         } else if (altFont >= 0) {
