@@ -64,9 +64,10 @@ add_subdirectory("${_arena}/OpenFX" OpenFX EXCLUDE_FROM_ALL)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
-# pango 1.42: pango_font_description_set_variations(); pangoft2: pango_fc_font_map_set_config()
-# (pangofc-fontmap.h)
-pkg_check_modules(PANGO REQUIRED IMPORTED_TARGET "pango>=1.42" pangocairo pangoft2)
+# pango 1.42: pango_font_description_set_variations(); pango 1.44: pango_font_get_hb_font();
+# pangoft2: pango_fc_font_map_set_config() (pangofc-fontmap.h); HarfBuzz 2.2:
+# hb_ot_var_get_axis_infos() (Text's Font axes)
+pkg_check_modules(PANGO REQUIRED IMPORTED_TARGET "pango>=1.44" pangocairo pangoft2 "harfbuzz>=2.2")
 
 set(_sources TextOFX.cpp RichText.cpp)
 set(_resources net.fxarena.openfx.Text.png net.fxarena.openfx.Text.svg)
