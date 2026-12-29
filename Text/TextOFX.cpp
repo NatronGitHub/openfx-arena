@@ -66,7 +66,9 @@
 // 7.0: the Center is in canonical coordinates (the pixel aspect ratio and the RoD origin are
 // applied), so the text is where the overlay shows it, and the text is drawn in canonical
 // units, so that it isn't squeezed or sheared on a PAR-corrected viewer. The Canvas size is in
-// pixels. 6.x is kept, unchanged and obsolete, for old projects (issue #70).
+// pixels. 6.x is kept, unchanged and obsolete, for old projects (issue #70). No release shipped
+// 7.x (Natron 2.5.0 has 6.14), so params are added to 7.0 without a version change (Font
+// variations, #429).
 #define kPluginVersionMajor 7
 #define kPluginVersionMinor 0
 // 6.17: the param set of 6.14 (Natron 2.5.0), with the bug fixes made since. The params added in
@@ -193,6 +195,10 @@ enum SizeUnitEnum
 #define kParamWeightHint "The weight field specifies how bold or light the font should be."
 #define kParamWeightDefault 5
 #define kParamWeightBold 8 // the "Bold" option of the Weight menu
+
+#define kParamFontVariations "fontVariations"
+#define kParamFontVariationsLabel "Font variations"
+#define kParamFontVariationsHint "The axes of a variable font, as comma-separated axis=value pairs (Pango's syntax), e.g. wght=650 or wght=650,wdth=80. The axes and their ranges come from the font: wght is the weight, wdth the width, slnt the slant, ital the italic, opsz the optical size, and a font may have axes of its own (its specimen page lists them). An axis set here overrides Weight and Stretch on that axis; an axis that the font doesn't have is ignored. Empty: none."
 
 #define kParamStrokeColor "strokeColor"
 #define kParamStrokeColorLabel "Stroke color"
@@ -506,8 +512,8 @@ private:
     // pixels at scale 1 from the RoD origin, drew in pixels, and took the Canvas as a canonical
     // size, which is only right if PAR = 1 and the RoD starts at (0,0) (issue #70). v6 renders
     // as before, for old projects.
-    // Line spacing, and the relative size and position (and their state params) exist in v7
-    // only: in v6 these pointers are NULL.
+    // Line spacing, Font variations, and the relative size and position (and their state params)
+    // exist in v7 only: in v6 these pointers are NULL.
     const bool _v7;
 
     // do not need to delete these, the ImageEffect is managing them for us
@@ -531,6 +537,7 @@ private:
     OFX::BooleanParam *auto_;
     OFX::ChoiceParam *stretch_;
     OFX::ChoiceParam *weight_;
+    OFX::StringParam *_fontVariations; // v7
     OFX::RGBAParam *strokeColor_;
     OFX::DoubleParam *strokeWidth_;
     OFX::IntParam *strokeDash_;
@@ -602,6 +609,7 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
 , auto_(NULL)
 , stretch_(NULL)
 , weight_(NULL)
+, _fontVariations(NULL)
 , strokeColor_(NULL)
 , strokeWidth_(NULL)
 , strokeDash_(NULL)
@@ -648,6 +656,7 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
         _sizeUnitState = fetchIntParam(kParamSizeUnitState);
         _positionRelativeState = fetchBooleanParam(kParamPositionRelativeState);
         _lineSpace = fetchDoubleParam(kParamLineSpace);
+        _fontVariations = fetchStringParam(kParamFontVariations);
     }
     _fontName = fetchChoiceParam(kParamFontName);
     _textColor = fetchRGBAParam(kParamTextColor);
@@ -696,7 +705,7 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
         assert(_range);
     }
 
-    assert(!_v7 || (_sizeUnit && _fontSizeRelative && _positionRelative && _sizeUnitState && _positionRelativeState && _lineSpace));
+    assert(!_v7 || (_sizeUnit && _fontSizeRelative && _positionRelative && _sizeUnitState && _positionRelativeState && _lineSpace && _fontVariations));
     assert(_text && _fontSize && _fontName && _textColor && _bgColor && _font && _wrap
            && _justify && _align && _valign && _markup && _style && auto_ && stretch_ && weight_ && strokeColor_
            && strokeWidth_ && strokeDash_ && strokeDashPattern_ && fontAA_ && subpixel_ && _hintStyle
@@ -1272,6 +1281,10 @@ TextFXPlugin::makeLayout(cairo_t* cr, PangoFontMap* fontmap, double time, bool a
     if (_lineSpace) { // v7
         _lineSpace->getValueAtTime(time, lineSpace);
     }
+    std::string fontVariations;
+    if (_fontVariations) { // v7
+        _fontVariations->getValueAtTime(time, fontVariations);
+    }
     _txt->getValueAtTime(time, txt);
 
     if (!txt.empty()) {
@@ -1410,6 +1423,10 @@ TextFXPlugin::makeLayout(cairo_t* cr, PangoFontMap* fontmap, double time, bool a
         desc = pango_font_description_from_string( pangoFont.str().c_str() );
     }
     setFontDesc(stretch, weight, desc);
+    if ( (use == eLayoutV7) && !fontVariations.empty() ) {
+        // the axes of a variable font (Pango >= 1.42), over the Weight and Stretch on the axes it sets
+        pango_font_description_set_variations( desc, fontVariations.c_str() );
+    }
     pango_layout_set_font_description(layout, desc);
     pango_font_description_free(desc);
 
@@ -3067,8 +3084,22 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
         param->appendOption("Extra expanded");
         param->appendOption("Ultra expanded");
         param->setDefault(kParamStretchDefault);
-        param->setLayoutHint(OFX::eLayoutHintDivider);
+        if (majorVersion < 7) {
+            param->setLayoutHint(OFX::eLayoutHintDivider); // as 6.14 (v7: after Font variations)
+        }
         param->setAnimates(false);
+        if (page) {
+            page->addChild(*param);
+        }
+    }
+    if (majorVersion >= 7) { // 7.0 only
+        StringParamDescriptor* param = desc.defineStringParam(kParamFontVariations);
+        param->setLabel(kParamFontVariationsLabel);
+        param->setHint(kParamFontVariationsHint);
+        param->setStringType(eStringTypeSingleLine);
+        param->setDefault("");
+        param->setAnimates(true);
+        param->setLayoutHint(OFX::eLayoutHintDivider);
         if (page) {
             page->addChild(*param);
         }

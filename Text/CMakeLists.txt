@@ -64,8 +64,9 @@ add_subdirectory("${_arena}/OpenFX" OpenFX EXCLUDE_FROM_ALL)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
-# pangoft2: pango_fc_font_map_set_config() (pangofc-fontmap.h)
-pkg_check_modules(PANGO REQUIRED IMPORTED_TARGET pangocairo pangoft2)
+# pango 1.42: pango_font_description_set_variations(); pangoft2: pango_fc_font_map_set_config()
+# (pangofc-fontmap.h)
+pkg_check_modules(PANGO REQUIRED IMPORTED_TARGET "pango>=1.42" pangocairo pangoft2)
 
 set(_sources TextOFX.cpp RichText.cpp)
 set(_resources net.fxarena.openfx.Text.png net.fxarena.openfx.Text.svg)
@@ -76,13 +77,13 @@ endif()
 
 add_ofx_plugin(Text INFO_PLIST Info.plist SOURCES ${_sources})
 # TRANSFORM_INTERACT: TextOFX's transform interact; FILEOPEN: the files at UTF-8 paths
-# (RichText.cpp, #352)
-supportext_add_sources(Text COMPONENTS TRANSFORM_INTERACT FILEOPEN)
+# (RichText.cpp, #352); PIN_LIBRARY: keepPangoFt2Loaded() (RichText.cpp), which also links
+# ${CMAKE_DL_LIBS} (dladdr() and dlopen(), in libdl before glibc 2.34)
+supportext_add_sources(Text COMPONENTS TRANSFORM_INTERACT FILEOPEN PIN_LIBRARY)
 target_include_directories(Text PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${_arena}/Magick") # PackedImage.h, CascadeMenu.h
-# CMAKE_DL_LIBS: dladdr() and dlopen() (RichText.cpp), which glibc before 2.34 has in libdl
-target_link_libraries(Text PRIVATE openfx::Support PkgConfig::FONTCONFIG PkgConfig::PANGO ${CMAKE_DL_LIBS})
+target_link_libraries(Text PRIVATE openfx::Support PkgConfig::FONTCONFIG PkgConfig::PANGO)
 # warnings in Debug builds, as the root CMakeLists.txt
 target_compile_options(Text PRIVATE "$<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-Wall;-Wextra>")
 ofx_plugin_resources(Text ${_resources})
