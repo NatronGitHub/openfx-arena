@@ -1078,3 +1078,33 @@ foreach(_c "source;kOfxStatOK;[ 0, 25 ]" "nosource;kOfxStatReplyDefault;null")
     endif()
   endif()
 endforeach()
+
+# ReadSVG 4 on files that refer back to a file being loaded (make_samples.cpp's
+# writeSelfReferences()): librsvg before 2.62.90 loaded them until its stack overflowed, which
+# aborted the host. With those versions ReadSVG gives librsvg no base file, so it loads no other
+# file; later versions stop at 20 nested files. Either way the render succeeds (#431). An image of
+# a PNG file (sample_png.svg) is drawn from librsvg 2.62.90 on, and not drawn before (alpha 0).
+foreach(_f bad_selfref.svg bad_cycle_a.svg bad_use_ext.svg bad_fill_ext.svg bad_xss.svg bad_gzip.svgz)
+  string(MAKE_C_IDENTIFIER "readsvg4_${_f}" _name)
+  render(${_name} net.fxarena.openfx.ReadSVG 4 general -s "filename=${SAMPLES}/${_f}")
+  if(NOT _w STREQUAL "")
+    message("ok   ${_name}: rendered")
+  endif()
+endforeach()
+render(readsvg4_sample_png_svg net.fxarena.openfx.ReadSVG 4 general -s "filename=${SAMPLES}/sample_png.svg")
+if(NOT _w STREQUAL "" AND SVG_VERSION)
+  mean_of(3 _alpha_mean) # sample_png.svg draws nothing but the image
+  if(NOT SVG_VERSION VERSION_LESS 2.62.90)
+    if(_alpha_mean GREATER 0)
+      message("ok   readsvg4_sample_png_svg: the PNG image is drawn (alpha mean ${_alpha_mean})")
+    else()
+      message("FAIL readsvg4_sample_png_svg: nothing drawn, expected the image of sample.png")
+      math(EXPR _failed "${_failed} + 1")
+    endif()
+  elseif(_alpha_mean EQUAL 0)
+    message("ok   readsvg4_sample_png_svg: the PNG image is not drawn with librsvg ${SVG_VERSION}")
+  else()
+    message("FAIL readsvg4_sample_png_svg: alpha mean ${_alpha_mean}, expected 0: librsvg ${SVG_VERSION} must load no other file")
+    math(EXPR _failed "${_failed} + 1")
+  endif()
+endif()

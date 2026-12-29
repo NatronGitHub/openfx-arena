@@ -4,7 +4,8 @@
 // a hand-written one-page PDF for ReadPDF, and an identity Hald CLUT (512x512) for
 // HaldCLUT, which would otherwise download one, and a short stereo WAV file for AudioCurve
 // (libsox reads WAV without an external codec). The sample_xy files are for tests/common/reader_window.cmake,
-// the bad_ files for tests/common/reader_malformed.cmake (and bad_corrupt.psd and sample_half.psd for reader_window.cmake).
+// the bad_ files for tests/common/reader_malformed.cmake (and bad_corrupt.psd and sample_half.psd for reader_window.cmake;
+// the SVG samples of writeSelfReferences() for tests/regression/hostdemo/checks.cmake).
 // sample_utf8.icc (lcms) is an sRGB profile whose description starts with a non-ASCII letter, for ReadPSD's
 // ICC menus (tests/regression/hostdemo/checks.cmake).
 #include <Magick++.h>
@@ -202,6 +203,52 @@ static bool writePDF(const std::string& path, const std::string& stream, const s
     std::ofstream f(path.c_str(), std::ios::binary);
     f << pdf.str();
     return (bool)f;
+}
+
+// An SVG document with body as its contents, and with one <image> per element of images, the
+// attributes of each as given (the self-reference samples of ReadSVG, see writeSelfReferences())
+static std::string svgImages(const std::vector<std::string>& images, const std::string& body = std::string())
+{
+    std::string svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"80\" height=\"80\">" + body;
+    for (size_t i = 0; i < images.size(); ++i) {
+        svg += "<image width=\"64\" height=\"48\" " + images[i] + "/>";
+    }
+    return svg + "</svg>\n";
+}
+
+// data in a gzip stream (RFC 1952) of one stored deflate block (RFC 1951), for data < 64 KiB
+static std::string gzipStored(const std::string& data)
+{
+    std::string gz("\x1f\x8b\x08\0\0\0\0\0\0\xff\x01", 11);
+    putLE(&gz, data.size(), 2);
+    putLE(&gz, ~data.size() & 0xFFFF, 2);
+    gz += data;
+    putLE(&gz, crc32(data), 4);
+    putLE(&gz, data.size(), 4);
+    return gz;
+}
+
+// The samples of ReadSVG's guard against librsvg < 2.62.90, which loads files that refer back to
+// a file being loaded until its stack overflows (#431; tests/regression/hostdemo/checks.cmake): an
+// image of itself (bad_selfref.svg), two images of each other (bad_cycle_a/b.svg), a <use> of the
+// image of bad_selfref.svg (bad_use_ext.svg), a fill with a pattern of another file whose image is
+// the referring file (bad_fill_ext.svg, bad_fill_pat.svg), the same fill from an xml-stylesheet
+// (bad_xss.svg, bad_xss.css), and a gzip-compressed SVG with an image of bad_selfref.svg
+// (bad_gzip.svgz); and an image of a PNG file (sample_png.svg, of sample.png).
+static bool writeSelfReferences(const std::string& dir)
+{
+    const std::string fill = "<rect width=\"80\" height=\"80\" fill=\"url(bad_fill_pat.svg#p)\"/>";
+    return writeFile(dir + "/bad_selfref.svg", svgImages({"id=\"r\" xlink:href=\"bad_selfref.svg\""})) &&
+        writeFile(dir + "/bad_cycle_a.svg", svgImages({"href=\"bad_cycle_b.svg\""})) &&
+        writeFile(dir + "/bad_cycle_b.svg", svgImages({"href=\"bad_cycle_a.svg\""})) &&
+        writeFile(dir + "/bad_use_ext.svg", svgImages({}, "<use href=\"bad_selfref.svg#r\"/>")) &&
+        writeFile(dir + "/bad_fill_ext.svg", svgImages({}, fill)) &&
+        writeFile(dir + "/bad_fill_pat.svg", svgImages({}, "<pattern id=\"p\" width=\"80\" height=\"80\" patternUnits=\"userSpaceOnUse\">"
+                                                            "<image width=\"64\" height=\"48\" href=\"bad_fill_ext.svg\"/></pattern>")) &&
+        writeFile(dir + "/bad_xss.svg", "<?xml-stylesheet type=\"text/css\" href=\"bad_xss.css\"?>\n" + svgImages({}, "<rect width=\"80\" height=\"80\"/>")) &&
+        writeFile(dir + "/bad_xss.css", "rect { fill: url(bad_fill_pat.svg#p); }\n") &&
+        writeFile(dir + "/bad_gzip.svgz", gzipStored(svgImages({"href=\"bad_selfref.svg\""}))) &&
+        writeFile(dir + "/sample_png.svg", svgImages({"href=\"sample.png\""}));
 }
 
 int main(int argc, char** argv)
@@ -476,6 +523,7 @@ int main(int argc, char** argv)
         !writeFile(dir + "/bad_corrupt.svg", "this is not an SVG file\n") ||
         !writeFile(dir + "/bad_empty.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"0\" height=\"0\"></svg>\n") ||
         !writeFile(dir + "/bad_huge.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1e12\" height=\"1e12\"></svg>\n") ||
+        !writeSelfReferences(dir) ||
         !writeZip(dir + "/bad_pngbomb.kra", kraBomb)) {
         std::cerr << "could not write the malformed samples in " << dir << std::endl;
         return 1;
