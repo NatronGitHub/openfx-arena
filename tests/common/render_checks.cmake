@@ -7,7 +7,7 @@
 #
 #   cmake -DHOSTDEMO=<hostDemo> -DPLUGIN_PATH=<dir with Arena.ofx.bundle> -DOCIO=<config.ocio>
 #         -DWORK=<dir> -DSAMPLES=<dir> [-DCACHE=<dir>] [-DREADPDF=ON] [-DAUDIO=ON] [-DRICHTEXT=ON]
-#         [-DMAGICK_VERSION=7.1.2-33] [-DMAGICK_SEED=OFF] [-DLCMS2_VERSION=2.17] [-DCASES=<files>]
+#         [-DMAGICK_VERSION=7.1.2-33] [-DMAGICK_SEED=OFF] [-DLCMS2_VERSION=2.17] [-DSVG_VERSION=2.63.5] [-DCASES=<files>]
 #         -P render_checks.cmake
 #
 # SAMPLES is the directory of the sample files, for the cases that read one.
@@ -16,6 +16,7 @@
 # patch level, if known. MAGICK_SEED=OFF: the bundle can't seed ImageMagick's random numbers
 # (NOMAGICKSEED, with IM=68 or LEGACYIM).
 # LCMS2_VERSION: the version of lcms that ReadPSD uses, if known.
+# SVG_VERSION: the version of librsvg that ReadSVG uses, if known.
 # WORK is wiped at each run; CACHE (default: WORK-cache) is not: fontconfig's cache, as in
 # hostdemo.cmake.
 cmake_minimum_required(VERSION 3.21...3.31) # as CMakeLists.txt (string(JSON) needs 3.19)

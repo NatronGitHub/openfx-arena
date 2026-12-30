@@ -38,7 +38,7 @@
 #include "ofxsMatrix2D.h"
 #include "ofxsTransformInteract.h"
 #include "ReadHandles.h"
-#include "ofxsFileOpen.h" // OFX::utf8_to_utf16
+#include "ofxsFileOpen.h" // OFX::utf8_to_utf16, OFX::read_file_utf8
 #include <mutex>
 
 #define kPluginName "ReadSVG"
@@ -662,12 +662,37 @@ ReadSVGPlugin::getCanvasSize(RsvgHandle* handle, int dpi, SVGCanvas* canvas) con
     canvas->exactViewport = false;
 }
 
+// librsvg before 2.62.90 loads an <image> that refers back to a file being loaded until its stack
+// overflows, which aborts the host (https://gitlab.gnome.org/GNOME/librsvg/-/issues/1220 and
+// https://gitlab.gnome.org/GNOME/librsvg/-/issues/1224; 2.62.90 and 2.63.0 stop at 20 nested
+// files). With those versions, ReadSVG gives librsvg the contents of the file without a base file,
+// so that it loads no other file (#431): nothing is taken from other files (their images,
+// stylesheets and elements: <use>, fills, filters...); data: URIs still are.
+static bool
+librsvgNestsFilesUnbounded()
+{
+#if LIBRSVG_CHECK_VERSION(2, 52, 0)
+    // the library that runs, not the headers
+    return rsvg_major_version == 2 && (rsvg_minor_version < 62 || (rsvg_minor_version == 62 && rsvg_micro_version < 90));
+#else
+    return true; // the headers, older than 2.52, have no runtime version
+#endif
+}
+
 // An rsvg handle on the SVG file filename. Throws, with a persistent message, if it can't be read.
 Arena::GObjectPtr<RsvgHandle>
 ReadSVGPlugin::openSVG(const std::string& filename)
 {
-    GError* e = NULL;
-    Arena::GObjectPtr<RsvgHandle> handle(rsvg_handle_new_from_file(filename.c_str(), &e));
+    GError* e = nullptr;
+    Arena::GObjectPtr<RsvgHandle> handle;
+    if (!librsvgNestsFilesUnbounded()) {
+        handle.reset(rsvg_handle_new_from_file(filename.c_str(), &e));
+    } else {
+        std::string data; // gzip-compressed (.svgz) too: librsvg decompresses it
+        if (OFX::read_file_utf8(filename.c_str(), "rb", &data)) {
+            handle.reset(rsvg_handle_new_from_data(reinterpret_cast<const guint8*>(data.data()), data.size(), &e));
+        }
+    }
     const Arena::GErrorPtr error(e);
     if (error || !handle) {
         setPersistentMessage(OFX::Message::eMessageError, "", "Failed to read SVG");
@@ -1003,7 +1028,8 @@ ReadSVGPluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &desc)
     }
     desc.setPluginDescription("Fast SVG (Scalable Vector Graphics) reader using librsvg and Cairo.\n"
                               "The Transform parameters are applied before rasterization, so the SVG stays sharp when it is scaled up. "
-                              "The result is clipped to the SVG canvas.");
+                              "The result is clipped to the SVG canvas.\n"
+                              "With librsvg older than 2.62.90, nothing is taken from other files (images, stylesheets, elements); data: URIs still are.");
     // Natron runs readers inside its Read node, which forwards the overlay actions (hasOverlay, draw,
     // pen and key) to the reader from Natron#1284 (RB-2.6); released Natron 2.5 doesn't, so it
     // doesn't show this overlay. The params work everywhere.
