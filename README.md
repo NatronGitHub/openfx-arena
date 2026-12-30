@@ -52,7 +52,8 @@ Experimental, not shipped, added to ``Arena.ofx`` with ``-DRICHTEXT=ON``:
  * fontconfig *(Text/RichText)*
  * libxml2 *(OpenRaster/ReadKrita/HaldCLUT)*
  * libzip 1.x *(OpenRaster/ReadKrita)*
- * pango 1.42 *(Text/RichText)*
+ * pango 1.44 *(Text/RichText)*
+ * HarfBuzz 2.2 *(Text)*
  * cairo *(Text/ReadCDR/ReadSVG/ReadPDF)*
  * librsvg2 *(ReadCDR/ReadSVG)*
  * libcdr 0.1.x *(ReadCDR)*

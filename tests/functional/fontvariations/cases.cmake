@@ -5,12 +5,16 @@
 # (600) and less than Bold (700), the Weight menu being at Normal; wght=600 must draw what the
 # Weight menu's Semi bold draws, the same image, also with the Weight menu at Bold, which the axis
 # overrides. An empty Font variations is the default, the render of a project saved without it.
+# In every case, Font axes (read from hostDemo's report) lists the font's one axis, whatever the
+# Weight and Font variations.
 # The text is centred (centerInteract) on the middle of the canvas (x = 280 pixels times hostDemo's
 # PAR, 16/15), where it fits at every weight.
 set(_vf net.fxarena.openfx.Text 7 general -s canvas=560,96 -s center=298.6666667,48 -s centerInteract=1
     -s size=48 -s text=Hamburgefonstiv
     -s "custom=${CMAKE_CURRENT_LIST_DIR}/AlbertSans-wght.ttf" -s "font=Albert Sans")
 set(_vf_ok ON)
+set(_vf_axes_expected "Font axes: wght (Weight) 100–900, default 400")
+set(_vf_axes_fails "")
 foreach(_case default semibold bold wght600 wght650 bold_wght600)
   set(_args "")
   if(_case STREQUAL "semibold")
@@ -29,6 +33,13 @@ foreach(_case default semibold bold wght600 wght650 bold_wght600)
   set(_vf_crc_${_case} "${_crc}")
   if(_vf_${_case} STREQUAL "")
     set(_vf_ok OFF)
+  else()
+    string(JSON _vf_axes ERROR_VARIABLE _vf_axes_err GET "${_json}" params fontAxes value)
+    if(NOT _vf_axes_err STREQUAL "NOTFOUND")
+      list(APPEND _vf_axes_fails "${_case}: ${_vf_axes_err}")
+    elseif(NOT _vf_axes STREQUAL _vf_axes_expected)
+      list(APPEND _vf_axes_fails "${_case}: \"${_vf_axes}\"")
+    endif()
   endif()
 endforeach()
 if(_vf_ok)
@@ -50,5 +61,14 @@ if(_vf_ok)
     math(EXPR _failed "${_failed} + 1")
   else()
     message("ok   text7_fontvar: Font variations sets the wght axis (${_vf_means})")
+  endif()
+endif()
+if(_vf_ok)
+  if(_vf_axes_fails)
+    list(JOIN _vf_axes_fails "; " _vf_axes_fails)
+    message("FAIL text7_fontaxes: Font axes is not \"${_vf_axes_expected}\" (${_vf_axes_fails})")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   text7_fontaxes: Font axes is \"${_vf_axes_expected}\"")
   endif()
 endif()

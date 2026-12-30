@@ -18,6 +18,8 @@
 
 #include <pango/pangocairo.h>
 #include <fontconfig/fontconfig.h>
+#include <hb.h>
+#include <hb-ot.h> // hb_ot_var_get_axis_infos(), hb_ot_name_get_utf8()
 
 #include "ofxsMacros.h"
 #include "ofxsImageEffect.h"
@@ -30,6 +32,7 @@
 #include <climits>
 #include <cmath>
 #include <list>
+#include <locale>
 #include <algorithm>
 #include <memory>
 #include <vector>
@@ -68,7 +71,7 @@
 // units, so that it isn't squeezed or sheared on a PAR-corrected viewer. The Canvas size is in
 // pixels. 6.x is kept, unchanged and obsolete, for old projects (issue #70). No release shipped
 // 7.x (Natron 2.5.0 has 6.14), so params are added to 7.0 without a version change (Font
-// variations, #429).
+// variations and Font axes, #429).
 #define kPluginVersionMajor 7
 #define kPluginVersionMinor 0
 // 6.17: the param set of 6.14 (Natron 2.5.0), with the bug fixes made since. The params added in
@@ -200,6 +203,11 @@ enum SizeUnitEnum
 #define kParamFontVariationsLabel "Font variations"
 #define kParamFontVariationsHint "The axes of a variable font, as comma-separated axis=value pairs (Pango's syntax), e.g. wght=650 or wght=650,wdth=80. The axes and their ranges come from the font: wght is the weight, wdth the width, slnt the slant, ital the italic, opsz the optical size, and a font may have axes of its own (its specimen page lists them). An axis set here overrides Weight and Stretch on that axis; an axis that the font doesn't have is ignored. Empty: none."
 
+#define kParamFontAxes "fontAxes"
+#define kParamFontAxesLabel "Font axes"
+#define kParamFontAxesHint "The variation axes of the chosen font, which Font variations sets: one per line, its tag (the name to use in Font variations), its name, its range and its default value, and \"(hidden)\" for an axis that the font asks applications not to show. \"none\" for a font that isn't variable, \"font not installed\" for a family that isn't installed. It shows the font that the family, the Custom font(s), Style, Weight, Stretch and Font variations choose; with Markup, a span that sets its own font uses that font's axes. Read only, and not saved with the project."
+#define kParamFontAxesPrefix "Font axes: " // Natron shows a label param's value in place of its label
+
 #define kParamStrokeColor "strokeColor"
 #define kParamStrokeColorLabel "Stroke color"
 #define kParamStrokeColorHint "The fill color of the stroke to render."
@@ -327,6 +335,9 @@ struct PangoLayoutDeleter { void operator()(PangoLayout* p) const { g_object_unr
 struct PangoAttrListDeleter { void operator()(PangoAttrList* p) const { pango_attr_list_unref(p); } };
 struct FcConfigDeleter { void operator()(FcConfig* p) const { FcConfigDestroy(p); } };
 struct PangoFontMapDeleter { void operator()(PangoFontMap* p) const { g_object_unref(p); } };
+struct GObjectDeleter { void operator()(gpointer p) const { g_object_unref(p); } };
+struct PangoFontDescriptionDeleter { void operator()(PangoFontDescription* p) const { pango_font_description_free(p); } };
+typedef std::unique_ptr<PangoFontDescription, PangoFontDescriptionDeleter> PangoFontDescriptionPtr;
 typedef std::unique_ptr<PangoFontMap, PangoFontMapDeleter> PangoFontMapPtr;
 
 static
@@ -380,9 +391,7 @@ std::list<std::string> _genFonts(OFX::ChoiceParam *fontName, OFX::StringParam *f
     fonts.sort();
     fonts.unique();
 
-    if (fontName) {
-        fontName->resetOptions();
-    }
+    std::vector<std::string> items; // the options of the menu
     std::list<std::string>::const_iterator font;
     for(font = fonts.begin(); font != fonts.end(); ++font) {
         std::string fontNameString = *font;
@@ -396,9 +405,7 @@ std::list<std::string> _genFonts(OFX::ChoiceParam *fontName, OFX::StringParam *f
             fontItem=fontNameString;
         }
 
-        if (fontName) {
-            fontName->appendOption(fontItem);
-        }
+        items.push_back(fontItem);
         if (fontNameString == fontNameDefault) {
             defaultFont=fontIndex;
         }
@@ -410,6 +417,17 @@ std::list<std::string> _genFonts(OFX::ChoiceParam *fontName, OFX::StringParam *f
     }
 
     if (fontName) {
+        std::vector<std::string> current;
+        fontName->getOptions(&current);
+        // only if the options change: Natron takes a menu that a plug-in rebuilds while it creates an
+        // instance, even with the same options, as a change of the menu's saved value, and every
+        // project with a Text node loaded marked modified
+        if (current != items) {
+            fontName->resetOptions();
+            for (const std::string& item : items) {
+                fontName->appendOption(item);
+            }
+        }
         if (defaultFont >= 0) {
             fontName->setDefault(defaultFont);
         } else if (altFont >= 0) {
@@ -451,7 +469,12 @@ public:
 
     void loadSRT();
     void resetCenter(double time);
-    void setFontDesc(int stretch, int weight, PangoFontDescription* desc);
+    static void setFontDesc(int stretch, int weight, PangoFontDescription* desc);
+    /** @brief v7's font description: the family as it is, the Style, Weight and Stretch, and the
+        Font variations, at size points */
+    static PangoFontDescriptionPtr fontDescriptionV7(const std::string& family, int style, int weight, int stretch, const std::string& variations, double size);
+    /** @brief v7: sets Font axes to the variation axes of the font that the font params choose at time */
+    void updateFontAxes(double time);
 
     /** @brief a new layout for cr on fontmap (a FontmapLease's) with the text params at time, at the
         render scale (autoSize: as in getRelativeFrame()); markup: out, the Markup param, or false if
@@ -512,8 +535,8 @@ private:
     // pixels at scale 1 from the RoD origin, drew in pixels, and took the Canvas as a canonical
     // size, which is only right if PAR = 1 and the RoD starts at (0,0) (issue #70). v6 renders
     // as before, for old projects.
-    // Line spacing, Font variations, and the relative size and position (and their state params)
-    // exist in v7 only: in v6 these pointers are NULL.
+    // Line spacing, Font variations and Font axes, and the relative size and position (and their
+    // state params) exist in v7 only: in v6 these pointers are NULL.
     const bool _v7;
 
     // do not need to delete these, the ImageEffect is managing them for us
@@ -538,6 +561,7 @@ private:
     OFX::ChoiceParam *stretch_;
     OFX::ChoiceParam *weight_;
     OFX::StringParam *_fontVariations; // v7
+    OFX::StringParam *_fontAxes; // v7
     OFX::RGBAParam *strokeColor_;
     OFX::DoubleParam *strokeWidth_;
     OFX::IntParam *strokeDash_;
@@ -610,6 +634,7 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
 , stretch_(NULL)
 , weight_(NULL)
 , _fontVariations(NULL)
+, _fontAxes(NULL)
 , strokeColor_(NULL)
 , strokeWidth_(NULL)
 , strokeDash_(NULL)
@@ -657,6 +682,7 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
         _positionRelativeState = fetchBooleanParam(kParamPositionRelativeState);
         _lineSpace = fetchDoubleParam(kParamLineSpace);
         _fontVariations = fetchStringParam(kParamFontVariations);
+        _fontAxes = fetchStringParam(kParamFontAxes);
     }
     _fontName = fetchChoiceParam(kParamFontName);
     _textColor = fetchRGBAParam(kParamTextColor);
@@ -705,7 +731,7 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
         assert(_range);
     }
 
-    assert(!_v7 || (_sizeUnit && _fontSizeRelative && _positionRelative && _sizeUnitState && _positionRelativeState && _lineSpace && _fontVariations));
+    assert(!_v7 || (_sizeUnit && _fontSizeRelative && _positionRelative && _sizeUnitState && _positionRelativeState && _lineSpace && _fontVariations && _fontAxes));
     assert(_text && _fontSize && _fontName && _textColor && _bgColor && _font && _wrap
            && _justify && _align && _valign && _markup && _style && auto_ && stretch_ && weight_ && strokeColor_
            && strokeWidth_ && strokeDash_ && strokeDashPattern_ && fontAA_ && subpixel_ && _hintStyle
@@ -748,6 +774,13 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
         updateParamsState();
         if ( _positionRelativeState->getValue() ) {
             updatePositionIncrement(true);
+        }
+        // not saved: computed for a loaded project too. ofxParam.h: "paramSetValue should only be
+        // called from within a ::kOfxActionInstanceChanged or interact action": a host that refuses
+        // it here leaves the line empty until a font param changes, rather than fail the instance
+        try {
+            updateFontAxes( timeLineGetTime() );
+        } catch (const OFX::Exception::Suite&) {
         }
     }
 
@@ -1258,6 +1291,105 @@ TextFXPlugin::checkRenderParams(double time, FcConfig* fcConfig)
     ofxsRenderFailsUnless(*this, fontFamilyIsInstalled(fcConfig, family), ("Font family '" + family + "' is not installed").c_str());
 }
 
+PangoFontDescriptionPtr
+TextFXPlugin::fontDescriptionV7(const std::string& family, int style, int weight, int stretch, const std::string& variations, double size)
+{
+    // the family as it is: pango_font_description_from_string() would take its last words that
+    // are style words (e.g. "Black" in "Arial Black") as the style
+    PangoFontDescriptionPtr desc( pango_font_description_new() );
+    pango_font_description_set_family( desc.get(), family.c_str() );
+    if (style == 1) {
+        // Style Bold applies when Weight is at its default (Normal); another Weight wins.
+        // (v6's "bold" in its font string is always replaced by the Weight in setFontDesc().)
+        if (weight == kParamWeightDefault) {
+            weight = kParamWeightBold;
+        }
+    } else if (style == 2) {
+        pango_font_description_set_style(desc.get(), PANGO_STYLE_ITALIC);
+    }
+    pango_font_description_set_size( desc.get(), static_cast<int>(size * PANGO_SCALE) );
+    setFontDesc(stretch, weight, desc.get());
+    if ( !variations.empty() ) {
+        // the axes of a variable font (Pango >= 1.42), over the Weight and Stretch on the axes it sets
+        pango_font_description_set_variations( desc.get(), variations.c_str() );
+    }
+    return desc;
+}
+
+// The variation axes of the font that fontmap loads for desc, one per line: "tag (name) min–max,
+// default value", the name being the font's English one (none if the font names none), and
+// " (hidden)" for a hidden axis; "none" if the font isn't variable, "" if no font loads.
+static std::string
+fontAxesText(PangoFontMap* fontmap, const PangoFontDescription* desc)
+{
+    const std::unique_ptr<PangoContext, GObjectDeleter> context( pango_font_map_create_context(fontmap) );
+    const std::unique_ptr<PangoFont, GObjectDeleter> font( context ? pango_font_map_load_font( fontmap, context.get(), desc ) : nullptr );
+    hb_font_t* const hbFont = font ? pango_font_get_hb_font( font.get() ) : nullptr; // (pango >= 1.44) owned by font
+    if (!hbFont) {
+        return std::string();
+    }
+    hb_face_t* const face = hb_font_get_face(hbFont);
+    unsigned int count = hb_ot_var_get_axis_count(face);
+    if (count == 0) {
+        return "none";
+    }
+    std::vector<hb_ot_var_axis_info_t> axes(count);
+    hb_ot_var_get_axis_infos(face, 0, &count, axes.data()); // (HarfBuzz >= 2.2)
+    std::ostringstream text;
+    text.imbue( std::locale::classic() ); // "0.5", whatever the host's locale
+    for (unsigned int i = 0; i < count; ++i) {
+        const hb_ot_var_axis_info_t& axis = axes[i];
+        char tag[5] = {};
+        hb_tag_to_string(axis.tag, tag);
+        if (i > 0) {
+            text << '\n';
+        }
+        text << tag;
+        // HB_LANGUAGE_INVALID: English
+        const unsigned int length = hb_ot_name_get_utf8(face, axis.name_id, HB_LANGUAGE_INVALID, nullptr, nullptr);
+        if (length > 0) {
+            std::vector<char> name(length + 1);
+            unsigned int size = length + 1;
+            hb_ot_name_get_utf8( face, axis.name_id, HB_LANGUAGE_INVALID, &size, name.data() );
+            text << " (" << name.data() << ")";
+        }
+        text << ' ' << axis.min_value << "\xE2\x80\x93" << axis.max_value << ", default " << axis.default_value; // en dash
+        if (axis.flags & HB_OT_VAR_AXIS_FLAG_HIDDEN) {
+            text << " (hidden)";
+        }
+    }
+    return text.str();
+}
+
+void
+TextFXPlugin::updateFontAxes(double time)
+{
+    if (!_fontAxes) { // v6
+        return;
+    }
+    bool knownOption = false;
+    const std::string family = getFontFamily(time, &knownOption);
+    std::string variations;
+    _fontVariations->getValueAtTime(time, variations);
+    // at the default size: the size changes the face only in a family that has a face per range of
+    // sizes
+    const PangoFontDescriptionPtr desc = fontDescriptionV7( family, _style->getValueAtTime(time), weight_->getValueAtTime(time),
+                                                            stretch_->getValueAtTime(time), variations, kParamFontSizeDefault );
+    std::string axes;
+    {
+        // the fontmap that the render uses (pango's default one if pango has no FreeType support)
+        const FontmapLease fontmap(*this);
+        // not the substitute's axes, for a family that the render refuses (checkRenderParams())
+        if ( knownOption && fontFamilyIsInstalled( fontmap.fcConfig(), family ) ) {
+            axes = fontAxesText( fontmap.get() ? fontmap.get() : pango_cairo_font_map_get_default(), desc.get() );
+        }
+    }
+    axes = kParamFontAxesPrefix + ( axes.empty() ? std::string("font not installed") : axes );
+    if ( axes != _fontAxes->getValue() ) {
+        _fontAxes->setValue(axes);
+    }
+}
+
 std::unique_ptr<PangoLayout, PangoLayoutDeleter>
 TextFXPlugin::makeLayout(cairo_t* cr, PangoFontMap* fontmap, double time, bool autoSize, const OfxPointD& renderScale, LayoutUseEnum use, bool* markup)
 {
@@ -1388,22 +1520,9 @@ TextFXPlugin::makeLayout(cairo_t* cr, PangoFontMap* fontmap, double time, bool a
         pango_layout_set_text(layout, text.c_str(), -1);
     }
 
-    PangoFontDescription* desc;
+    PangoFontDescriptionPtr desc;
     if (use == eLayoutV7) {
-        // v7: the family as it is: pango_font_description_from_string() would take its last
-        // words that are style words (e.g. "Black" in "Arial Black") as the style
-        desc = pango_font_description_new();
-        pango_font_description_set_family( desc, font.c_str() );
-        if (style == 1) {
-            // Style Bold applies when Weight is at its default (Normal); another Weight wins.
-            // (v6's "bold" in its font string is always replaced by the Weight in setFontDesc().)
-            if (weight == kParamWeightDefault) {
-                weight = kParamWeightBold;
-            }
-        } else if (style == 2) {
-            pango_font_description_set_style(desc, PANGO_STYLE_ITALIC);
-        }
-        pango_font_description_set_size( desc, static_cast<int>(size * PANGO_SCALE) );
+        desc = fontDescriptionV7(font, style, weight, stretch, fontVariations, size);
     } else {
         // v6: "family style size"
         std::ostringstream pangoFont;
@@ -1420,15 +1539,10 @@ TextFXPlugin::makeLayout(cairo_t* cr, PangoFontMap* fontmap, double time, bool a
             break;
         }
         pangoFont << " " << size;
-        desc = pango_font_description_from_string( pangoFont.str().c_str() );
+        desc.reset( pango_font_description_from_string( pangoFont.str().c_str() ) );
+        setFontDesc(stretch, weight, desc.get());
     }
-    setFontDesc(stretch, weight, desc);
-    if ( (use == eLayoutV7) && !fontVariations.empty() ) {
-        // the axes of a variable font (Pango >= 1.42), over the Weight and Stretch on the axes it sets
-        pango_font_description_set_variations( desc, fontVariations.c_str() );
-    }
-    pango_layout_set_font_description(layout, desc);
-    pango_font_description_free(desc);
+    pango_layout_set_font_description( layout, desc.get() ); // copies desc
 
     // pango_layout_set_spacing() adds space between lines, in Pango units.
     // (pango_layout_set_line_spacing() takes a line-height factor instead.)
@@ -2188,6 +2302,11 @@ void TextFXPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std:
         // e.g. a preset load
         updateParamsState();
         updatePositionIncrement( _positionRelativeState->getValue() );
+    }
+    if ( _fontAxes && ( (paramName == kParamFont) || (paramName == kParamFontName) || (paramName == kParamFontOverride) ||
+                        (paramName == kParamStyle) || (paramName == kParamWeight) || (paramName == kParamStretch) ||
+                        (paramName == kParamFontVariations) ) ) {
+        updateFontAxes(args.time);
     }
 
     clearPersistentMessage();
@@ -3099,6 +3218,23 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
         param->setStringType(eStringTypeSingleLine);
         param->setDefault("");
         param->setAnimates(true);
+        if (page) {
+            page->addChild(*param);
+        }
+    }
+    if (majorVersion >= 7) { // 7.0 only
+        // what the plug-in shows: a label (kOfxParamStringIsLabel, not editable), not saved
+        // (kOfxParamPropPersistant), that doesn't render (kOfxParamPropEvaluateOnChange) and that
+        // the plug-in sets from the font params (not on the undo stack)
+        StringParamDescriptor* param = desc.defineStringParam(kParamFontAxes);
+        param->setLabel(kParamFontAxesLabel);
+        param->setHint(kParamFontAxesHint);
+        param->setStringType(eStringTypeLabel);
+        param->setDefault("");
+        param->setIsPersistent(false);
+        param->setEvaluateOnChange(false);
+        param->setAnimates(false);
+        param->setCanUndo(false);
         param->setLayoutHint(OFX::eLayoutHintDivider);
         if (page) {
             page->addChild(*param);
