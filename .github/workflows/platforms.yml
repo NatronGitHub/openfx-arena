@@ -323,7 +323,7 @@ jobs:
     env:
       # NatronGitHub/Natron (RB-2.6) commit of macos_sdk.sh, sdk_release.sh and tools/sdk-pins.txt (the SDK
       # this job builds with): natron-testing.yml's NATRON_CI, bumped with it (see there)
-      NATRON_CI: e6818a550ba75be09025cac464f8e2e040be9d26
+      NATRON_CI: 34c7c6836456edb451bf15e04c420cd36c8ad4bc
       # the Natron branch whose lines of tools/sdk-pins.txt macos_sdk.sh pin reads (see
       # natron-testing.yml)
       SDK_BRANCH: RB-2.6
@@ -342,12 +342,13 @@ jobs:
           ref: ${{ env.NATRON_CI }}
           path: natron-ci
           persist-credentials: false
-          # macos_sdk.sh with its macos_sdk_definition.sh and sdk_release.sh, and the SDK pins; restore
-          # installs MacPorts (for its macports user) with tools/tart/provision.sh, which sources
-          # tools/jenkins/macos-release.sh
+          # macos_sdk.sh with its macos_sdk_definition.sh and sdk_release.sh, and the SDK pins (with
+          # sdk_pins.sh); restore installs MacPorts (for its macports user) with
+          # tools/tart/provision.sh, which sources tools/jenkins/macos-release.sh
           sparse-checkout: |
             .github/workflows/macos_sdk.sh
             .github/workflows/macos_sdk_definition.sh
+            .github/workflows/sdk_pins.sh
             .github/workflows/sdk_release.sh
             tools/sdk-pins.txt
             tools/tart/provision.sh
@@ -386,6 +387,11 @@ jobs:
           cmake --version
           # the SDK's ninja (MacPorts)
           ninja --version
+          # NumPy for ctest's readpsd_layers: Natron's macOS SDKs have no py-numpy since 2026-12-28;
+          # a venv of the SDK's Python, outside /opt/local (nothing of it is bundled)
+          /opt/local/bin/python3.11 -m venv "$RUNNER_TEMP/pyenv"
+          "$RUNNER_TEMP/pyenv/bin/python" -m pip install -q --disable-pip-version-check numpy
+          export PATH="$RUNNER_TEMP/pyenv/bin:$PATH"
           # OFX_DEPLOY_BUNDLES: osxDeploy.sh copies the SDK's libraries into the bundle;
           # OFX_DEPLOY_STRICT_MINOS: every bundled file must load on macOS 14.0
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DOFX_CXX_STANDARD="${CXXSTD#c++}" -DBUILD_TESTING=ON -DIM=7 \
