@@ -505,6 +505,16 @@ int main(int argc, char** argv)
         bomb += std::string("\0\0\0\0IEND", 8);
         putBE(&bomb, crc32("IEND"));
     }
+    // the merged image of sample.kra cut 4 bytes into its IDAT data: a valid header under the cap, then
+    // an image that lodepng can't decode
+    const std::string& kraPNG = kra[2].second;
+    const std::string::size_type idat = kraPNG.find("IDAT");
+    if (idat == std::string::npos) {
+        std::cerr << "sample.kra's merged image has no IDAT chunk" << std::endl;
+        return 1;
+    }
+    std::vector<std::pair<std::string, std::string> > kraTrunc(kra);
+    kraTrunc[2].second = kraPNG.substr(0, idat + 8);
     std::vector<std::pair<std::string, std::string> > kraBomb;
     kraBomb.push_back(kra[0]);
     kraBomb.push_back(kra[1]);
@@ -524,7 +534,7 @@ int main(int argc, char** argv)
         !writeFile(dir + "/bad_empty.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"0\" height=\"0\"></svg>\n") ||
         !writeFile(dir + "/bad_huge.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1e12\" height=\"1e12\"></svg>\n") ||
         !writeSelfReferences(dir) ||
-        !writeZip(dir + "/bad_pngbomb.kra", kraBomb)) {
+        !writeZip(dir + "/bad_pngbomb.kra", kraBomb) || !writeZip(dir + "/bad_truncpng.kra", kraTrunc)) {
         std::cerr << "could not write the malformed samples in " << dir << std::endl;
         return 1;
     }

@@ -668,7 +668,7 @@ endif()
         set(_sample_files sample.png sample.psd sample.bmp sample.ora sample.kra sample.pdf sample.svg sample_hald.png
             sample_xy.png sample_xy.psd sample_half.psd sample_xy.bmp sample_xy.ora sample_xy.kra sample_xy.pdf sample_big.ora sample_big.kra sample_offset.ora sample_noxy.ora sample_warning.bmp sample_cmap.pdf sample_layers.ora sample.wav sample_utf8.icc
             bad_nosize.kra bad_nosize.ora bad_hugecanvas.ora bad_hugexml.kra bad_hugexml.ora bad_hugepng.kra bad_hugepng.ora
-            bad_corrupt.kra bad_corrupt.ora bad_corrupt.cdr bad_corrupt.bmp bad_corrupt.psd bad_corrupt.svg bad_empty.svg bad_pngbomb.kra bad_huge.svg
+            bad_corrupt.kra bad_corrupt.ora bad_corrupt.cdr bad_corrupt.bmp bad_corrupt.psd bad_corrupt.svg bad_empty.svg bad_pngbomb.kra bad_truncpng.kra bad_huge.svg
             bad_selfref.svg bad_cycle_a.svg bad_cycle_b.svg bad_use_ext.svg bad_fill_ext.svg bad_fill_pat.svg bad_xss.svg
             bad_xss.css bad_gzip.svgz sample_png.svg
             fdo65220-2.cdr)

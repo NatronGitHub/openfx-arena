@@ -130,22 +130,26 @@ decodePNG(const std::string& png, unsigned* w, unsigned* h)
 {
     Arena::MallocPtr<unsigned char> image;
     const unsigned char* in = reinterpret_cast<const unsigned char*>(png.data());
-    LodePNGState state;
-    lodepng_state_init(&state); // the output is 8-bit RGBA by default
-    unsigned err = lodepng_inspect(w, h, &state, in, png.size());
-    if (!err && *w <= INT_MAX / 4 && std::uint64_t(*w) * *h * 4 <= kMaxDecodedSize) {
-        // the zlib stream may still decode to more than the header says: at most twice the image
-        // (16-bit RGBA), plus a filter byte per row
-        state.decoder.zlibsettings.max_output_size =
-            static_cast<size_t>(std::min<std::uint64_t>(2 * kMaxDecodedSize + *h, SIZE_MAX));
-        unsigned char* out = NULL;
-        err = lodepng_decode(&out, w, h, &state, in, png.size());
-        image.reset(out); // lodepng may allocate the output even on error
-        if (err) {
-            image.reset();
+    {
+        // a state of its own for the header: lodepng.h says that a LodePNGState may not serve both
+        // lodepng_inspect() and lodepng_decode()
+        lodepng::State header;
+        if (lodepng_inspect(w, h, &header, in, png.size()) != 0 ||
+            *w > INT_MAX / 4 || std::uint64_t(*w) * *h * 4 > kMaxDecodedSize) {
+            return image;
         }
     }
-    lodepng_state_cleanup(&state);
+    lodepng::State state; // the output is 8-bit RGBA by default
+    // the zlib stream may still decode to more than the header says: at most twice the image
+    // (16-bit RGBA), plus a filter byte per row
+    state.decoder.zlibsettings.max_output_size =
+        static_cast<size_t>(std::min<std::uint64_t>(2 * kMaxDecodedSize + *h, SIZE_MAX));
+    unsigned char* out = nullptr;
+    const unsigned err = lodepng_decode(&out, w, h, &state, in, png.size());
+    image.reset(out); // lodepng may allocate the output even on error
+    if (err) {
+        image.reset();
+    }
     return image;
 }
 
