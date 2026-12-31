@@ -101,7 +101,7 @@ env:
   # licence lists stay at this commit while the MSYS2 packages roll forward: a new bundled library
   # without a licence file that Natron's bundled-libraries.txt doesn't list fails its leg until
   # Natron lists it and this pin is bumped
-  NATRON_CI: 34c7c6836456edb451bf15e04c420cd36c8ad4bc
+  NATRON_CI: e5c3bbbddbab992bfa44817fc931c9763ff893a7
   # the Natron branch whose lines of tools/sdk-pins.txt ("<branch> <platform>-<arch> <ID>
   # <SHA-256>") linux_sdk.sh pin and macos_sdk.sh pin read; without it, the scripts derive the
   # branch from this run's ref (master), through tools/jenkins/release-ref.sh (not checked out)
@@ -189,9 +189,9 @@ jobs:
     needs: inputs
     # read-only: the build key, recorded as the weekly-key artifact on every run. Its unchanged
     # output is not used: every job here is rolling (see above), so no weekly run is skipped
-    uses: NatronGitHub/Natron/.github/workflows/weekly_key.yml@34c7c6836456edb451bf15e04c420cd36c8ad4bc
+    uses: NatronGitHub/Natron/.github/workflows/weekly_key.yml@e5c3bbbddbab992bfa44817fc931c9763ff893a7
     with:
-      script_ref: 34c7c6836456edb451bf15e04c420cd36c8ad4bc
+      script_ref: e5c3bbbddbab992bfa44817fc931c9763ff893a7
       tag: natron_testing
       # the same as the publish job's
       pattern: >-
@@ -763,11 +763,11 @@ jobs:
     # nothing, and its assets on natron_testing stay as they are), once their sources are on
     # natron-sources
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.inputs.result == 'success' && needs.key.result == 'success' && needs.sources.result == 'success' }}
-    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@34c7c6836456edb451bf15e04c420cd36c8ad4bc
+    uses: NatronGitHub/Natron/.github/workflows/weekly_release.yml@e5c3bbbddbab992bfa44817fc931c9763ff893a7
     permissions:
       contents: write
     with:
-      script_ref: 34c7c6836456edb451bf15e04c420cd36c8ad4bc
+      script_ref: e5c3bbbddbab992bfa44817fc931c9763ff893a7
       tag: natron_testing
       pattern: >-
         openfx-arena-master-Linux-x86_64- openfx-arena-master-Linux-aarch64- openfx-arena-master-Windows-x86_64-
