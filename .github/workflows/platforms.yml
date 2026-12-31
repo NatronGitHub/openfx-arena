@@ -323,7 +323,7 @@ jobs:
     env:
       # NatronGitHub/Natron (RB-2.6) commit of macos_sdk.sh, sdk_release.sh and tools/sdk-pins.txt (the SDK
       # this job builds with): natron-testing.yml's NATRON_CI, bumped with it (see there)
-      NATRON_CI: 34c7c6836456edb451bf15e04c420cd36c8ad4bc
+      NATRON_CI: e5c3bbbddbab992bfa44817fc931c9763ff893a7
       # the Natron branch whose lines of tools/sdk-pins.txt macos_sdk.sh pin reads (see
       # natron-testing.yml)
       SDK_BRANCH: RB-2.6

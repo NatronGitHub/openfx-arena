@@ -43,3 +43,14 @@ check(net.fxarena.openfx.ReadPSD 2 sample.psd --after iccOutSelected=NoSuchProfi
       --time-changed iccOut=0 --expect iccOut=None --expect iccOutSelected=NoSuchProfile)
 check(net.fxarena.openfx.ReadPSD 2 sample.psd --after iccOutSelected=NoSuchProfile --after iccOut=0
       --time-changed iccOutSelected=NoSuchProfile --expect iccOut=None --expect iccOutSelected=NoSuchProfile)
+# a project saved while its file was missing (GenericReader's guessParamsPending, OpenFX-IO 20d3a8ef),
+# loaded once the file is there: the create instance action guesses the params, then OpenRaster's own
+# restoreStateFromParams() reads the file. File Premult must be the guessed UnPremultiplied (the
+# default is PreMultiplied), and each window must match the full render of sample_xy.ora, whose alpha
+# is below 1 in places
+native(_file "${SAMPLES}/sample_xy.ora")
+run_reader_window(fr.inria.openfx.OpenRaster 2 sample_xy.ora "${WORK}" "--before;filename=${_file}"
+                  --before guessParamsPending=1 --expect filePremult=UnPreMultiplied)
+# the control: the same load without the pending guess keeps the default
+run_reader_window(fr.inria.openfx.OpenRaster 2 sample_xy.ora "${WORK}" "--before;filename=${_file}"
+                  --expect filePremult=PreMultiplied)
