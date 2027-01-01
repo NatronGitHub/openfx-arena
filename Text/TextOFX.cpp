@@ -2459,6 +2459,7 @@ bool TextFXPlugin::getRegionOfDefinition(const OFX::RegionOfDefinitionArguments 
     }
 
     int width,height;
+    int below = 0; // of height, what is under y = 0
     bool autoSize = false;
 
     _canvas->getValueAtTime(args.time, width, height);
@@ -2475,22 +2476,36 @@ bool TextFXPlugin::getRegionOfDefinition(const OFX::RegionOfDefinitionArguments 
         const std::unique_ptr<cairo_surface_t, CairoSurfaceDeleter> surface( cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1) );
         const std::unique_ptr<cairo_t, CairoDeleter> cr( cairo_create( surface.get() ) );
 
-        // at render scale 1. v7: the layout that render() draws
         const OfxPointD renderScaleOne = {1., 1.};
         bool markup = false;
-        const std::unique_ptr<PangoLayout, PangoLayoutDeleter> layout = makeLayout(cr.get(), fontmap.get(), args.time, true, renderScaleOne, _v7 ? eLayoutV7 : eLayoutV6RoD, &markup);
-
         if (_v7) {
-            if ( !_move->getValueAtTime(args.time) ) {
-                // as in render(): the alignment moves the ink of the shorter lines
-                RichText::setLayoutAlign( layout.get(), _align->getValueAtTime(args.time) );
+            // the size of the layout that render() draws at a render scale, in canonical units
+            auto measure = [&](const OfxPointD& renderScale, int* w, int* h) {
+                const std::unique_ptr<PangoLayout, PangoLayoutDeleter> layout = makeLayout(cr.get(), fontmap.get(), args.time, true, renderScale, eLayoutV7, &markup);
+                if ( !_move->getValueAtTime(args.time) ) {
+                    // as in render(): the alignment moves the ink of the shorter lines
+                    RichText::setLayoutAlign( layout.get(), _align->getValueAtTime(args.time) );
+                }
+                // the ink and logical rectangles: italic or overhanging glyphs go beyond the latter
+                PangoRectangle ink, logical;
+                pango_layout_get_pixel_extents(layout.get(), &ink, &logical);
+                *w = (int)std::ceil( ( (std::max)(ink.x + ink.width, logical.x + logical.width) - (std::min)(ink.x, logical.x) ) / renderScale.x );
+                *h = (int)std::ceil( ( (std::max)(ink.y + ink.height, logical.y + logical.height) - (std::min)(ink.y, logical.y) ) / renderScale.y );
+            };
+            measure(renderScaleOne, &width, &height);
+            if ( (args.renderScale.x != 1.) || (args.renderScale.y != 1.) ) {
+                // the font size and the hinted glyphs are rounded at the render scale, so the text may
+                // be larger there than at scale 1. The extra height goes below: the text is drawn from
+                // the top, which stays at the same place at every scale
+                int w, h;
+                measure(args.renderScale, &w, &h);
+                width = (std::max)(width, w);
+                below = (std::max)(0, h - height);
+                height += below;
             }
-            // the ink and logical rectangles: italic or overhanging glyphs go beyond the latter
-            PangoRectangle ink, logical;
-            pango_layout_get_pixel_extents(layout.get(), &ink, &logical);
-            width = (std::max)(ink.x + ink.width, logical.x + logical.width) - (std::min)(ink.x, logical.x);
-            height = (std::max)(ink.y + ink.height, logical.y + logical.height) - (std::min)(ink.y, logical.y);
         } else {
+            // at render scale 1
+            const std::unique_ptr<PangoLayout, PangoLayoutDeleter> layout = makeLayout(cr.get(), fontmap.get(), args.time, true, renderScaleOne, eLayoutV6RoD, &markup);
             pango_layout_get_pixel_size(layout.get(), &width, &height);
         }
 
@@ -2509,11 +2524,12 @@ bool TextFXPlugin::getRegionOfDefinition(const OFX::RegionOfDefinitionArguments 
     }
 
     if (width>0 && height>0) {
-        rod.x1 = rod.y1 = 0;
+        rod.x1 = 0;
+        rod.y1 = -below;
         // The RoD is in canonical coordinates. v7: the canvas is in pixels, so apply the PAR
         // (v6 did not), and the text is measured in canonical units, as render() draws it.
         rod.x2 = (_v7 && !autoSize) ? pixelWidthToCanonical(width, getPAR()) : width;
-        rod.y2 = height;
+        rod.y2 = height - below;
     }
     else {
         return false;

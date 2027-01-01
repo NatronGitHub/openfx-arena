@@ -365,6 +365,15 @@ if(NOT _w STREQUAL "" AND _crc STREQUAL _upright)
 else()
   border_is_clear(text7_autosize_align)
 endif()
+# The same at a reduced render scale, where the font size and the hinted glyphs are rounded: the text
+# can be larger than at scale 1, which alone was measured, and its right edge was cut. The stroke leaves a
+# margin of two pixels, whatever the hinting of the FreeType version.
+foreach(_c "left 0 0.5 4" "right 1 0.5 4" "left 0 0.25 8" "right 1 0.25 8")
+  separate_arguments(_c UNIX_COMMAND "${_c}")
+  list(POP_FRONT _c _cname _align _scale _stroke_size)
+  render(text7_autosize_${_cname}_${_scale} ${_overhang} -s style=2 -s strokeSize=${_stroke_size} -s align=${_align} --scale ${_scale})
+  border_is_clear(text7_autosize_${_cname}_${_scale})
+endforeach()
 
 # TextOFX 7, the dashes of the stroke follow the render scale, as the stroke width: at half the
 # scale, a text with every length twice as large is the same image. The dashes used to have the
