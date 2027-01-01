@@ -376,6 +376,28 @@ if(NOT _w STREQUAL "")
   endif()
 endif()
 
+# TextOFX 7, Antialiasing None on the text drawn as outlines, with a stroke, on a circle and on an
+# arc: every pixel is either empty or opaque. These were always antialiased.
+foreach(_c "stroke -s strokeSize=3" "circle -s circleRadius=60" "arc -s arcAngle=300 -s arcRadius=60")
+  separate_arguments(_c UNIX_COMMAND "${_c}")
+  list(POP_FRONT _c _cname)
+  render(text7_noaa_${_cname} net.fxarena.openfx.Text 7 general -s canvas=300,200 -s center=160,100 -s size=40 -s antialiasing=1 ${_c})
+  if(NOT _w STREQUAL "")
+    list(GET _mean 3 _alpha_mean)
+    read_alpha(text7_noaa_${_cname})
+    if(NOT _hex STREQUAL "")
+      # without the 1. (0000803f), only 0. (a regex with both alternatives crashes CMake on Linux)
+      string(REPLACE "0000803f" "" _partial "${_hex}")
+      if(NOT _partial MATCHES "^0*$" OR NOT _alpha_mean GREATER 0)
+        message("FAIL text7_noaa_${_cname}: antialiased, or nothing drawn (alpha mean ${_alpha_mean})")
+        math(EXPR _failed "${_failed} + 1")
+      else()
+        message("ok   text7_noaa_${_cname}: not antialiased")
+      endif()
+    endif()
+  endif()
+endforeach()
+
 # TextOFX 7, Letter spacing with Markup checked, which disables it: no effect, also if the markup is
 # invalid (a lone &) and drawn as plain text, which used to be spaced.
 set(_invalid "")
@@ -407,6 +429,7 @@ foreach(_c "default 7" "autosize 7 autoSize=1" "no_transform 7 transform=0" "wra
            "circle_keys 7 circleRadius@0=0 circleRadius@10=60"
            "stroke_arc_keys 7 strokeSize@0=0 strokeSize@10=2 strokeDash@0=0 strokeDash@10=2 arcAngle@0=0 arcAngle@10=90" "arc 7 transform=0 arcAngle=90" "stroke 7 strokeSize=2"
            "dash 7 strokeSize=2 strokeDash=1" "font 7 markup=1 antialiasing=3 sizeUnit=1"
+           "subpixel_stroke 7 antialiasing=3 strokeSize=2"
            "file 7 \"file=${CMAKE_CURRENT_LIST_FILE}\"" "nofile 7 \"file=${WORK}/none.txt\"" "text6 6 autoSize=1 circleRadius=60")
   separate_arguments(_c UNIX_COMMAND "${_c}")
   list(POP_FRONT _c _cname _major)
@@ -428,6 +451,7 @@ foreach(_c "default 7" "autosize 7 autoSize=1" "no_transform 7 transform=0" "wra
   set(_expected_stroke ${_in_canvas} circleWords arcRadius strokeDashPattern ${_font})
   set(_expected_dash ${_in_canvas} circleWords arcRadius ${_font})
   set(_expected_font ${_in_canvas} circleWords arcRadius ${_stroke} size letterSpace)
+  set(_expected_subpixel_stroke ${_expected_stroke})
   set(_expected_file ${_expected_default} text subtitle fps)
   set(_expected_nofile ${_expected_default})
   set(_expected_text6)

@@ -244,12 +244,15 @@ enum SizeUnitEnum
 #define kParamFontAA "antialiasing"
 #define kParamFontAALabel "Antialiasing"
 #define kParamFontAAHint "This specifies the type of antialiasing to do when rendering text."
+#define kParamFontAAHintV7 "The type of antialiasing of the text. Subpixel is the same as Gray for text with a stroke, or on a circle or an arc, which is drawn as outlines."
 #define kParamFontAADefault 0
+#define kParamFontAANone 1 // the "None" option
 #define kParamFontAASubpixel 3 // the "Subpixel" option
 
 #define kParamSubpixel "subpixel"
 #define kParamSubpixelLabel "Subpixel"
 #define kParamSubpixelHint "The subpixel order specifies the order of color elements within each pixel on the display device when rendering with an antialiasing mode of Subpixel."
+#define kParamSubpixelHintV7 "The order of the color elements within each pixel of the display device. Only used if Antialiasing is Subpixel, and not for text with a stroke, or on a circle or an arc."
 #define kParamSubpixelDefault 0
 
 #define kParamHintStyle "hintStyle"
@@ -1118,7 +1121,8 @@ void TextFXPlugin::updateParamsState()
     const bool arcAnimated = getNumKeys(_arcAngle) > 0;
     const bool arc = canvas && noCircle && ( arcAnimated || (_arcAngle->getValue() > 0.) );
     const bool straight = noCircle && (!arc || arcAnimated);
-    const bool stroke = straight && ( (getNumKeys(strokeWidth_) > 0) || (strokeWidth_->getValue() > 0.) );
+    const bool strokeAnimated = getNumKeys(strokeWidth_) > 0;
+    const bool stroke = straight && ( strokeAnimated || (strokeWidth_->getValue() > 0.) );
     const bool dash = stroke && ( (getNumKeys(strokeDash_) > 0) || (strokeDash_->getValue() > 0) );
 
     _canvas->setEnabled(canvas);
@@ -1153,7 +1157,8 @@ void TextFXPlugin::updateParamsState()
     strokeDashPattern_->setEnabled(dash);
 
     _letterSpace->setEnabled( !_markup->getValue() );
-    subpixel_->setEnabled(fontAA_->getValue() == kParamFontAASubpixel);
+    // not for the text drawn as outlines
+    subpixel_->setEnabled( (fontAA_->getValue() == kParamFontAASubpixel) && straight && (!stroke || strokeAnimated) );
 
     // the Text File replaces the Text (which the subtitles set) if it can be read and isn't empty
     const bool text = RichText::readTextFile( _txt->getValue() ).empty();
@@ -1830,6 +1835,12 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
     cairo_rectangle(cr, 0, 0, drawWidth, height);
     cairo_set_source_rgba(cr, bg_r, bg_g, bg_b, bg_a);
     cairo_fill(cr);
+
+    if ( _v7 && (fontAA_->getValueAtTime(args.time) == kParamFontAANone) ) {
+        // for the text drawn as outlines (stroke, circle, arc), which doesn't use the font options of
+        // the layout; cairo's default is gray
+        cairo_set_antialias(cr, CAIRO_ANTIALIAS_NONE);
+    }
 
     // A zero scale flattens the text to a line or a point, which covers no pixel: draw nothing
     // over the background. cairo can't use the singular matrix (its context then fails: the
@@ -3398,7 +3409,7 @@ describeFontRendering(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *pag
     {
         ChoiceParamDescriptor *param = desc.defineChoiceParam(kParamFontAA);
         param->setLabel(kParamFontAALabel);
-        param->setHint(kParamFontAAHint);
+        param->setHint(majorVersion >= 7 ? kParamFontAAHintV7 : kParamFontAAHint);
         param->appendOption("Default");
         param->appendOption("None");
         param->appendOption("Gray");
@@ -3416,7 +3427,7 @@ describeFontRendering(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *pag
     {
         ChoiceParamDescriptor *param = desc.defineChoiceParam(kParamSubpixel);
         param->setLabel(kParamSubpixelLabel);
-        param->setHint(kParamSubpixelHint);
+        param->setHint(majorVersion >= 7 ? kParamSubpixelHintV7 : kParamSubpixelHint);
         param->appendOption("Default");
         param->appendOption("RGB");
         param->appendOption("BGR");
