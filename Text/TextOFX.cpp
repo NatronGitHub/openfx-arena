@@ -646,6 +646,7 @@ private:
     OFX::BooleanParam *_centerInteract;
     OFX::PushButtonParam *_resetCenter;
     OFX::BooleanParam *_interactive;
+    OFX::BooleanParam *_showInteract; // v7, only with the group of the transform (not in Natron)
     std::optional<OFX::TransformGroupFolds> _transformGroupFolds; // v7
     OFX::ChoiceParam *_fontName;
     OFX::StringParam *_fontOverride;
@@ -722,6 +723,7 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
 , _centerInteract(NULL)
 , _resetCenter(NULL)
 , _interactive(NULL)
+, _showInteract(NULL)
 , _fontName(NULL)
 , _fontOverride(NULL)
 , _fcConfig(NULL)
@@ -746,6 +748,9 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
         _fontVariations = fetchStringParam(kParamFontVariations);
         _fontAxes = fetchStringParam(kParamFontAxes);
         _transformGroupFolds.emplace(*this);
+        if ( paramExists(kParamTransformGroup) ) {
+            _showInteract = fetchBooleanParam(kParamTransformInteractOpen);
+        }
     }
     _fontName = fetchChoiceParam(kParamFontName);
     _textColor = fetchRGBAParam(kParamTextColor);
@@ -1145,6 +1150,9 @@ void TextFXPlugin::updateParamsState()
     _position->setEnabled(canvas);
     _resetCenter->setEnabled(canvas);
     _interactive->setEnabled(canvas);
+    if (_showInteract) {
+        _showInteract->setEnabled(canvas);
+    }
     _positionRelative->setEnabled(canvas);
     _centerInteract->setEnabled(canvas && !inCanvas && straight);
 
@@ -2602,6 +2610,7 @@ public:
         , _rotate(NULL)
         , _skewX(NULL)
         , _skewY(NULL)
+        , _autoSize(NULL)
         , _relativeDrag(false)
     {
         assert(_plugin);
@@ -2610,13 +2619,22 @@ public:
         _rotate = effect->fetchDoubleParam(kParamTransformRotateOld);
         _skewX = effect->fetchDoubleParam(kParamTransformSkewXOld);
         _skewY = effect->fetchDoubleParam(kParamTransformSkewYOld);
-        assert(_center && _scale && _rotate && _skewX && _skewY);
+        _autoSize = effect->fetchBooleanParam(kParamAutoSize);
+        assert(_center && _scale && _rotate && _skewX && _skewY && _autoSize);
+        interact->addParamToSlaveTo(_autoSize); // it hides the handles
         _dragFrame.x1 = _dragFrame.y1 = _dragFrame.x2 = _dragFrame.y2 = 0.;
         _dragShift.x = _dragShift.y = 0.;
         _dragCenter.x = _dragCenter.y = 0.;
     }
 
 protected:
+    // The render uses nothing that the handles set if Auto size is checked. If it isn't, the Center is
+    // always used: where the text is, or, if Transform is unchecked, the pivot of Rotate, Scale and Skew.
+    virtual bool isShown(double time) const OVERRIDE
+    {
+        return TransformInteractHelperOldParams::isShown(time) && !_autoSize->getValueAtTime(time);
+    }
+
     // the overlay is hidden, or the focus is lost
     virtual void abandonDrag() OVERRIDE
     {
@@ -2822,6 +2840,7 @@ private:
     OFX::DoubleParam* _rotate;
     OFX::DoubleParam* _skewX;
     OFX::DoubleParam* _skewY;
+    OFX::BooleanParam* _autoSize;
     bool _relativeDrag; // a drag started in relative mode is in progress
     OfxRectD _dragFrame;
     OfxPointD _dragShift;
@@ -3880,7 +3899,7 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
         desc.getParamDescriptor(kParamTransformCenterOld)->setHint(kParamTransformCenterHintV7);
         for (const char* name : { kParamTransformRotateOld, kParamTransformScaleOld, kParamTransformScaleUniformOld, kParamTransformSkewXOld,
                                   kParamTransformSkewYOld, kParamTransformSkewOrderOld, kParamTransformCenterOld, kParamTransformResetCenterOld,
-                                  kParamTransformInteractiveOld, kParamPositionRelative }) {
+                                  kParamTransformInteractOpen, kParamTransformInteractiveOld, kParamPositionRelative }) {
             ParamDescriptor* const param = desc.getParamDescriptor(name);
             std::string hint = param->getPropertySet().propGetString(kOfxParamPropHint);
             hint.erase(hint.find_last_not_of(". ") + 1);

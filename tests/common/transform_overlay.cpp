@@ -12,6 +12,7 @@
  *   folds that the host tells of, and Show Interact, for a host that tells of none.
  * In both, a tab or a fold doesn't clear the plug-in's message, and one that closes ends a drag. Text 7 has an interact of its own,
  * for a position relative to the frame.
+ * Its Auto size, which doesn't use the transform, hides the handles.
  * Text 6, for old projects, has no such page or group, and always shows its handles.
  * SupportExt's own tests cover the overlay itself (interrupted drags, missed folds, loaded projects).
  *
@@ -19,6 +20,7 @@
  * per check. Exit status: 0 if all passed, 1 if one failed, 2 for a usage error.
  */
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -385,6 +387,35 @@ testRelative(EffectInstance& effect, Viewer& viewer)
     openTransform(effect, false);
 }
 
+// Text 7's Auto size, which doesn't use the transform. The transform is closed.
+void
+testAutoSize(EffectInstance& effect, Viewer& viewer)
+{
+    openTransform(effect, true);
+    for (const char* transform : { "1", "0" }) {
+        // with Transform unchecked, the Center is still the pivot of Rotate, Scale and Skew
+        const std::string what = std::string("Transform=") + transform;
+        check(TestHost::setParam(&effect, std::string("transform=") + transform), "set Transform");
+        checkHandles(effect, viewer, kText7, true, what);
+        check(TestHost::setParam(&effect, "autoSize=1"), "set Auto size");
+        checkHandles(effect, viewer, kText7, false, what + " and Auto size");
+        check(getProperty(effect, kShowInteract, kOfxParamPropEnabled) == 0, "Show Interact is disabled");
+        check(TestHost::setParam(&effect, "autoSize=0"), "unset Auto size");
+        checkHandles(effect, viewer, kText7, true, what + " again");
+    }
+    std::vector<std::string> redrawing;
+    viewer.getSlaveToParam(redrawing);
+    check(std::find(redrawing.begin(), redrawing.end(), "autoSize") != redrawing.end(), "Auto size redraws the overlay");
+    const OfxPointD start = getPoint(effect, "center");
+    viewer.penDown(start);
+    check(TestHost::setParam(&effect, "autoSize=1"), "set Auto size");
+    viewer.penMotion({ start.x + 20., start.y + 10. });
+    check(TestHost::setParam(&effect, "autoSize=0"), "unset Auto size");
+    viewer.penUp({ start.x + 20., start.y + 10. });
+    check(getPoint(effect, "center").x == start.x, "Auto size checked during a drag ends it");
+    openTransform(effect, false);
+}
+
 // Text 7's pages in Natron, in their order
 void
 testPageOrder(EffectInstance& effect)
@@ -445,6 +476,7 @@ testPlugin(OFX::Host::ImageEffect::PluginCache& cache, const Plugin& plugin, boo
             testPageOrder(*effect);
         }
         testRelative(*effect, viewer);
+        testAutoSize(*effect, viewer);
     }
 }
 

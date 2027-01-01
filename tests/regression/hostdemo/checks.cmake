@@ -459,7 +459,7 @@ endforeach()
 # after each list of param changes (hostDemo's @dump-params), without the secret ones. An animated
 # Circle radius, Stroke size, Stroke dash count or Arc Angle that is 0 at some times leaves the params of
 # both states enabled. TextOFX 6 disables none.
-set(_transform rotate scale uniform skewX skewY skewOrder center resetCenter interactive centerInteract positionRelative)
+set(_transform rotate scale uniform skewX skewY skewOrder center resetCenter transformInteractOpen interactive centerInteract positionRelative)
 set(_in_canvas wrap justify align valign scrollX scrollY)
 set(_stroke strokeColor strokeDash strokeDashPattern)
 set(_font sizeRelative subpixel)
