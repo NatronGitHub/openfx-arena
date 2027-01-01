@@ -1,4 +1,4 @@
-# When ReadSVG shows the handles of its transform (transform_overlay.cpp, which says what it checks).
+# When ReadSVG and Text show the handles of their transform (transform_overlay.cpp, which says what it checks).
 #
 #   cmake -DTRANSFORM_OVERLAY=<transform_overlay> -DMODE=natron|group -DSVG=<file.svg>
 #         -DPLUGIN_PATH=<dir with Arena.ofx.bundle> -DOCIO=<config.ocio> -DWORK=<dir> -DCACHE=<dir>

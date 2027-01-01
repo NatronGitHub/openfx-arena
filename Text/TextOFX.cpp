@@ -38,6 +38,7 @@
 #include <vector>
 #include <mutex>
 #include <new> // std::bad_alloc
+#include <optional>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -163,25 +164,25 @@ enum SizeUnitEnum
 #define kParamJustify "justify"
 #define kParamJustifyLabel "Justify"
 #define kParamJustifyHint "Text justify."
-#define kParamJustifyHintV7 "Stretch the lines that are wrapped to the width of the canvas. Only used if Transform and Auto size are unchecked and Wrap is not None."
+#define kParamJustifyHintV7 "Stretch the lines that are wrapped to the width of the canvas. Only used if Auto size and Transform (in the Transform tab or group) are unchecked and Wrap is not None."
 #define kParamJustifyDefault false
 
 #define kParamWrap "wrap"
 #define kParamWrapLabel "Wrap"
 #define kParamWrapHint "Word wrap. Disabled if auto size and/or Transform is enabled."
-#define kParamWrapHintV7 "Wrap the lines that are longer than the width of the canvas. Only used if Transform and Auto size are unchecked."
+#define kParamWrapHintV7 "Wrap the lines that are longer than the width of the canvas. Only used if Auto size and Transform (in the Transform tab or group) are unchecked."
 #define kParamWrapDefault 0
 
 #define kParamAlign "align"
 #define kParamAlignLabel "Horizontal align"
 #define kParamAlignHint "Horizontal text align. Transform and auto size must be disabled and word wrap must be enabled (any option except none) to get anything else than left align."
-#define kParamAlignHintV7 "Horizontal alignment of the lines: in the width of the canvas if Wrap is not None, else with each other (a single line then stays at the left). Only used if Transform is unchecked, and not on an arc."
+#define kParamAlignHintV7 "Horizontal alignment of the lines: in the width of the canvas if Wrap is not None, else with each other (a single line then stays at the left). Only used if Transform (in the Transform tab or group) is unchecked, and not on an arc."
 #define kParamAlignDefault 0
 
 #define kParamVAlign "valign"
 #define kParamVAlignLabel "Vertical align"
 #define kParamVAlignHint "Vertical text align. Disabled if Transform and/or auto size is enabled."
-#define kParamVAlignHintV7 "Vertical alignment of the text in the canvas. Only used if Transform and Auto size are unchecked."
+#define kParamVAlignHintV7 "Vertical alignment of the text in the canvas. Only used if Auto size and Transform (in the Transform tab or group) are unchecked."
 #define kParamVAlignDefault 0
 
 // (also in the plug-in's description)
@@ -329,6 +330,9 @@ enum SizeUnitEnum
 #define kParamFPSHintV7 "The frame rate that converts the times of the subtitles to frames when the Subtitle File is loaded: set it before choosing the file. Not used if the Text File can be read and is not empty."
 #define kParamFPSDefault 24.0
 
+// v7, whose transform has no Translate (SupportExt's hint is "Center of rotation and scale.")
+#define kParamTransformCenterHintV7 "Where the text is placed if Transform is checked, and the center of rotation and scale."
+
 #define kParamCenterInteract "centerInteract"
 #define kParamCenterInteractLabel "Center Interact"
 #define kParamCenterInteractHint "Center the text in the interact."
@@ -342,13 +346,13 @@ enum SizeUnitEnum
 #define kParamScrollX "scrollX"
 #define kParamScrollXLabel "Scroll X"
 #define kParamScrollXHint "Scroll canvas X. Only works if Transform, AutoSize, Circle and Arc is disabled/not used."
-#define kParamScrollXHintV7 "Moves the text horizontally from its place in the canvas, in pixels: to the right if positive, to the left if negative. Animate it to make a crawling title. Only used if Transform and Auto size are unchecked, and not on a circle or an arc."
+#define kParamScrollXHintV7 "Moves the text horizontally from its place in the canvas, in pixels: to the right if positive, to the left if negative. Animate it to make a crawling title. Only used if Auto size and Transform (in the Transform tab or group) are unchecked, and not on a circle or an arc."
 #define kParamScrollXDefault 0
 
 #define kParamScrollY "scrollY"
 #define kParamScrollYLabel "Scroll Y"
 #define kParamScrollYHint "Scroll canvas Y. Only works if Transform, AutoSize, Circle and Arc is disabled/not used."
-#define kParamScrollYHintV7 "Moves the text vertically from its place in the canvas, in pixels: down if positive, up if negative. Animate it to make a rolling title (end credits roll up: from positive to negative values). Only used if Transform and Auto size are unchecked, and not on a circle or an arc."
+#define kParamScrollYHintV7 "Moves the text vertically from its place in the canvas, in pixels: down if positive, up if negative. Animate it to make a rolling title (end credits roll up: from positive to negative values). Only used if Auto size and Transform (in the Transform tab or group) are unchecked, and not on a circle or an arc."
 #define kParamScrollYDefault 0
 
 #define kParamGeneratorRange "frameRange"
@@ -363,7 +367,7 @@ enum SizeUnitEnum
 
 #define kGroupAlignment "alignmentGroup"
 #define kGroupAlignmentLabel "Alignment"
-#define kGroupAlignmentHint "Wrapping, alignment and scroll of the text in the canvas. Uncheck Transform to use them."
+#define kGroupAlignmentHint "Wrapping, alignment and scroll of the text in the canvas. To use them, uncheck Transform (in the Transform tab or group)."
 
 #define kGroupLayout "layoutGroup"
 #define kGroupLayoutLabel "Layout"
@@ -372,6 +376,9 @@ enum SizeUnitEnum
 #define kGroupStroke "strokeGroup"
 #define kGroupStrokeLabel "Stroke"
 #define kGroupStrokeHint "The outline of the text."
+
+// added to the hints of the transform and of its page or group (ofxsTransformDefinePage()), which don't know of Auto size
+#define kTransformHintAutoSize " Not used if Auto size is checked."
 
 using namespace OFX;
 static bool gHostIsNatron = false;
@@ -639,6 +646,7 @@ private:
     OFX::BooleanParam *_centerInteract;
     OFX::PushButtonParam *_resetCenter;
     OFX::BooleanParam *_interactive;
+    std::optional<OFX::TransformGroupFolds> _transformGroupFolds; // v7
     OFX::ChoiceParam *_fontName;
     OFX::StringParam *_fontOverride;
     // After construction, _fcConfig is replaced (never modified) under _fcConfigMutex,
@@ -737,6 +745,7 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
         _lineSpace = fetchDoubleParam(kParamLineSpace);
         _fontVariations = fetchStringParam(kParamFontVariations);
         _fontAxes = fetchStringParam(kParamFontAxes);
+        _transformGroupFolds.emplace(*this);
     }
     _fontName = fetchChoiceParam(kParamFontName);
     _textColor = fetchRGBAParam(kParamTextColor);
@@ -2358,6 +2367,13 @@ void TextFXPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std:
         return;
     }
 
+    if ( _v7 && ( _transformGroupFolds->changedParam(args, paramName) || (getParamType(paramName) == ePageParam) ||
+                  (getParamType(paramName) == eGroupParam) || (paramName == kParamTransformInteractOpen) ) ) {
+        // A tab or a group that opens or closes, or the handles shown or hidden, renders nothing: keep the
+        // message of the last render
+        return;
+    }
+
     if (paramName == kParamTransformResetCenterOld) {
         resetCenter(args.time);
     } else if (paramName == kParamFontName) {
@@ -2586,7 +2602,6 @@ public:
         , _rotate(NULL)
         , _skewX(NULL)
         , _skewY(NULL)
-        , _interactOpen(NULL)
         , _relativeDrag(false)
     {
         assert(_plugin);
@@ -2595,14 +2610,20 @@ public:
         _rotate = effect->fetchDoubleParam(kParamTransformRotateOld);
         _skewX = effect->fetchDoubleParam(kParamTransformSkewXOld);
         _skewY = effect->fetchDoubleParam(kParamTransformSkewYOld);
-        _interactOpen = effect->fetchBooleanParam(kParamTransformInteractOpen);
-        assert(_center && _scale && _rotate && _skewX && _skewY && _interactOpen);
+        assert(_center && _scale && _rotate && _skewX && _skewY);
         _dragFrame.x1 = _dragFrame.y1 = _dragFrame.x2 = _dragFrame.y2 = 0.;
         _dragShift.x = _dragShift.y = 0.;
         _dragCenter.x = _dragCenter.y = 0.;
     }
 
 protected:
+    // the overlay is hidden, or the focus is lost
+    virtual void abandonDrag() OVERRIDE
+    {
+        _relativeDrag = false;
+        TransformInteractHelperOldParams::abandonDrag();
+    }
+
     // The helper's draw() calls this with its OverlayDraw d once d.canDraw() is true. The shift
     // must go through that d, not OpenGL: a V2 draw must use the DrawSuite only, and the
     // DrawSuite backend emulates the modelview matrix inside d. This draws nothing itself,
@@ -2687,8 +2708,8 @@ public:
 
     virtual bool penUp(const OFX::PenArgs &args) OVERRIDE
     {
-        if (!_relativeDrag) {
-            return TransformInteractHelperOldParams::penUp(args);
+        if ( !_relativeDrag || !isShown(args.time) ) {
+            return TransformInteractHelperOldParams::penUp(args); // abandons the drag if hidden
         }
         // Leave the drag state when this function exits, even if a setValue below throws
         // (OFX::Exception::Suite) before the helper's penUp resets it: otherwise the next hover
@@ -2703,10 +2724,7 @@ public:
         // back here: give it the unshifted args, with the relative drag ended, so that penMotion
         // shifts them once, as a hover, by the shift of the Center after the drag.
         bool ret;
-        // If the overlay was hidden during the drag, write nothing: the helper's penUp (below,
-        // in the else branch) then abandons the drag, as it does without a relative position.
-        if ( (_mouseState != eReleased) && !_interactiveDrag && _dragMoved &&
-             _interactOpen->getValueAtTime(args.time) ) {
+        if ( (_mouseState != eReleased) && !_interactiveDrag && _dragMoved ) {
             // Set the params as the helper would, but with the Center converted. A click, or a
             // motion that leaves the values those at penDown (a sub-pixel or pressure-only
             // motion), sets nothing (no keyframe, no undo step), as in the helper's penUp. The
@@ -2738,13 +2756,6 @@ public:
         }
 
         return ret;
-    }
-
-    virtual void loseFocus(const OFX::FocusArgs &args) OVERRIDE
-    {
-        // the helper releases the mouse
-        _relativeDrag = false;
-        TransformInteractHelperOldParams::loseFocus(args);
     }
 
 private:
@@ -2811,7 +2822,6 @@ private:
     OFX::DoubleParam* _rotate;
     OFX::DoubleParam* _skewX;
     OFX::DoubleParam* _skewY;
-    OFX::BooleanParam* _interactOpen; // the helper's is private
     bool _relativeDrag; // a drag started in relative mode is in progress
     OfxRectD _dragFrame;
     OfxPointD _dragShift;
@@ -2843,6 +2853,7 @@ TextFXPluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &desc)
     if (majorVersion >= 7) {
         // Markdown: in a plain description, Natron's help panel would apply the tags of the example
         desc.setPluginDescription("Advanced text generator node using Pango and Cairo.\n\n"
+                                  "To move, rotate or scale the text in the Viewer, open the Transform tab (or group).\n\n"
                                   "If Markup is checked, tags set the style of a part of the text, e.g. `" kMarkupExample "` "
                                   "(Pango's markup language, https://docs.gtk.org/Pango/pango_markup.html). "
                                   "Write `&amp;` for an ampersand and `&lt;` for a less-than sign. "
@@ -2893,7 +2904,7 @@ TextFXPluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &desc)
 // Transform
 template<unsigned int majorVersion>
 static void
-describeMove(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
+describeMove(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupParamDescriptor *group)
 {
     {
         BooleanParamDescriptor *param = desc.defineBooleanParam(kParamPositionMove);
@@ -2902,6 +2913,9 @@ describeMove(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
         param->setDefault(kParamPositionMoveDefault);
         param->setAnimates(false);
         param->setLayoutHint(eLayoutHintNoNewLine, 1);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
@@ -2928,10 +2942,10 @@ describeAutoSize(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
     }
 }
 
-// how the text is placed on the Center, and the (secret) states
+// how the text is placed on the Center, and the (secret) state
 template<unsigned int majorVersion>
 static void
-describePosition(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
+describePosition(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupParamDescriptor *group)
 {
     {
         BooleanParamDescriptor *param = desc.defineBooleanParam(kParamCenterInteract);
@@ -2941,6 +2955,9 @@ describePosition(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
         param->setAnimates(false);
         if (majorVersion >= 7) {
             param->setLayoutHint(eLayoutHintNoNewLine, 1); // next to Relative position
+        }
+        if (group) {
+            param->setParent(*group);
         }
         if (page) {
             page->addChild(*param);
@@ -2953,6 +2970,9 @@ describePosition(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
             param->setHint(kParamPositionRelativeHint);
             param->setDefault(kParamPositionRelativeDefault);
             param->setAnimates(false);
+            if (group) {
+                param->setParent(*group);
+            }
             if (page) {
                 page->addChild(*param);
             }
@@ -2965,18 +2985,9 @@ describePosition(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
             param->setIsSecretAndDisabled(true);
             param->setAnimates(false);
             param->setEvaluateOnChange(false);
-            if (page) {
-                page->addChild(*param);
+            if (group) {
+                param->setParent(*group);
             }
-        }
-    }
-    if (majorVersion >= 7) { // added in 6.15/6.16, unreleased, now 7.0 only
-        {
-            IntParamDescriptor *param = desc.defineIntParam(kParamSizeUnitState);
-            param->setDefault(kParamSizeUnitDefault);
-            param->setIsSecretAndDisabled(true);
-            param->setAnimates(false);
-            param->setEvaluateOnChange(false);
             if (page) {
                 page->addChild(*param);
             }
@@ -3259,6 +3270,21 @@ describeFont(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupP
         }
         if (page) {
             page->addChild(*param);
+        }
+    }
+    if (majorVersion >= 7) { // added in 6.15/6.16, unreleased, now 7.0 only
+        { // before Size unit, so that a preset sets it first
+            IntParamDescriptor *param = desc.defineIntParam(kParamSizeUnitState);
+            param->setDefault(kParamSizeUnitDefault);
+            param->setIsSecretAndDisabled(true);
+            param->setAnimates(false);
+            param->setEvaluateOnChange(false);
+            if (group) {
+                param->setParent(*group);
+            }
+            if (page) {
+                page->addChild(*param);
+            }
         }
     }
     {
@@ -3813,20 +3839,7 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
 
     // make some pages
     PageParamDescriptor *page = desc.definePageParam("Controls");
-    // v6 has an Amount, which it has never used
-    ofxsTransformDescribeParams(desc, page, NULL, /*isOpen=*/ true, /*oldParams=*/ true, /*hasAmount=*/ majorVersion < 7, /*noTranslate=*/ true);
-    describeMove<majorVersion>(desc, page);
     if (majorVersion >= 7) {
-        describePosition<majorVersion>(desc, page);
-        // the hints of SupportExt don't know of Auto size
-        for (const char* name : { kParamTransformRotateOld, kParamTransformScaleOld, kParamTransformScaleUniformOld, kParamTransformSkewXOld,
-                                  kParamTransformSkewYOld, kParamTransformSkewOrderOld, kParamTransformCenterOld, kParamTransformResetCenterOld,
-                                  kParamTransformInteractiveOld, kParamPositionRelative }) {
-            ParamDescriptor* const param = desc.getParamDescriptor(name);
-            std::string hint = param->getPropertySet().propGetString(kOfxParamPropHint);
-            hint.erase(hint.find_last_not_of(". ") + 1);
-            param->setHint(hint + ". Not used if Auto size is checked.");
-        }
         describeAutoSize<majorVersion>(desc, page);
         describeText<majorVersion>(desc, page);
         describeColors(desc, page);
@@ -3853,9 +3866,32 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
         describeFontStyle<majorVersion>(desc, fontPage, group);
         describeSpacing<majorVersion>(desc, fontPage, group);
         describeFontRendering<majorVersion>(desc, fontPage, group);
+        // the transform: a page too in Natron, a folded group elsewhere, and the overlay is shown while it is open
+        const TransformPageDescriptor transform = ofxsTransformDefinePage(desc, page);
+        if (transform.group) {
+            transform.group->setHint(kParamTransformGroupHint kTransformHintAutoSize);
+        } else {
+            transform.page->setHint(kParamTransformPageHint kTransformHintAutoSize);
+        }
+        // how the text is placed comes first, on one line
+        describeMove<majorVersion>(desc, transform.page, transform.group);
+        describePosition<majorVersion>(desc, transform.page, transform.group);
+        ofxsTransformDescribePageParams(desc, transform, /*oldParams=*/ true, /*hasAmount=*/ false, /*noTranslate=*/ true);
+        desc.getParamDescriptor(kParamTransformCenterOld)->setHint(kParamTransformCenterHintV7);
+        for (const char* name : { kParamTransformRotateOld, kParamTransformScaleOld, kParamTransformScaleUniformOld, kParamTransformSkewXOld,
+                                  kParamTransformSkewYOld, kParamTransformSkewOrderOld, kParamTransformCenterOld, kParamTransformResetCenterOld,
+                                  kParamTransformInteractiveOld, kParamPositionRelative }) {
+            ParamDescriptor* const param = desc.getParamDescriptor(name);
+            std::string hint = param->getPropertySet().propGetString(kOfxParamPropHint);
+            hint.erase(hint.find_last_not_of(". ") + 1);
+            param->setHint(hint + "." kTransformHintAutoSize);
+        }
     } else {
+        // v6 has an Amount, which it has never used
+        ofxsTransformDescribeParams(desc, page, NULL, /*isOpen=*/ true, /*oldParams=*/ true, /*hasAmount=*/ true, /*noTranslate=*/ true);
+        describeMove<majorVersion>(desc, page, NULL);
         describeAutoSize<majorVersion>(desc, page);
-        describePosition<majorVersion>(desc, page);
+        describePosition<majorVersion>(desc, page, NULL);
         describeText<majorVersion>(desc, page);
         describeJustify<majorVersion>(desc, page, NULL);
         describeWrap<majorVersion>(desc, page, NULL);

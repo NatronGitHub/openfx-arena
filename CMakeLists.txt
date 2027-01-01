@@ -919,7 +919,7 @@ endif()
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/text_fontmaps.cmake")
             set_tests_properties(text_fontmaps PROPERTIES LABELS functional)
 
-            # when ReadSVG shows the handles of its transform (tests/common/transform_overlay.cpp): while its
+            # when ReadSVG and Text show the handles of their transform (tests/common/transform_overlay.cpp): while its
             # tab is open in Natron, while its group is unfolded in the other hosts. hostDemo has no overlay
             add_executable(transform_overlay tests/common/transform_overlay.cpp)
             target_link_libraries(transform_overlay PRIVATE arena_test_host)
