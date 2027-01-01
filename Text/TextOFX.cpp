@@ -1513,6 +1513,7 @@ TextFXPlugin::makeLayout(cairo_t* cr, PangoFontMap* fontmap, double time, bool a
         pango_cairo_context_set_font_options(pango_layout_get_context(layout), options); // copies options
     }
 
+    const bool markupChecked = *markup;
     if (*markup) {
         if ( pango_parse_markup(text.c_str(), -1, 0, NULL, NULL, NULL, NULL) ) {
             pango_layout_set_markup(layout, text.c_str(), -1);
@@ -1556,7 +1557,8 @@ TextFXPlugin::makeLayout(cairo_t* cr, PangoFontMap* fontmap, double time, bool a
 
     if ( (use != eLayoutV6Render) && !*markup ) {
         const std::unique_ptr<PangoAttrList, PangoAttrListDeleter> alist( pango_attr_list_new() );
-        if (letterSpace != 0) {
+        // v7: none with Markup checked, even if the markup is invalid and drawn as plain text
+        if ( (letterSpace != 0) && !(_v7 && markupChecked) ) {
             pango_attr_list_insert(alist.get(), pango_attr_letter_spacing_new(std::floor((letterSpace*PANGO_SCALE) * renderScale.x + 0.5)));
         }
         pango_layout_set_attributes( layout, alist.get() ); // takes its own reference

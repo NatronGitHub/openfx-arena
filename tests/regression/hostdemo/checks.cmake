@@ -340,6 +340,24 @@ if(NOT _w STREQUAL "")
   endforeach()
 endif()
 
+# TextOFX 7, Letter spacing with Markup checked, which disables it: no effect, also if the markup is
+# invalid (a lone &) and drawn as plain text, which used to be spaced.
+set(_invalid "")
+foreach(_spacing 0 20)
+  render(text7_markup_invalid_${_spacing} net.fxarena.openfx.Text 7 general -s markup=1 -s "text=a & b" -s letterSpace=${_spacing})
+  if(_w STREQUAL "")
+    break()
+  endif()
+  if(_spacing EQUAL 0)
+    set(_invalid "${_crc}")
+  elseif(NOT _crc STREQUAL _invalid)
+    message("FAIL text7_markup_invalid: Letter spacing changes the image")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   text7_markup_invalid: Letter spacing has no effect")
+  endif()
+endforeach()
+
 # TextOFX 7, Style Bold with the default Weight: bold, i.e. more ink than the default style on the
 # same canvas; the Weight param used to override it, so Bold rendered as Normal (#247, PR #253).
 # Version 6 keeps that (it shipped in Natron 2.5.0).
