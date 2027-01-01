@@ -178,9 +178,13 @@ enum SizeUnitEnum
 #define kParamVAlignHint "Vertical text align. Disabled if Transform and/or auto size is enabled."
 #define kParamVAlignDefault 0
 
+// (also in the plug-in's description)
+#define kMarkupExample "<b>bold</b>, <i>italic</i> and <span foreground=\"red\" size=\"larger\">larger and red</span>"
+
 #define kParamMarkup "markup"
 #define kParamMarkupLabel "Markup"
 #define kParamMarkupHint "Pango Text Attribute Markup Language, https://docs.gtk.org/Pango/pango_markup.html . Colors don't work if Circle/Arc effect is used."
+#define kParamMarkupHintV7 "If checked, the text is in Pango's markup language: tags set the style of a part of it, e.g. " kMarkupExample ". Write &amp; for an ampersand and &lt; for a less-than sign. Invalid markup (e.g. a tag that isn't closed) is drawn as plain text, tags included. The colors of the markup are only drawn without a stroke, a circle or an arc. All the tags: https://docs.gtk.org/Pango/pango_markup.html"
 #define kParamMarkupDefault false
 
 #define kParamAutoSize "autoSize"
@@ -2681,7 +2685,19 @@ TextFXPluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &desc)
     // basic labels
     desc.setLabel(kPluginName);
     desc.setPluginGrouping(kPluginGrouping);
-    desc.setPluginDescription("Advanced text generator node using Pango and Cairo.");
+    if (majorVersion >= 7) {
+        // Markdown: in a plain description, Natron's help panel would apply the tags of the example
+        desc.setPluginDescription("Advanced text generator node using Pango and Cairo.\n\n"
+                                  "If Markup is checked, tags set the style of a part of the text, e.g. `" kMarkupExample "` "
+                                  "(Pango's markup language, https://docs.gtk.org/Pango/pango_markup.html). "
+                                  "Write `&amp;` for an ampersand and `&lt;` for a less-than sign. "
+                                  "Invalid markup is drawn as plain text.");
+#ifdef OFX_EXTENSIONS_NATRON
+        desc.setDescriptionIsMarkdown(true);
+#endif
+    } else {
+        desc.setPluginDescription("Advanced text generator node using Pango and Cairo.");
+    }
 
     // add the supported contexts
     desc.addSupportedContext(eContextGeneral);
@@ -2827,7 +2843,7 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
     {
         BooleanParamDescriptor *param = desc.defineBooleanParam(kParamMarkup);
         param->setLabel(kParamMarkupLabel);
-        param->setHint(kParamMarkupHint);
+        param->setHint(majorVersion >= 7 ? kParamMarkupHintV7 : kParamMarkupHint);
         param->setDefault(kParamMarkupDefault);
         param->setAnimates(false);
         if (page) {
