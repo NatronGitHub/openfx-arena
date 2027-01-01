@@ -27,6 +27,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <optional>
 #include <sys/stat.h>
 
 #include "ofxNatron.h"
@@ -63,10 +64,9 @@
 #define kParamDpiHint "Dots-per-inch (90 is default)"
 #define kParamDpiDefault 90
 
-#define kGroupTransform "transformGroup"
-#define kGroupTransformLabel "Transform"
-#define kGroupTransformHint "Transform the SVG before it is rasterized, so that it stays sharp. " \
-    "The result is clipped to the SVG canvas."
+// added to the hints of the transform's page and group (ofxsTransformDescribePage())
+#define kTransformHintSVG " The transform is applied before the SVG is rasterized, so that it stays sharp, " \
+    "and the result is clipped to the SVG canvas."
 #define kParamTransformCenterHintSVG "Center of rotation and scale. While it is at the center of the SVG canvas (as in a new node), " \
     "it follows the center of the SVG canvas, without moving the image, when the file or the DPI change. " \
     "Setting it elsewhere, by editing it or by moving it in the viewer, stops that; Reset Center makes it follow the canvas again."
@@ -213,6 +213,7 @@ private:
     OFX::ChoiceParam *_skewOrder;
     OFX::Double2DParam *_center;
     OFX::BooleanParam *_autoCenter;
+    std::optional<OFX::TransformGroupFolds> _transformGroupFolds; // none in version 3
     void setImageLayers(const std::string& filename);
     // The layers (the ids of the groups and paths) of the file: set on the main thread, read by
     // getClipComponents(), which the host may call from any thread, so only accessed with the
@@ -289,6 +290,7 @@ false
     _center = fetchDouble2DParam(kParamTransformCenter);
     _autoCenter = fetchBooleanParam(kParamAutoCenter);
     assert(_translate && _rotate && _scale && _scaleUniform && _skewX && _skewY && _skewOrder && _center && _autoCenter);
+    _transformGroupFolds.emplace(*this);
 }
 
 ReadSVGPlugin::~ReadSVGPlugin()
@@ -452,6 +454,11 @@ ReadSVGPlugin::changedParam(const InstanceChangedArgs &args, const std::string &
 {
     if (!_v4) {
         // no transform params
+    } else if ( _transformGroupFolds->changedParam(args, paramName) || (getParamType(paramName) == ePageParam) ||
+                (getParamType(paramName) == eGroupParam) || (paramName == kParamTransformInteractOpen) ) {
+        // A tab or a group that opens or closes, or the handles shown or hidden, renders nothing: don't let
+        // GenericReader clear the error message of the last render
+        return;
     } else if (paramName == kParamTransformResetCenter) {
         resetCenter(args.time, true);
         // follow the canvas again (after resetCenter, whose setValue comes back as a plugin edit)
@@ -1029,6 +1036,7 @@ ReadSVGPluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &desc)
     desc.setPluginDescription("Fast SVG (Scalable Vector Graphics) reader using librsvg and Cairo.\n"
                               "The Transform parameters are applied before rasterization, so the SVG stays sharp when it is scaled up. "
                               "The result is clipped to the SVG canvas.\n"
+                              "To move, rotate or scale the image in the Viewer, open the Transform tab (or group).\n"
                               "With librsvg older than 2.62.90, nothing is taken from other files (images, stylesheets, elements); data: URIs still are.");
     // Natron runs readers inside its Read node, which forwards the overlay actions (hasOverlay, draw,
     // pen and key) to the reader from Natron#1284 (RB-2.6); released Natron 2.5 doesn't, so it
@@ -1065,13 +1073,13 @@ ReadSVGPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor
         return;
     }
     {
-        GroupParamDescriptor* group = desc.defineGroupParam(kGroupTransform);
-        group->setLabel(kGroupTransformLabel);
-        group->setHint(kGroupTransformHint);
-        if (page) {
-            page->addChild(*group);
+        // a page (a tab) in Natron, a folded group in the other hosts; the overlay is shown while it is open
+        const TransformPageDescriptor transform = ofxsTransformDescribePage(desc, page, /*oldParams=*/false, /*hasAmount=*/false, /*noTranslate=*/false);
+        if (transform.group) {
+            transform.group->setHint(kParamTransformGroupHint kTransformHintSVG);
+        } else {
+            transform.page->setHint(kParamTransformPageHint kTransformHintSVG);
         }
-        ofxsTransformDescribeParams(desc, page, group, /*isOpen=*/true, /*oldParams=*/false, /*hasAmount=*/false, /*noTranslate=*/false);
         // ofxsTransformDescribeParams gives the center a normalized default, the center of the
         // project, which is not the center of the SVG. Default to (0,0) in canonical coordinates
         // instead: while autoCenter is set, the plug-in sets it to the center of the canvas as soon
@@ -1091,9 +1099,11 @@ ReadSVGPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor
             param->setIsSecretAndDisabled(true);
             param->setAnimates(false);
             param->setEvaluateOnChange(false);
-            param->setParent(*group);
-            if (page) {
-                page->addChild(*param);
+            if (transform.group) {
+                param->setParent(*transform.group);
+            }
+            if (transform.page) {
+                transform.page->addChild(*param);
             }
         }
     }
