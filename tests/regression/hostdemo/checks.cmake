@@ -358,6 +358,24 @@ else()
   border_is_clear(text7_autosize_align)
 endif()
 
+# TextOFX 7, the dashes of the stroke follow the render scale, as the stroke width: at half the
+# scale, a text with every length twice as large is the same image. The dashes used to have the
+# same length in pixels at every scale.
+set(_dash net.fxarena.openfx.Text 7 general -s text=I -s strokeDash=2)
+render(text7_dash ${_dash} -s canvas=100,200 -s center=40,190 -s size=120 -s strokeSize=4 -s strokeDashPattern=10,6,0)
+set(_full "${_crc}")
+if(NOT _w STREQUAL "")
+  render(text7_dash_half ${_dash} --scale 0.5 -s canvas=200,400 -s center=80,380 -s size=240 -s strokeSize=8 -s strokeDashPattern=20,12,0)
+  if(NOT _w STREQUAL "")
+    if(NOT _crc STREQUAL _full)
+      message("FAIL text7_dash_half: not the image of text7_dash")
+      math(EXPR _failed "${_failed} + 1")
+    else()
+      message("ok   text7_dash_half: the image of text7_dash")
+    endif()
+  endif()
+endif()
+
 # TextOFX 7, Letter spacing with Markup checked, which disables it: no effect, also if the markup is
 # invalid (a lone &) and drawn as plain text, which used to be spaced.
 set(_invalid "")

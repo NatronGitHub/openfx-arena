@@ -2157,7 +2157,9 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
                 if (strokeDashZ<0) {
                     strokeDashZ=0;
                 }
-                double dash[] = {strokeDashX, strokeDashY, strokeDashZ};
+                // v7: in pixels at scale 1, as the stroke width (v6 draws the same dashes at any scale)
+                const double dashScale = _v7 ? args.renderScale.x : 1.;
+                double dash[] = {strokeDashX * dashScale, strokeDashY * dashScale, strokeDashZ * dashScale};
                 // only 3 dash lengths exist; strokeDash ranges up to 100,
                 // and larger values made cairo read past the end of dash[]
                 cairo_set_dash(cr, dash, std::min(strokeDash, 3), 0);
