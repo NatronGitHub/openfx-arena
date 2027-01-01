@@ -1,6 +1,6 @@
 /*
  * test_host: what the small OFX hosts of the tests (mt_unload, reader_window, text_fontmaps,
- * text_srt) share. Each one is openfx's HostSupport with hostDemo's host classes
+ * text_srt, transform_overlay) share. Each one is openfx's HostSupport with hostDemo's host classes
  * (OpenFX/HostSupport/examples), built once with this file's test_host.cpp into the
  * arena_test_host library (CMakeLists.txt); each program keeps only its own checks.
  *

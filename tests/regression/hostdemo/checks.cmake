@@ -63,6 +63,14 @@ foreach(_d IN LISTS _describe)
         endif()
       endforeach()
     endforeach()
+    # Text never used the Amount of the transform: only version 6, which was released, has it
+    if(_id STREQUAL "net.fxarena.openfx.Text" AND _major GREATER_EQUAL 7 AND _json MATCHES "\"transformAmount\"")
+      list(APPEND _errors "has transformAmount")
+    endif()
+    # the number of values used from the dash pattern, which has 3
+    if(_id STREQUAL "net.fxarena.openfx.Text" AND _major GREATER_EQUAL 7 AND NOT _json MATCHES "\"strokeDash\",[^}]*\"max\": 3,")
+      list(APPEND _errors "the range of strokeDash isn't 0 to 3")
+    endif()
     list(SORT _contexts)
     list(JOIN _contexts "," _contexts)
     if(NOT _contexts STREQUAL _expected)
@@ -319,6 +327,195 @@ if(NOT _w STREQUAL "")
     math(EXPR _failed "${_failed} + 1")
   endif()
 endif()
+
+# TextOFX 7, Auto size with a Circle radius or an Arc Angle, which Auto size disables: the image of
+# the straight text with its stroke, above. A circle used to draw nothing, and an arc to be drawn in
+# the canvas of the straight text.
+if(NOT _w STREQUAL "")
+  set(_straight "${_crc}")
+  foreach(_c "circle -s circleRadius=20" "arc -s arcAngle=180 -s arcRadius=20")
+    separate_arguments(_c UNIX_COMMAND "${_c}")
+    list(POP_FRONT _c _cname)
+    render(text7_autosize_${_cname} net.fxarena.openfx.Text 7 general -s autoSize=1 -s strokeSize=4 ${_c})
+    if(NOT _w STREQUAL "")
+      if(NOT _crc STREQUAL _straight)
+        message("FAIL text7_autosize_${_cname}: not the image of text7_autosize_stroke (means ${_mean})")
+        math(EXPR _failed "${_failed} + 1")
+      else()
+        message("ok   text7_autosize_${_cname}: the image of text7_autosize_stroke")
+      endif()
+    endif()
+  endforeach()
+endif()
+
+# TextOFX 7, Auto size with Horizontal align: the canvas is measured with the alignment that is
+# drawn. It used to be measured with the lines at the left, which cut the glyphs of a shorter line
+# that overhang it, here a slanted T at the right edge.
+# The stroke has a margin in the canvas, so nothing may touch the border.
+file(WRITE "${WORK}/overhang.txt" "HHHH\nT")
+# The slant is fontconfig's, for a font without an italic: without it nothing overhangs.
+set(_overhang net.fxarena.openfx.Text 7 general -s autoSize=1 -s transform=0 -s strokeSize=2
+    -s "custom=${CMAKE_CURRENT_LIST_DIR}/../../functional/fontvariations/AlbertSans-wght.ttf" -s "font=Albert Sans"
+    -s size=150 -s "file=${WORK}/overhang.txt" -s align=1)
+render(text7_autosize_upright ${_overhang} -s style=0)
+set(_upright "${_crc}")
+render(text7_autosize_align ${_overhang} -s style=2)
+if(NOT _w STREQUAL "" AND _crc STREQUAL _upright)
+  message("skipped: the text7_autosize_align image check: the italic isn't slanted")
+else()
+  border_is_clear(text7_autosize_align)
+endif()
+# The same at a reduced render scale, where the font size and the hinted glyphs are rounded: the text
+# can be larger than at scale 1, which alone was measured, and its right edge was cut. The stroke leaves a
+# margin of two pixels, whatever the hinting of the FreeType version.
+foreach(_c "left 0 0.5 4" "right 1 0.5 4" "left 0 0.25 8" "right 1 0.25 8")
+  separate_arguments(_c UNIX_COMMAND "${_c}")
+  list(POP_FRONT _c _cname _align _scale _stroke_size)
+  render(text7_autosize_${_cname}_${_scale} ${_overhang} -s style=2 -s strokeSize=${_stroke_size} -s align=${_align} --scale ${_scale})
+  border_is_clear(text7_autosize_${_cname}_${_scale})
+endforeach()
+
+# TextOFX 7, the dashes of the stroke follow the render scale, as the stroke width: at half the
+# scale, a text with every length twice as large is the same image. The dashes used to have the
+# same length in pixels at every scale.
+set(_dash net.fxarena.openfx.Text 7 general -s text=I -s strokeDash=2)
+render(text7_dash ${_dash} -s canvas=100,200 -s center=40,190 -s size=120 -s strokeSize=4 -s strokeDashPattern=10,6,0)
+set(_full "${_crc}")
+if(NOT _w STREQUAL "")
+  render(text7_dash_half ${_dash} --scale 0.5 -s canvas=200,400 -s center=80,380 -s size=240 -s strokeSize=8 -s strokeDashPattern=20,12,0)
+  if(NOT _w STREQUAL "")
+    if(NOT _crc STREQUAL _full)
+      message("FAIL text7_dash_half: not the image of text7_dash")
+      math(EXPR _failed "${_failed} + 1")
+    else()
+      message("ok   text7_dash_half: the image of text7_dash")
+    endif()
+  endif()
+endif()
+
+# TextOFX 7, what the Stroke dash count's hint says of 1, 2 and 3: each pattern and its longer form
+# are the same image (1: gaps as long as the dashes; 2 and 3: the other values aren't used, or are)
+foreach(_c "1 10,6,3 2 10,10,0 same" "2 10,6,3 2 10,6,0 same" "3 10,6,3 2 10,6,0 differs" "3 10,10,10 1 10,0,0 same")
+  separate_arguments(_c UNIX_COMMAND "${_c}")
+  list(POP_FRONT _c _n1 _p1 _n2 _p2 _expected)
+  set(_dash net.fxarena.openfx.Text 7 general -s text=I -s canvas=100,200 -s center=40,190 -s size=120 -s strokeSize=4)
+  render(text7_dash_count_${_n1}_a ${_dash} -s strokeDash=${_n1} -s strokeDashPattern=${_p1})
+  set(_first "${_crc}")
+  render(text7_dash_count_${_n1}_b ${_dash} -s strokeDash=${_n2} -s strokeDashPattern=${_p2})
+  if(_first STREQUAL _crc)
+    set(_result same)
+  else()
+    set(_result differs)
+  endif()
+  if(NOT _result STREQUAL _expected)
+    message("FAIL text7_dash_count: ${_n1} of ${_p1} and ${_n2} of ${_p2}: ${_result}, expected ${_expected}")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   text7_dash_count: ${_n1} of ${_p1} and ${_n2} of ${_p2}: ${_result}")
+  endif()
+endforeach()
+
+# TextOFX 7, Antialiasing None on the text drawn as outlines, with a stroke, on a circle and on an
+# arc: every pixel is either empty or opaque. These were always antialiased.
+foreach(_c "stroke -s strokeSize=3" "circle -s circleRadius=60" "arc -s arcAngle=300 -s arcRadius=60")
+  separate_arguments(_c UNIX_COMMAND "${_c}")
+  list(POP_FRONT _c _cname)
+  render(text7_noaa_${_cname} net.fxarena.openfx.Text 7 general -s canvas=300,200 -s center=160,100 -s size=40 -s antialiasing=1 ${_c})
+  if(NOT _w STREQUAL "")
+    list(GET _mean 3 _alpha_mean)
+    read_alpha(text7_noaa_${_cname})
+    if(NOT _hex STREQUAL "")
+      # without the 1. (0000803f), only 0. (a regex with both alternatives crashes CMake on Linux)
+      string(REPLACE "0000803f" "" _partial "${_hex}")
+      if(NOT _partial MATCHES "^0*$" OR NOT _alpha_mean GREATER 0)
+        message("FAIL text7_noaa_${_cname}: antialiased, or nothing drawn (alpha mean ${_alpha_mean})")
+        math(EXPR _failed "${_failed} + 1")
+      else()
+        message("ok   text7_noaa_${_cname}: not antialiased")
+      endif()
+    endif()
+  endif()
+endforeach()
+
+# TextOFX 7, Letter spacing with Markup checked, which disables it: no effect, also if the markup is
+# invalid (a lone &) and drawn as plain text, which used to be spaced.
+set(_invalid "")
+foreach(_spacing 0 20)
+  render(text7_markup_invalid_${_spacing} net.fxarena.openfx.Text 7 general -s markup=1 -s "text=a & b" -s letterSpace=${_spacing})
+  if(_w STREQUAL "")
+    break()
+  endif()
+  if(_spacing EQUAL 0)
+    set(_invalid "${_crc}")
+  elseif(NOT _crc STREQUAL _invalid)
+    message("FAIL text7_markup_invalid: Letter spacing changes the image")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   text7_markup_invalid: Letter spacing has no effect")
+  endif()
+endforeach()
+
+# TextOFX 7: the params that the render doesn't use are disabled, and only those: the disabled params
+# after each list of param changes (hostDemo's @dump-params), without the secret ones. An animated
+# Circle radius, Stroke size, Stroke dash count or Arc Angle that is 0 at some times leaves the params of
+# both states enabled. TextOFX 6 disables none.
+set(_transform rotate scale uniform skewX skewY skewOrder center resetCenter transformInteractOpen interactive centerInteract positionRelative)
+set(_in_canvas wrap justify align valign scrollX scrollY)
+set(_stroke strokeColor strokeDash strokeDashPattern)
+set(_font sizeRelative subpixel)
+foreach(_c "default 7" "autosize 7 autoSize=1" "no_transform 7 transform=0" "wrap 7 transform=0 wrap=1"
+           "autosize_align 7 autoSize=1 transform=0" "circle 7 transform=0 circleRadius=60 arcAngle=90 strokeSize=2"
+           "circle_keys 7 circleRadius@0=0 circleRadius@10=60"
+           "stroke_arc_keys 7 strokeSize@0=0 strokeSize@10=2 strokeDash@0=0 strokeDash@10=2 arcAngle@0=0 arcAngle@10=90" "arc 7 transform=0 arcAngle=90" "stroke 7 strokeSize=2"
+           "dash 7 strokeSize=2 strokeDash=1" "font 7 markup=1 antialiasing=3 sizeUnit=1"
+           "subpixel_stroke 7 antialiasing=3 strokeSize=2"
+           "file 7 \"file=${CMAKE_CURRENT_LIST_FILE}\"" "nofile 7 \"file=${WORK}/none.txt\"" "text6 6 autoSize=1 circleRadius=60")
+  separate_arguments(_c UNIX_COMMAND "${_c}")
+  list(POP_FRONT _c _cname _major)
+  list(TRANSFORM _c PREPEND "-s;")
+  render(text_states_${_cname} net.fxarena.openfx.Text ${_major} general -s canvas=64,48 ${_c} -s @dump-params)
+  if(_w STREQUAL "")
+    continue()
+  endif()
+  set(_expected_default ${_in_canvas} circleWords arcRadius ${_stroke} ${_font})
+  set(_expected_autosize ${_transform} canvas ${_in_canvas} circleRadius circleWords arcRadius arcAngle ${_stroke} ${_font})
+  set(_expected_no_transform centerInteract justify circleWords arcRadius ${_stroke} ${_font})
+  set(_expected_wrap centerInteract circleWords arcRadius ${_stroke} ${_font})
+  set(_expected_autosize_align ${_expected_autosize})
+  list(REMOVE_ITEM _expected_autosize_align align)
+  set(_expected_circle centerInteract justify scrollX scrollY arcRadius arcAngle strokeSize ${_stroke} ${_font})
+  set(_expected_circle_keys ${_in_canvas} arcRadius ${_stroke} ${_font})
+  set(_expected_stroke_arc_keys ${_in_canvas} circleWords ${_font})
+  set(_expected_arc centerInteract justify align scrollX scrollY circleWords strokeSize ${_stroke} ${_font})
+  set(_expected_stroke ${_in_canvas} circleWords arcRadius strokeDashPattern ${_font})
+  set(_expected_dash ${_in_canvas} circleWords arcRadius ${_font})
+  set(_expected_font ${_in_canvas} circleWords arcRadius ${_stroke} size letterSpace)
+  set(_expected_subpixel_stroke ${_expected_stroke})
+  set(_expected_file ${_expected_default} text subtitle fps)
+  set(_expected_nofile ${_expected_default})
+  set(_expected_text6)
+  string(JSON _states GET "${_json}" paramCheckpoints 0 params)
+  string(JSON _n LENGTH "${_states}")
+  math(EXPR _n "${_n} - 1")
+  set(_disabled "")
+  foreach(_i RANGE ${_n})
+    string(JSON _p MEMBER "${_states}" ${_i})
+    string(JSON _enabled GET "${_states}" ${_p} enabled)
+    string(JSON _secret GET "${_states}" ${_p} secret)
+    if(NOT _enabled AND NOT _secret)
+      list(APPEND _disabled ${_p})
+    endif()
+  endforeach()
+  set(_expected ${_expected_${_cname}})
+  list(SORT _expected)
+  list(SORT _disabled)
+  if(NOT "${_disabled}" STREQUAL "${_expected}")
+    message("FAIL text_states_${_cname}: disabled: ${_disabled}; expected: ${_expected}")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   text_states_${_cname}: disabled: ${_disabled}")
+  endif()
+endforeach()
 
 # TextOFX 7, Style Bold with the default Weight: bold, i.e. more ink than the default style on the
 # same canvas; the Weight param used to override it, so Bold rendered as Normal (#247, PR #253).

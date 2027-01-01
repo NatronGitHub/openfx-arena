@@ -38,6 +38,7 @@
 #include <vector>
 #include <mutex>
 #include <new> // std::bad_alloc
+#include <optional>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -88,10 +89,12 @@
 #define kParamText "text"
 #define kParamTextLabel "Text"
 #define kParamTextHint "The text that will be drawn."
+#define kParamTextHintV7 "The text that will be drawn. Not used if the Text File can be read and is not empty."
 
 #define kParamFontSize "size"
 #define kParamFontSizeLabel "Font size"
 #define kParamFontSizeHint "The font size, in points at 96 dpi (an em of 4/3 of it, in pixels). Should not be used for animation, see the scale param."
+#define kParamFontSizeHintV7 kParamFontSizeHint " Only used if Size unit is Pixels."
 #define kParamFontSizeDefault 64
 #define kParamFontSizeMin 1.
 #define kParamFontSizeMax 10000.
@@ -161,31 +164,40 @@ enum SizeUnitEnum
 #define kParamJustify "justify"
 #define kParamJustifyLabel "Justify"
 #define kParamJustifyHint "Text justify."
+#define kParamJustifyHintV7 "Stretch the lines that are wrapped to the width of the canvas. Only used if Auto size and Transform (in the Transform tab or group) are unchecked and Wrap is not None."
 #define kParamJustifyDefault false
 
 #define kParamWrap "wrap"
 #define kParamWrapLabel "Wrap"
 #define kParamWrapHint "Word wrap. Disabled if auto size and/or Transform is enabled."
+#define kParamWrapHintV7 "Wrap the lines that are longer than the width of the canvas. Only used if Auto size and Transform (in the Transform tab or group) are unchecked."
 #define kParamWrapDefault 0
 
 #define kParamAlign "align"
 #define kParamAlignLabel "Horizontal align"
 #define kParamAlignHint "Horizontal text align. Transform and auto size must be disabled and word wrap must be enabled (any option except none) to get anything else than left align."
+#define kParamAlignHintV7 "Horizontal alignment of the lines: in the width of the canvas if Wrap is not None, else with each other (a single line then stays at the left). Only used if Transform (in the Transform tab or group) is unchecked, and not on an arc."
 #define kParamAlignDefault 0
 
 #define kParamVAlign "valign"
 #define kParamVAlignLabel "Vertical align"
 #define kParamVAlignHint "Vertical text align. Disabled if Transform and/or auto size is enabled."
+#define kParamVAlignHintV7 "Vertical alignment of the text in the canvas. Only used if Auto size and Transform (in the Transform tab or group) are unchecked."
 #define kParamVAlignDefault 0
+
+// (also in the plug-in's description)
+#define kMarkupExample "<b>bold</b>, <i>italic</i> and <span foreground=\"red\" size=\"larger\">larger and red</span>"
 
 #define kParamMarkup "markup"
 #define kParamMarkupLabel "Markup"
 #define kParamMarkupHint "Pango Text Attribute Markup Language, https://docs.gtk.org/Pango/pango_markup.html . Colors don't work if Circle/Arc effect is used."
+#define kParamMarkupHintV7 "If checked, the text is in Pango's markup language: tags set the style of a part of it, e.g. " kMarkupExample ". Write &amp; for an ampersand and &lt; for a less-than sign. Invalid markup (e.g. a tag that isn't closed) is drawn as plain text, tags included. The colors of the markup are only drawn without a stroke, a circle or an arc. All the tags: https://docs.gtk.org/Pango/pango_markup.html"
 #define kParamMarkupDefault false
 
 #define kParamAutoSize "autoSize"
 #define kParamAutoSizeLabel "Auto size"
 #define kParamAutoSizeHint "Set canvas sized based on text. This will disable word wrap, custom canvas size and circle effect. Transform functions should also not be used in combination with this feature."
+#define kParamAutoSizeHintV7 "Fit the canvas to the text and its stroke. The Canvas size, the position and the transform (Center, Rotate, Scale, Skew), Wrap, Justify, Vertical align, the scroll, the circle and the arc are then not used."
 #define kParamAutoSizeDefault false
 
 #define kParamStretch "stretch"
@@ -211,29 +223,38 @@ enum SizeUnitEnum
 #define kParamStrokeColor "strokeColor"
 #define kParamStrokeColorLabel "Stroke color"
 #define kParamStrokeColorHint "The fill color of the stroke to render."
+#define kParamStrokeColorHintV7 "The color of the stroke. Only used with a stroke (Stroke size not 0, no circle or arc)."
 
 #define kParamStrokeWidth "strokeSize"
 #define kParamStrokeWidthLabel "Stroke size"
 #define kParamStrokeWidthHint "Stroke size."
+#define kParamStrokeWidthHintV7 "Width of the stroke, in pixels (0: no stroke). It is centered on the outline of the text, which covers its inner half. Text on a circle or an arc has no stroke."
 #define kParamStrokeWidthDefault 0.0
 
 #define kParamStrokeDash "strokeDash"
 #define kParamStrokeDashLabel "Stroke dash length"
+#define kParamStrokeDashLabelV7 "Stroke dash count"
 #define kParamStrokeDashHint "The length of the dashes."
+#define kParamStrokeDashHintV7 "How many values of the Stroke dash pattern are used. 0: a solid line. 1: dashes and gaps, both of the first length. 2: the first value is the length of the dashes, and the second the length of the gaps (a gap of 0, as in the default pattern, leaves the line solid). 3: the three values repeat, alternately on and off, so dashes and gaps swap at each repeat. Only used with a stroke (Stroke size not 0, no circle or arc)."
 #define kParamStrokeDashDefault 0
 
 #define kParamStrokeDashPattern "strokeDashPattern"
 #define kParamStrokeDashPatternLabel "Stroke dash pattern"
 #define kParamStrokeDashPatternHint "An array specifying alternate lengths of on and off stroke portions."
+#define kParamStrokeDashPatternHintV7 "Lengths of the dashes and of the gaps between them, in pixels. The Stroke dash count says how many of the three values are used, and how. Only used with a stroke (Stroke size not 0, no circle or arc) and a Stroke dash count that is not 0."
 
 #define kParamFontAA "antialiasing"
 #define kParamFontAALabel "Antialiasing"
 #define kParamFontAAHint "This specifies the type of antialiasing to do when rendering text."
+#define kParamFontAAHintV7 "The type of antialiasing of the text. Subpixel is the same as Gray for text with a stroke, or on a circle or an arc, which is drawn as outlines."
 #define kParamFontAADefault 0
+#define kParamFontAANone 1 // the "None" option
+#define kParamFontAASubpixel 3 // the "Subpixel" option
 
 #define kParamSubpixel "subpixel"
 #define kParamSubpixelLabel "Subpixel"
 #define kParamSubpixelHint "The subpixel order specifies the order of color elements within each pixel on the display device when rendering with an antialiasing mode of Subpixel."
+#define kParamSubpixelHintV7 "The order of the color elements within each pixel of the display device. Only used if Antialiasing is Subpixel, and not for text with a stroke, or on a circle or an arc."
 #define kParamSubpixelDefault 0
 
 #define kParamHintStyle "hintStyle"
@@ -249,6 +270,7 @@ enum SizeUnitEnum
 #define kParamLetterSpace "letterSpace"
 #define kParamLetterSpaceLabel "Letter spacing"
 #define kParamLetterSpaceHint "Spacing between letters. Disabled if markup is used."
+#define kParamLetterSpaceHintV7 "Spacing between letters, in pixels (may be negative). Not used if Markup is checked."
 #define kParamLetterSpaceDefault 0
 
 #define kParamLineSpace "lineSpace"
@@ -259,11 +281,13 @@ enum SizeUnitEnum
 #define kParamCircleRadius "circleRadius"
 #define kParamCircleRadiusLabel "Circle radius"
 #define kParamCircleRadiusHint "Circle radius. Effect only works if auto size is disabled."
+#define kParamCircleRadiusHintV7 "Radius of the circle that the text is repeated around, in pixels (0: no circle). Not used if Auto size is checked."
 #define kParamCircleRadiusDefault 0
 
 #define kParamCircleWords "circleWords"
 #define kParamCircleWordsLabel "Circle Words"
 #define kParamCircleWordsHint "X times text in circle."
+#define kParamCircleWordsHintV7 "The number of times that the text is repeated around the circle. Only used with a circle (Circle radius not 0, Auto size unchecked)."
 #define kParamCircleWordsDefault 10
 
 #define kParamCanvas "canvas"
@@ -275,34 +299,44 @@ enum SizeUnitEnum
 #define kParamArcRadius "arcRadius"
 #define kParamArcRadiusLabel "Arc Radius"
 #define kParamArcRadiusHint "Arc path radius (size of the path). The Arc effect is an experimental feature. Effect only works if auto size is disabled."
+#define kParamArcRadiusHintV7 "Radius of the arc that the text follows, in pixels. Only used with an arc (Arc Angle not 0, no circle, Auto size unchecked). The arc is an experimental feature."
 #define kParamArcRadiusDefault 100.0
 
 #define kParamArcAngle "arcAngle"
 #define kParamArcAngleLabel "Arc Angle"
 #define kParamArcAngleHint "Arc Angle, set to 360 for a full circle. The Arc effect is an experimental feature. Effect only works if auto size is disabled."
+#define kParamArcAngleHintV7 "Angle of the arc that the first line of the text follows, in degrees (0: no arc, 360: a full circle). The arc starts at the right and goes clockwise; Rotate turns it. Not used if Auto size is checked or if the Circle radius is not 0. The arc is an experimental feature."
 #define kParamArcAngleDefault 0
 
 #define kParamPositionMove "transform"
 #define kParamPositionMoveLabel "Transform"
 #define kParamPositionMoveHint "Use transform overlay for text position."
+#define kParamPositionMoveHintV7 "If checked, the text is placed at the Center, which the overlay moves. If unchecked, it is placed in the canvas, with Wrap, Horizontal align, Vertical align and the scroll; Rotate, Scale and Skew still apply, about the Center."
 #define kParamPositionMoveDefault true
 
 #define kParamTextFile "file"
 #define kParamTextFileLabel "Text File"
 #define kParamTextFileHint "Use text from filename."
+#define kParamTextFileHintV7 "Draw the text of this file instead of the Text, which is still used if the file is empty or cannot be read."
 
 #define kParamSubtitleFile "subtitle"
 #define kParamSubtitleFileLabel "Subtitle File"
 #define kParamSubtitleFileHint "Load and animate a subtitle file (SRT)."
+#define kParamSubtitleFileHintV7 "Load a subtitle file (SRT): its subtitles replace the Text, as keyframes. Not used if the Text File can be read and is not empty."
 
 #define kParamFPS "fps"
 #define kParamFPSLabel "Frame Rate"
 #define kParamFPSHint "The frame rate of the project, for use with subtitles."
+#define kParamFPSHintV7 "The frame rate that converts the times of the subtitles to frames when the Subtitle File is loaded: set it before choosing the file. Not used if the Text File can be read and is not empty."
 #define kParamFPSDefault 24.0
+
+// v7, whose transform has no Translate (SupportExt's hint is "Center of rotation and scale.")
+#define kParamTransformCenterHintV7 "Where the text is placed if Transform is checked, and the center of rotation and scale."
 
 #define kParamCenterInteract "centerInteract"
 #define kParamCenterInteractLabel "Center Interact"
 #define kParamCenterInteractHint "Center the text in the interact."
+#define kParamCenterInteractHintV7 "If checked, the middle of the text is at the Center, else its top-left corner. Only used if Transform is checked and Auto size is unchecked, and not on a circle or an arc."
 #define kParamCenterInteractDefault false
 
 #define kParamFontOverride "custom"
@@ -312,16 +346,39 @@ enum SizeUnitEnum
 #define kParamScrollX "scrollX"
 #define kParamScrollXLabel "Scroll X"
 #define kParamScrollXHint "Scroll canvas X. Only works if Transform, AutoSize, Circle and Arc is disabled/not used."
+#define kParamScrollXHintV7 "Moves the text horizontally from its place in the canvas, in pixels: to the right if positive, to the left if negative. Animate it to make a crawling title. Only used if Auto size and Transform (in the Transform tab or group) are unchecked, and not on a circle or an arc."
 #define kParamScrollXDefault 0
 
 #define kParamScrollY "scrollY"
 #define kParamScrollYLabel "Scroll Y"
 #define kParamScrollYHint "Scroll canvas Y. Only works if Transform, AutoSize, Circle and Arc is disabled/not used."
+#define kParamScrollYHintV7 "Moves the text vertically from its place in the canvas, in pixels: down if positive, up if negative. Animate it to make a rolling title (end credits roll up: from positive to negative values). Only used if Auto size and Transform (in the Transform tab or group) are unchecked, and not on a circle or an arc."
 #define kParamScrollYDefault 0
 
 #define kParamGeneratorRange "frameRange"
 #define kParamGeneratorRangeLabel "Frame Range"
 #define kParamGeneratorRangeHint "Time domain."
+
+// v7: the Font page, or group on the hosts that don't show several pages, and the groups
+#define kPageFont "fontPage"
+#define kGroupFont "fontGroup"
+#define kPageFontLabel "Font"
+#define kPageFontHint "The font, its size and how it is drawn."
+
+#define kGroupAlignment "alignmentGroup"
+#define kGroupAlignmentLabel "Alignment"
+#define kGroupAlignmentHint "Wrapping, alignment and scroll of the text in the canvas. To use them, uncheck Transform (in the Transform tab or group)."
+
+#define kGroupLayout "layoutGroup"
+#define kGroupLayoutLabel "Layout"
+#define kGroupLayoutHint "Text on a circle or an arc."
+
+#define kGroupStroke "strokeGroup"
+#define kGroupStrokeLabel "Stroke"
+#define kGroupStrokeHint "The outline of the text."
+
+// added to the hints of the transform and of its page or group (ofxsTransformDefinePage()), which don't know of Auto size
+#define kTransformHintAutoSize " Not used if Auto size is checked."
 
 using namespace OFX;
 static bool gHostIsNatron = false;
@@ -587,6 +644,10 @@ private:
     OFX::BooleanParam *_scaleUniform;
     OFX::ChoiceParam *_skewOrder; // used from v7
     OFX::BooleanParam *_centerInteract;
+    OFX::PushButtonParam *_resetCenter;
+    OFX::BooleanParam *_interactive;
+    OFX::BooleanParam *_showInteract; // v7, only with the group of the transform (not in Natron)
+    std::optional<OFX::TransformGroupFolds> _transformGroupFolds; // v7
     OFX::ChoiceParam *_fontName;
     OFX::StringParam *_fontOverride;
     // After construction, _fcConfig is replaced (never modified) under _fcConfigMutex,
@@ -660,6 +721,9 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
 , _scaleUniform(NULL)
 , _skewOrder(NULL)
 , _centerInteract(NULL)
+, _resetCenter(NULL)
+, _interactive(NULL)
+, _showInteract(NULL)
 , _fontName(NULL)
 , _fontOverride(NULL)
 , _fcConfig(NULL)
@@ -683,6 +747,10 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
         _lineSpace = fetchDoubleParam(kParamLineSpace);
         _fontVariations = fetchStringParam(kParamFontVariations);
         _fontAxes = fetchStringParam(kParamFontAxes);
+        _transformGroupFolds.emplace(*this);
+        if ( paramExists(kParamTransformGroup) ) {
+            _showInteract = fetchBooleanParam(kParamTransformInteractOpen);
+        }
     }
     _fontName = fetchChoiceParam(kParamFontName);
     _textColor = fetchRGBAParam(kParamTextColor);
@@ -721,6 +789,8 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
     _scaleUniform = fetchBooleanParam(kParamTransformScaleUniformOld);
     _skewOrder = fetchChoiceParam(kParamTransformSkewOrderOld);
     _centerInteract = fetchBooleanParam(kParamCenterInteract);
+    _resetCenter = fetchPushButtonParam(kParamTransformResetCenterOld);
+    _interactive = fetchBooleanParam(kParamTransformInteractiveOld);
     _fontOverride = fetchStringParam(kParamFontOverride);
     _scrollX = fetchDoubleParam(kParamScrollX);
     _scrollY = fetchDoubleParam(kParamScrollY);
@@ -737,7 +807,7 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
            && strokeWidth_ && strokeDash_ && strokeDashPattern_ && fontAA_ && subpixel_ && _hintStyle
            && _hintMetrics && _circleRadius && _circleWords && _letterSpace && _canvas
            && _arcRadius && _arcAngle && _rotate && _scale && _position && _move && _txt
-           && _skewX && _skewY && _scaleUniform && _skewOrder && _centerInteract && _fontOverride && _scrollX && _scrollY
+           && _skewX && _skewY && _scaleUniform && _skewOrder && _centerInteract && _resetCenter && _interactive && _fontOverride && _scrollX && _scrollY
            && _srt && _fps);
 
     _fcConfig = FcInitLoadConfigAndFonts();
@@ -1047,11 +1117,72 @@ void TextFXPlugin::updatePositionIncrement(bool relative)
     }
 }
 
+// v7: enables the params that the render uses, and disables the others: the conditions are those of
+// render(), makeLayout() and getRegionOfDefinition().
 void TextFXPlugin::updateParamsState()
 {
     const bool pixels = (sizeUnitFromValue( _sizeUnitState->getValue() ) == eSizeUnitPixels);
     _fontSize->setEnabled(pixels);
     _fontSizeRelative->setEnabled(!pixels);
+
+    const bool autoSize = auto_->getValue();
+    const bool canvas = !autoSize;
+    const bool inCanvas = canvas && !_move->getValue(); // placed in the canvas, not at the Center
+    // What an animated param controls stays enabled: it may be used at another time. So more than
+    // one of circle, arc and straight (the text is drawn so at some time) can be true.
+    const bool circleAnimated = getNumKeys(_circleRadius) > 0;
+    const bool circle = canvas && ( circleAnimated || (_circleRadius->getValue() > 0.) );
+    const bool noCircle = !circle || circleAnimated;
+    const bool arcAnimated = getNumKeys(_arcAngle) > 0;
+    const bool arc = canvas && noCircle && ( arcAnimated || (_arcAngle->getValue() > 0.) );
+    const bool straight = noCircle && (!arc || arcAnimated);
+    const bool strokeAnimated = getNumKeys(strokeWidth_) > 0;
+    const bool stroke = straight && ( strokeAnimated || (strokeWidth_->getValue() > 0.) );
+    const bool dash = stroke && ( (getNumKeys(strokeDash_) > 0) || (strokeDash_->getValue() > 0) );
+
+    _canvas->setEnabled(canvas);
+    _rotate->setEnabled(canvas);
+    _scale->setEnabled(canvas);
+    _scaleUniform->setEnabled(canvas);
+    _skewX->setEnabled(canvas);
+    _skewY->setEnabled(canvas);
+    _skewOrder->setEnabled(canvas);
+    _position->setEnabled(canvas);
+    _resetCenter->setEnabled(canvas);
+    _interactive->setEnabled(canvas);
+    if (_showInteract) {
+        _showInteract->setEnabled(canvas);
+    }
+    _positionRelative->setEnabled(canvas);
+    _centerInteract->setEnabled(canvas && !inCanvas && straight);
+
+    _wrap->setEnabled(inCanvas);
+    _justify->setEnabled(inCanvas && (_wrap->getValue() != kParamWrapDefault));
+    // also with Auto size: Pango aligns the lines with each other
+    _align->setEnabled(!_move->getValue() && (circle || straight));
+    _valign->setEnabled(inCanvas);
+    _scrollX->setEnabled(inCanvas && straight);
+    _scrollY->setEnabled(inCanvas && straight);
+
+    _circleRadius->setEnabled(canvas);
+    _circleWords->setEnabled(circle);
+    _arcAngle->setEnabled(canvas && noCircle);
+    _arcRadius->setEnabled(arc);
+
+    strokeWidth_->setEnabled(straight);
+    strokeColor_->setEnabled(stroke);
+    strokeDash_->setEnabled(stroke);
+    strokeDashPattern_->setEnabled(dash);
+
+    _letterSpace->setEnabled( !_markup->getValue() );
+    // not for the text drawn as outlines
+    subpixel_->setEnabled( (fontAA_->getValue() == kParamFontAASubpixel) && straight && (!stroke || strokeAnimated) );
+
+    // the Text File replaces the Text (which the subtitles set) if it can be read and isn't empty
+    const bool text = RichText::readTextFile( _txt->getValue() ).empty();
+    _text->setEnabled(text);
+    _srt->setEnabled(text);
+    _fps->setEnabled(text); // also before a Subtitle File is set: it is used when the file is loaded
 }
 
 // try to parse subtitle
@@ -1509,6 +1640,7 @@ TextFXPlugin::makeLayout(cairo_t* cr, PangoFontMap* fontmap, double time, bool a
         pango_cairo_context_set_font_options(pango_layout_get_context(layout), options); // copies options
     }
 
+    const bool markupChecked = *markup;
     if (*markup) {
         if ( pango_parse_markup(text.c_str(), -1, 0, NULL, NULL, NULL, NULL) ) {
             pango_layout_set_markup(layout, text.c_str(), -1);
@@ -1552,7 +1684,8 @@ TextFXPlugin::makeLayout(cairo_t* cr, PangoFontMap* fontmap, double time, bool a
 
     if ( (use != eLayoutV6Render) && !*markup ) {
         const std::unique_ptr<PangoAttrList, PangoAttrListDeleter> alist( pango_attr_list_new() );
-        if (letterSpace != 0) {
+        // v7: none with Markup checked, even if the markup is invalid and drawn as plain text
+        if ( (letterSpace != 0) && !(_v7 && markupChecked) ) {
             pango_attr_list_insert(alist.get(), pango_attr_letter_spacing_new(std::floor((letterSpace*PANGO_SCALE) * renderScale.x + 0.5)));
         }
         pango_layout_set_attributes( layout, alist.get() ); // takes its own reference
@@ -1647,6 +1780,12 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
     _centerInteract->getValueAtTime(args.time, centerInteract);
     _scrollX->getValueAtTime(args.time, scrollX);
     _scrollY->getValueAtTime(args.time, scrollY);
+    if (_v7 && autoSize) {
+        // the canvas is fitted to the straight text: no circle and no arc (v6 draws nothing with a
+        // circle, and the arc in that canvas)
+        circleRadius = 0.;
+        arcAngle = 0.;
+    }
 
     double xtext, ytext; // the Center in pixels from the RoD origin, at the render scale
     if (_v7) {
@@ -1714,6 +1853,12 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
     cairo_rectangle(cr, 0, 0, drawWidth, height);
     cairo_set_source_rgba(cr, bg_r, bg_g, bg_b, bg_a);
     cairo_fill(cr);
+
+    if ( _v7 && (fontAA_->getValueAtTime(args.time) == kParamFontAANone) ) {
+        // for the text drawn as outlines (stroke, circle, arc), which doesn't use the font options of
+        // the layout; cairo's default is gray
+        cairo_set_antialias(cr, CAIRO_ANTIALIAS_NONE);
+    }
 
     // A zero scale flattens the text to a line or a point, which covers no pixel: draw nothing
     // over the background. cairo can't use the singular matrix (its context then fails: the
@@ -2041,8 +2186,10 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
                 if (strokeDashZ<0) {
                     strokeDashZ=0;
                 }
-                double dash[] = {strokeDashX, strokeDashY, strokeDashZ};
-                // only 3 dash lengths exist; strokeDash ranges up to 100,
+                // v7: in pixels at scale 1, as the stroke width (v6 draws the same dashes at any scale)
+                const double dashScale = _v7 ? args.renderScale.x : 1.;
+                double dash[] = {strokeDashX * dashScale, strokeDashY * dashScale, strokeDashZ * dashScale};
+                // only 3 dash lengths exist; v6's strokeDash ranges up to 100,
                 // and larger values made cairo read past the end of dash[]
                 cairo_set_dash(cr, dash, std::min(strokeDash, 3), 0);
             }
@@ -2228,6 +2375,13 @@ void TextFXPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std:
         return;
     }
 
+    if ( _v7 && ( _transformGroupFolds->changedParam(args, paramName) || (getParamType(paramName) == ePageParam) ||
+                  (getParamType(paramName) == eGroupParam) || (paramName == kParamTransformInteractOpen) ) ) {
+        // A tab or a group that opens or closes, or the handles shown or hidden, renders nothing: keep the
+        // message of the last render
+        return;
+    }
+
     if (paramName == kParamTransformResetCenterOld) {
         resetCenter(args.time);
     } else if (paramName == kParamFontName) {
@@ -2286,7 +2440,6 @@ void TextFXPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std:
             // even if the size could not be converted (e.g. animated).
             _sizeUnitState->setValue(sizeUnit);
         }
-        updateParamsState();
     } else if (paramName == kParamPositionRelative) {
         const bool relative = _positionRelative->getValueAtTime(args.time);
         if ( relative != _positionRelativeState->getValue() ) {
@@ -2300,13 +2453,23 @@ void TextFXPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std:
         updatePositionIncrement( _positionRelativeState->getValue() );
     } else if ( (paramName == kParamSizeUnitState) || (paramName == kParamPositionRelativeState) ) {
         // e.g. a preset load
-        updateParamsState();
         updatePositionIncrement( _positionRelativeState->getValue() );
     }
     if ( _fontAxes && ( (paramName == kParamFont) || (paramName == kParamFontName) || (paramName == kParamFontOverride) ||
                         (paramName == kParamStyle) || (paramName == kParamWeight) || (paramName == kParamStretch) ||
                         (paramName == kParamFontVariations) ) ) {
         updateFontAxes(args.time);
+    }
+    if ( _v7 && (args.reason != OFX::eChangeTime) ) {
+        // the params that updateParamsState() reads
+        for (const char* name : { kParamSizeUnit, kParamSizeUnitState, kParamAutoSize, kParamPositionMove, kParamCircleRadius,
+                                  kParamArcAngle, kParamStrokeWidth, kParamStrokeDash, kParamWrap, kParamMarkup, kParamFontAA,
+                                  kParamTextFile }) {
+            if (paramName == name) {
+                updateParamsState();
+                break;
+            }
+        }
     }
 
     clearPersistentMessage();
@@ -2320,6 +2483,7 @@ bool TextFXPlugin::getRegionOfDefinition(const OFX::RegionOfDefinitionArguments 
     }
 
     int width,height;
+    int below = 0; // of height, what is under y = 0
     bool autoSize = false;
 
     _canvas->getValueAtTime(args.time, width, height);
@@ -2336,18 +2500,36 @@ bool TextFXPlugin::getRegionOfDefinition(const OFX::RegionOfDefinitionArguments 
         const std::unique_ptr<cairo_surface_t, CairoSurfaceDeleter> surface( cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1) );
         const std::unique_ptr<cairo_t, CairoDeleter> cr( cairo_create( surface.get() ) );
 
-        // at render scale 1. v7: the layout that render() draws
         const OfxPointD renderScaleOne = {1., 1.};
         bool markup = false;
-        const std::unique_ptr<PangoLayout, PangoLayoutDeleter> layout = makeLayout(cr.get(), fontmap.get(), args.time, true, renderScaleOne, _v7 ? eLayoutV7 : eLayoutV6RoD, &markup);
-
         if (_v7) {
-            // the ink and logical rectangles: italic or overhanging glyphs go beyond the latter
-            PangoRectangle ink, logical;
-            pango_layout_get_pixel_extents(layout.get(), &ink, &logical);
-            width = (std::max)(ink.x + ink.width, logical.x + logical.width) - (std::min)(ink.x, logical.x);
-            height = (std::max)(ink.y + ink.height, logical.y + logical.height) - (std::min)(ink.y, logical.y);
+            // the size of the layout that render() draws at a render scale, in canonical units
+            auto measure = [&](const OfxPointD& renderScale, int* w, int* h) {
+                const std::unique_ptr<PangoLayout, PangoLayoutDeleter> layout = makeLayout(cr.get(), fontmap.get(), args.time, true, renderScale, eLayoutV7, &markup);
+                if ( !_move->getValueAtTime(args.time) ) {
+                    // as in render(): the alignment moves the ink of the shorter lines
+                    RichText::setLayoutAlign( layout.get(), _align->getValueAtTime(args.time) );
+                }
+                // the ink and logical rectangles: italic or overhanging glyphs go beyond the latter
+                PangoRectangle ink, logical;
+                pango_layout_get_pixel_extents(layout.get(), &ink, &logical);
+                *w = (int)std::ceil( ( (std::max)(ink.x + ink.width, logical.x + logical.width) - (std::min)(ink.x, logical.x) ) / renderScale.x );
+                *h = (int)std::ceil( ( (std::max)(ink.y + ink.height, logical.y + logical.height) - (std::min)(ink.y, logical.y) ) / renderScale.y );
+            };
+            measure(renderScaleOne, &width, &height);
+            if ( (args.renderScale.x != 1.) || (args.renderScale.y != 1.) ) {
+                // the font size and the hinted glyphs are rounded at the render scale, so the text may
+                // be larger there than at scale 1. The extra height goes below: the text is drawn from
+                // the top, which stays at the same place at every scale
+                int w, h;
+                measure(args.renderScale, &w, &h);
+                width = (std::max)(width, w);
+                below = (std::max)(0, h - height);
+                height += below;
+            }
         } else {
+            // at render scale 1
+            const std::unique_ptr<PangoLayout, PangoLayoutDeleter> layout = makeLayout(cr.get(), fontmap.get(), args.time, true, renderScaleOne, eLayoutV6RoD, &markup);
             pango_layout_get_pixel_size(layout.get(), &width, &height);
         }
 
@@ -2366,11 +2548,12 @@ bool TextFXPlugin::getRegionOfDefinition(const OFX::RegionOfDefinitionArguments 
     }
 
     if (width>0 && height>0) {
-        rod.x1 = rod.y1 = 0;
+        rod.x1 = 0;
+        rod.y1 = -below;
         // The RoD is in canonical coordinates. v7: the canvas is in pixels, so apply the PAR
         // (v6 did not), and the text is measured in canonical units, as render() draws it.
         rod.x2 = (_v7 && !autoSize) ? pixelWidthToCanonical(width, getPAR()) : width;
-        rod.y2 = height;
+        rod.y2 = height - below;
     }
     else {
         return false;
@@ -2427,7 +2610,7 @@ public:
         , _rotate(NULL)
         , _skewX(NULL)
         , _skewY(NULL)
-        , _interactOpen(NULL)
+        , _autoSize(NULL)
         , _relativeDrag(false)
     {
         assert(_plugin);
@@ -2436,14 +2619,29 @@ public:
         _rotate = effect->fetchDoubleParam(kParamTransformRotateOld);
         _skewX = effect->fetchDoubleParam(kParamTransformSkewXOld);
         _skewY = effect->fetchDoubleParam(kParamTransformSkewYOld);
-        _interactOpen = effect->fetchBooleanParam(kParamTransformInteractOpen);
-        assert(_center && _scale && _rotate && _skewX && _skewY && _interactOpen);
+        _autoSize = effect->fetchBooleanParam(kParamAutoSize);
+        assert(_center && _scale && _rotate && _skewX && _skewY && _autoSize);
+        interact->addParamToSlaveTo(_autoSize); // it hides the handles
         _dragFrame.x1 = _dragFrame.y1 = _dragFrame.x2 = _dragFrame.y2 = 0.;
         _dragShift.x = _dragShift.y = 0.;
         _dragCenter.x = _dragCenter.y = 0.;
     }
 
 protected:
+    // The render uses nothing that the handles set if Auto size is checked. If it isn't, the Center is
+    // always used: where the text is, or, if Transform is unchecked, the pivot of Rotate, Scale and Skew.
+    virtual bool isShown(double time) const OVERRIDE
+    {
+        return TransformInteractHelperOldParams::isShown(time) && !_autoSize->getValueAtTime(time);
+    }
+
+    // the overlay is hidden, or the focus is lost
+    virtual void abandonDrag() OVERRIDE
+    {
+        _relativeDrag = false;
+        TransformInteractHelperOldParams::abandonDrag();
+    }
+
     // The helper's draw() calls this with its OverlayDraw d once d.canDraw() is true. The shift
     // must go through that d, not OpenGL: a V2 draw must use the DrawSuite only, and the
     // DrawSuite backend emulates the modelview matrix inside d. This draws nothing itself,
@@ -2528,8 +2726,8 @@ public:
 
     virtual bool penUp(const OFX::PenArgs &args) OVERRIDE
     {
-        if (!_relativeDrag) {
-            return TransformInteractHelperOldParams::penUp(args);
+        if ( !_relativeDrag || !isShown(args.time) ) {
+            return TransformInteractHelperOldParams::penUp(args); // abandons the drag if hidden
         }
         // Leave the drag state when this function exits, even if a setValue below throws
         // (OFX::Exception::Suite) before the helper's penUp resets it: otherwise the next hover
@@ -2544,10 +2742,7 @@ public:
         // back here: give it the unshifted args, with the relative drag ended, so that penMotion
         // shifts them once, as a hover, by the shift of the Center after the drag.
         bool ret;
-        // If the overlay was hidden during the drag, write nothing: the helper's penUp (below,
-        // in the else branch) then abandons the drag, as it does without a relative position.
-        if ( (_mouseState != eReleased) && !_interactiveDrag && _dragMoved &&
-             _interactOpen->getValueAtTime(args.time) ) {
+        if ( (_mouseState != eReleased) && !_interactiveDrag && _dragMoved ) {
             // Set the params as the helper would, but with the Center converted. A click, or a
             // motion that leaves the values those at penDown (a sub-pixel or pressure-only
             // motion), sets nothing (no keyframe, no undo step), as in the helper's penUp. The
@@ -2579,13 +2774,6 @@ public:
         }
 
         return ret;
-    }
-
-    virtual void loseFocus(const OFX::FocusArgs &args) OVERRIDE
-    {
-        // the helper releases the mouse
-        _relativeDrag = false;
-        TransformInteractHelperOldParams::loseFocus(args);
     }
 
 private:
@@ -2652,7 +2840,7 @@ private:
     OFX::DoubleParam* _rotate;
     OFX::DoubleParam* _skewX;
     OFX::DoubleParam* _skewY;
-    OFX::BooleanParam* _interactOpen; // the helper's is private
+    OFX::BooleanParam* _autoSize;
     bool _relativeDrag; // a drag started in relative mode is in progress
     OfxRectD _dragFrame;
     OfxPointD _dragShift;
@@ -2681,7 +2869,20 @@ TextFXPluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &desc)
     // basic labels
     desc.setLabel(kPluginName);
     desc.setPluginGrouping(kPluginGrouping);
-    desc.setPluginDescription("Advanced text generator node using Pango and Cairo.");
+    if (majorVersion >= 7) {
+        // Markdown: in a plain description, Natron's help panel would apply the tags of the example
+        desc.setPluginDescription("Advanced text generator node using Pango and Cairo.\n\n"
+                                  "To move, rotate or scale the text in the Viewer, open the Transform tab (or group).\n\n"
+                                  "If Markup is checked, tags set the style of a part of the text, e.g. `" kMarkupExample "` "
+                                  "(Pango's markup language, https://docs.gtk.org/Pango/pango_markup.html). "
+                                  "Write `&amp;` for an ampersand and `&lt;` for a less-than sign. "
+                                  "Invalid markup is drawn as plain text.");
+#ifdef OFX_EXTENSIONS_NATRON
+        desc.setDescriptionIsMarkdown(true);
+#endif
+    } else {
+        desc.setPluginDescription("Advanced text generator node using Pango and Cairo.");
+    }
 
     // add the supported contexts
     desc.addSupportedContext(eContextGeneral);
@@ -2716,60 +2917,66 @@ TextFXPluginFactory<majorVersion>::describe(OFX::ImageEffectDescriptor &desc)
     }
 }
 
-/** @brief The describe in context function, passed a plugin descriptor and a context */
+// The parameters, in functions: version 6 has them in the order of 6.14 on its one page, version 7 in
+// pages and groups (see describeInContext()). group may be NULL.
+
+// Transform
 template<unsigned int majorVersion>
-void
-TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor &desc, ContextEnum context)
+static void
+describeMove(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupParamDescriptor *group)
 {
-    // natron?
-    gHostIsNatron = (OFX::getImageEffectHostDescription()->isNatron);
-
-    // there has to be an input clip, even for generators
-    ClipDescriptor* srcClip = desc.defineClip(kOfxImageEffectSimpleSourceClipName);
-    // unused, but a clip must support at least one component (kOfxImageEffectPropSupportedComponents)
-    srcClip->addSupportedComponent(ePixelComponentRGBA);
-    srcClip->addSupportedComponent(ePixelComponentRGB);
-    srcClip->addSupportedComponent(ePixelComponentAlpha);
-    srcClip->setOptional(true);
-
-    // create the mandated output clip
-    ClipDescriptor *dstClip = desc.defineClip(kOfxImageEffectOutputClipName);
-    dstClip->addSupportedComponent(ePixelComponentRGBA);
-    dstClip->setSupportsTiles(kSupportsTiles);
-
-    // make some pages
-    PageParamDescriptor *page = desc.definePageParam("Controls");
-    ofxsTransformDescribeParams(desc, page, NULL, /*isOpen=*/ true, /*oldParams=*/ true, /*hasAmount=*/ true, /*noTranslate=*/ true);
     {
         BooleanParamDescriptor *param = desc.defineBooleanParam(kParamPositionMove);
         param->setLabel(kParamPositionMoveLabel);
-        param->setHint(kParamPositionMoveHint);
+        param->setHint(majorVersion >= 7 ? kParamPositionMoveHintV7 : kParamPositionMoveHint);
         param->setDefault(kParamPositionMoveDefault);
         param->setAnimates(false);
         param->setLayoutHint(eLayoutHintNoNewLine, 1);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
     }
+}
+
+// Auto size
+template<unsigned int majorVersion>
+static void
+describeAutoSize(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
+{
     {
         BooleanParamDescriptor *param = desc.defineBooleanParam(kParamAutoSize);
         param->setLabel(kParamAutoSizeLabel);
-        param->setHint(kParamAutoSizeHint);
+        param->setHint(majorVersion >= 7 ? kParamAutoSizeHintV7 : kParamAutoSizeHint);
         param->setAnimates(false);
         param->setDefault(kParamAutoSizeDefault);
-        param->setLayoutHint(eLayoutHintNoNewLine, 1);
+        if (majorVersion < 7) {
+            param->setLayoutHint(eLayoutHintNoNewLine, 1);
+        }
         if (page) {
             page->addChild(*param);
         }
     }
+}
+
+// how the text is placed on the Center, and the (secret) state
+template<unsigned int majorVersion>
+static void
+describePosition(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupParamDescriptor *group)
+{
     {
         BooleanParamDescriptor *param = desc.defineBooleanParam(kParamCenterInteract);
         param->setLabel(kParamCenterInteractLabel);
-        param->setHint(kParamCenterInteractHint);
+        param->setHint(majorVersion >= 7 ? kParamCenterInteractHintV7 : kParamCenterInteractHint);
         param->setDefault(kParamCenterInteractDefault);
         param->setAnimates(false);
         if (majorVersion >= 7) {
             param->setLayoutHint(eLayoutHintNoNewLine, 1); // next to Relative position
+        }
+        if (group) {
+            param->setParent(*group);
         }
         if (page) {
             page->addChild(*param);
@@ -2782,6 +2989,9 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
             param->setHint(kParamPositionRelativeHint);
             param->setDefault(kParamPositionRelativeDefault);
             param->setAnimates(false);
+            if (group) {
+                param->setParent(*group);
+            }
             if (page) {
                 page->addChild(*param);
             }
@@ -2794,23 +3004,62 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
             param->setIsSecretAndDisabled(true);
             param->setAnimates(false);
             param->setEvaluateOnChange(false);
+            if (group) {
+                param->setParent(*group);
+            }
             if (page) {
                 page->addChild(*param);
             }
         }
     }
-    if (majorVersion >= 7) { // added in 6.15/6.16, unreleased, now 7.0 only
-        {
-            IntParamDescriptor *param = desc.defineIntParam(kParamSizeUnitState);
-            param->setDefault(kParamSizeUnitDefault);
-            param->setIsSecretAndDisabled(true);
-            param->setAnimates(false);
-            param->setEvaluateOnChange(false);
-            if (page) {
-                page->addChild(*param);
-            }
+}
+
+// Subtitle File
+template<unsigned int majorVersion>
+static void
+describeSubtitleFile(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
+{
+    {
+        StringParamDescriptor* param = desc.defineStringParam(kParamSubtitleFile);
+        param->setLabel(kParamSubtitleFileLabel);
+        param->setHint(majorVersion >= 7 ? kParamSubtitleFileHintV7 : kParamSubtitleFileHint);
+        param->setStringType(eStringTypeFilePath);
+        param->setFilePathExists(true);
+        param->setAnimates(false);
+        if (majorVersion < 7) {
+            param->setLayoutHint(eLayoutHintNoNewLine, 1); // next to Frame Rate
+        }
+        if (page) {
+            page->addChild(*param);
         }
     }
+}
+
+// Frame Rate
+template<unsigned int majorVersion>
+static void
+describeFPS(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
+{
+    {
+        DoubleParamDescriptor* param = desc.defineDoubleParam(kParamFPS);
+        param->setLabel(kParamFPSLabel);
+        param->setHint(majorVersion >= 7 ? kParamFPSHintV7 : kParamFPSHint);
+        param->setDefault(kParamFPSDefault);
+        param->setAnimates(false);
+        if (majorVersion >= 7) {
+            param->setLayoutHint(eLayoutHintNoNewLine, 1); // next to Subtitle File
+        }
+        if (page) {
+            page->addChild(*param);
+        }
+    }
+}
+
+// the canvas and the text
+template<unsigned int majorVersion>
+static void
+describeText(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
+{
     {
         Int2DParamDescriptor* param = desc.defineInt2DParam(kParamCanvas);
         param->setLabel(kParamCanvasLabel);
@@ -2827,7 +3076,7 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
     {
         BooleanParamDescriptor *param = desc.defineBooleanParam(kParamMarkup);
         param->setLabel(kParamMarkupLabel);
-        param->setHint(kParamMarkupHint);
+        param->setHint(majorVersion >= 7 ? kParamMarkupHintV7 : kParamMarkupHint);
         param->setDefault(kParamMarkupDefault);
         param->setAnimates(false);
         if (page) {
@@ -2837,7 +3086,7 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
     {
         StringParamDescriptor* param = desc.defineStringParam(kParamTextFile);
         param->setLabel(kParamTextFileLabel);
-        param->setHint(kParamTextFileHint);
+        param->setHint(majorVersion >= 7 ? kParamTextFileHintV7 : kParamTextFileHint);
         param->setStringType(eStringTypeFilePath);
         param->setFilePathExists(true);
         param->setAnimates(false);
@@ -2845,32 +3094,18 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
             page->addChild(*param);
         }
     }
-    {
-        StringParamDescriptor* param = desc.defineStringParam(kParamSubtitleFile);
-        param->setLabel(kParamSubtitleFileLabel);
-        param->setHint(kParamSubtitleFileHint);
-        param->setStringType(eStringTypeFilePath);
-        param->setFilePathExists(true);
-        param->setAnimates(false);
-        param->setLayoutHint(eLayoutHintNoNewLine, 1);
-        if (page) {
-            page->addChild(*param);
-        }
-    }
-    {
-        DoubleParamDescriptor* param = desc.defineDoubleParam(kParamFPS);
-        param->setLabel(kParamFPSLabel);
-        param->setHint(kParamFPSHint);
-        param->setDefault(kParamFPSDefault);
-        param->setAnimates(false);
-        if (page) {
-            page->addChild(*param);
-        }
+    if (majorVersion >= 7) {
+        // the rate is used when the file is chosen
+        describeFPS<majorVersion>(desc, page);
+        describeSubtitleFile<majorVersion>(desc, page);
+    } else {
+        describeSubtitleFile<majorVersion>(desc, page);
+        describeFPS<majorVersion>(desc, page);
     }
     {
         StringParamDescriptor* param = desc.defineStringParam(kParamText);
         param->setLabel(kParamTextLabel);
-        param->setHint(kParamTextHint);
+        param->setHint(majorVersion >= 7 ? kParamTextHintV7 : kParamTextHint);
         param->setStringType(eStringTypeMultiLine);
         param->setAnimates(true);
         param->setDefault("Enter text");
@@ -2878,41 +3113,76 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
             page->addChild(*param);
         }
     }
+}
+
+// Justify
+template<unsigned int majorVersion>
+static void
+describeJustify(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupParamDescriptor *group)
+{
     {
         BooleanParamDescriptor *param = desc.defineBooleanParam(kParamJustify);
         param->setLabel(kParamJustifyLabel);
-        param->setHint(kParamJustifyHint);
+        param->setHint(majorVersion >= 7 ? kParamJustifyHintV7 : kParamJustifyHint);
         param->setDefault(kParamJustifyDefault);
-        param->setLayoutHint(eLayoutHintNoNewLine, 1);
+        if (majorVersion < 7) {
+            param->setLayoutHint(eLayoutHintNoNewLine, 1);
+        }
         param->setAnimates(false);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
     }
+}
+
+// Wrap
+template<unsigned int majorVersion>
+static void
+describeWrap(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupParamDescriptor *group)
+{
     {
         ChoiceParamDescriptor *param = desc.defineChoiceParam(kParamWrap);
         param->setLabel(kParamWrapLabel);
-        param->setHint(kParamWrapHint);
+        param->setHint(majorVersion >= 7 ? kParamWrapHintV7 : kParamWrapHint);
         param->appendOption("None");
         param->appendOption("Word");
         param->appendOption("Char");
         param->appendOption("Word-Char");
         param->setDefault(kParamWrapDefault);
         param->setAnimates(false);
+        if (majorVersion >= 7) {
+            param->setLayoutHint(eLayoutHintNoNewLine, 1); // next to Justify
+        }
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
     }
+}
+
+// the alignments
+template<unsigned int majorVersion>
+static void
+describeAlign(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupParamDescriptor *group)
+{
     {
         ChoiceParamDescriptor *param = desc.defineChoiceParam(kParamAlign);
         param->setLabel(kParamAlignLabel);
-        param->setHint(kParamAlignHint);
+        param->setHint(majorVersion >= 7 ? kParamAlignHintV7 : kParamAlignHint);
         param->appendOption("Left");
         param->appendOption("Right");
         param->appendOption("Center");
         param->setDefault(kParamAlignDefault);
         param->setAnimates(false);
         param->setLayoutHint(eLayoutHintNoNewLine, 1);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
@@ -2920,17 +3190,27 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
     {
         ChoiceParamDescriptor *param = desc.defineChoiceParam(kParamVAlign);
         param->setLabel(kParamVAlignLabel);
-        param->setHint(kParamVAlignHint);
+        param->setHint(majorVersion >= 7 ? kParamVAlignHintV7 : kParamVAlignHint);
         param->appendOption("Top");
         param->appendOption("Center");
         param->appendOption("Bottom");
         param->setDefault(kParamVAlignDefault);
         param->setAnimates(false);
         param->setLayoutHint(OFX::eLayoutHintDivider);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
     }
+}
+
+// the font and its size
+template<unsigned int majorVersion>
+static void
+describeFont(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupParamDescriptor *group)
+{
     {
         ChoiceParamDescriptor *param = desc.defineChoiceParam(kParamFontName);
         param->setLabel(kParamFontNameLabel);
@@ -2971,6 +3251,9 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
         if (fonts.empty()) {
             param->appendOption("N/A");
         }
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
@@ -2981,6 +3264,9 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
         param->setHint(kParamFontOverrideHint);
         param->setStringType(eStringTypeFilePath);
         param->setAnimates(false);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
@@ -2998,18 +3284,39 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
         param->setIsSecret(true);
         #endif*/
 
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
+        }
+    }
+    if (majorVersion >= 7) { // added in 6.15/6.16, unreleased, now 7.0 only
+        { // before Size unit, so that a preset sets it first
+            IntParamDescriptor *param = desc.defineIntParam(kParamSizeUnitState);
+            param->setDefault(kParamSizeUnitDefault);
+            param->setIsSecretAndDisabled(true);
+            param->setAnimates(false);
+            param->setEvaluateOnChange(false);
+            if (group) {
+                param->setParent(*group);
+            }
+            if (page) {
+                page->addChild(*param);
+            }
         }
     }
     {
         IntParamDescriptor* param = desc.defineIntParam(kParamFontSize);
         param->setLabel(kParamFontSizeLabel);
-        param->setHint(kParamFontSizeHint);
+        param->setHint(majorVersion >= 7 ? kParamFontSizeHintV7 : kParamFontSizeHint);
         param->setRange( (int)kParamFontSizeMin, (int)kParamFontSizeMax );
         param->setDisplayRange(1, 500);
         param->setDefault(kParamFontSizeDefault);
         param->setAnimates(true);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
@@ -3026,6 +3333,9 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
             param->setDefault(kParamSizeUnitDefault);
             param->setAnimates(false);
             param->setLayoutHint(eLayoutHintNoNewLine, 1);
+            if (group) {
+                param->setParent(*group);
+            }
             if (page) {
                 page->addChild(*param);
             }
@@ -3041,11 +3351,20 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
             param->setIncrement(0.1);
             param->setDefault(kParamFontSizeRelativeDefault);
             param->setAnimates(true);
+            if (group) {
+                param->setParent(*group);
+            }
             if (page) {
                 page->addChild(*param);
             }
         }
     }
+}
+
+// the colors
+static void
+describeColors(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
+{
     {
         RGBAParamDescriptor* param = desc.defineRGBAParam(kParamTextColor);
         param->setLabel(kParamTextColorLabel);
@@ -3066,15 +3385,25 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
             page->addChild(*param);
         }
     }
+}
+
+// the letter and line spacing
+template<unsigned int majorVersion>
+static void
+describeSpacing(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupParamDescriptor *group)
+{
     {
         IntParamDescriptor* param = desc.defineIntParam(kParamLetterSpace);
         param->setLabel(kParamLetterSpaceLabel);
-        param->setHint(kParamLetterSpaceHint);
+        param->setHint(majorVersion >= 7 ? kParamLetterSpaceHintV7 : kParamLetterSpaceHint);
         param->setRange(-10000, 10000);
         param->setDisplayRange(-250, 250);
         param->setDefault(kParamLetterSpaceDefault);
         if (majorVersion < 7) {
             param->setLayoutHint(OFX::eLayoutHintDivider); // as 6.14 (v7: after Line spacing)
+        }
+        if (group) {
+            param->setParent(*group);
         }
         if (page) {
             page->addChild(*param);
@@ -3089,11 +3418,21 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
             param->setDisplayRange(-100, 100);
             param->setDefault(kParamLineSpaceDefault);
             param->setLayoutHint(OFX::eLayoutHintDivider);
+            if (group) {
+                param->setParent(*group);
+            }
             if (page) {
                 page->addChild(*param);
             }
         }
     }
+}
+
+// the hinting and the antialiasing
+template<unsigned int majorVersion>
+static void
+describeFontRendering(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupParamDescriptor *group)
+{
     {
         ChoiceParamDescriptor *param = desc.defineChoiceParam(kParamHintStyle);
         param->setLabel(kParamHintStyleLabel);
@@ -3106,6 +3445,9 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
         param->setDefault(kParamHintStyleDefault);
         param->setLayoutHint(eLayoutHintNoNewLine, 1);
         param->setAnimates(false);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
@@ -3119,6 +3461,9 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
         param->appendOption("On");
         param->setDefault(kParamHintMetricsDefault);
         param->setAnimates(false);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
@@ -3126,7 +3471,7 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
     {
         ChoiceParamDescriptor *param = desc.defineChoiceParam(kParamFontAA);
         param->setLabel(kParamFontAALabel);
-        param->setHint(kParamFontAAHint);
+        param->setHint(majorVersion >= 7 ? kParamFontAAHintV7 : kParamFontAAHint);
         param->appendOption("Default");
         param->appendOption("None");
         param->appendOption("Gray");
@@ -3134,6 +3479,9 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
         param->setDefault(kParamFontAADefault);
         param->setLayoutHint(eLayoutHintNoNewLine, 1);
         param->setAnimates(false);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
@@ -3141,7 +3489,7 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
     {
         ChoiceParamDescriptor *param = desc.defineChoiceParam(kParamSubpixel);
         param->setLabel(kParamSubpixelLabel);
-        param->setHint(kParamSubpixelHint);
+        param->setHint(majorVersion >= 7 ? kParamSubpixelHintV7 : kParamSubpixelHint);
         param->appendOption("Default");
         param->appendOption("RGB");
         param->appendOption("BGR");
@@ -3149,10 +3497,20 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
         param->appendOption("VBGR");
         param->setDefault(kParamSubpixelDefault);
         param->setAnimates(false);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
     }
+}
+
+// the style of the font
+template<unsigned int majorVersion>
+static void
+describeFontStyle(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupParamDescriptor *group)
+{
     {
         ChoiceParamDescriptor *param = desc.defineChoiceParam(kParamStyle);
         param->setLabel(kParamStyleLabel);
@@ -3163,6 +3521,9 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
         param->setDefault(kParamStyleDefault);
         param->setLayoutHint(eLayoutHintNoNewLine, 1);
         param->setAnimates(false);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
@@ -3185,6 +3546,9 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
         param->appendOption("Ultra heavy");
         param->setDefault(kParamWeightDefault);
         param->setAnimates(false);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
@@ -3207,6 +3571,9 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
             param->setLayoutHint(OFX::eLayoutHintDivider); // as 6.14 (v7: after Font variations)
         }
         param->setAnimates(false);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
@@ -3218,6 +3585,9 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
         param->setStringType(eStringTypeSingleLine);
         param->setDefault("");
         param->setAnimates(true);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
@@ -3236,18 +3606,31 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
         param->setAnimates(false);
         param->setCanUndo(false);
         param->setLayoutHint(OFX::eLayoutHintDivider);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
     }
+}
+
+// the stroke
+template<unsigned int majorVersion>
+static void
+describeStroke(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupParamDescriptor *group)
+{
     {
         DoubleParamDescriptor* param = desc.defineDoubleParam(kParamStrokeWidth);
         param->setLabel(kParamStrokeWidthLabel);
-        param->setHint(kParamStrokeWidthHint);
+        param->setHint(majorVersion >= 7 ? kParamStrokeWidthHintV7 : kParamStrokeWidthHint);
         param->setRange(0, 500);
         param->setDisplayRange(0, 100);
         param->setDefault(kParamStrokeWidthDefault);
         param->setAnimates(true);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
@@ -3255,21 +3638,33 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
     {
         RGBAParamDescriptor* param = desc.defineRGBAParam(kParamStrokeColor);
         param->setLabel(kParamStrokeColorLabel);
-        param->setHint(kParamStrokeColorHint);
+        param->setHint(majorVersion >= 7 ? kParamStrokeColorHintV7 : kParamStrokeColorHint);
         param->setDefault(1., 0., 0., 1.);
         param->setAnimates(true);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
     }
     {
         IntParamDescriptor* param = desc.defineIntParam(kParamStrokeDash);
-        param->setLabel(kParamStrokeDashLabel);
-        param->setHint(kParamStrokeDashHint);
-        param->setRange(0, 100);
-        param->setDisplayRange(0, 10);
+        param->setLabel(majorVersion >= 7 ? kParamStrokeDashLabelV7 : kParamStrokeDashLabel);
+        param->setHint(majorVersion >= 7 ? kParamStrokeDashHintV7 : kParamStrokeDashHint);
+        if (majorVersion >= 7) {
+            // the pattern has 3 values
+            param->setRange(0, 3);
+            param->setDisplayRange(0, 3);
+        } else {
+            param->setRange(0, 100);
+            param->setDisplayRange(0, 10);
+        }
         param->setDefault(kParamStrokeDashDefault);
         param->setAnimates(true);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
@@ -3277,22 +3672,84 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
     {
         Double3DParamDescriptor* param = desc.defineDouble3DParam(kParamStrokeDashPattern);
         param->setLabel(kParamStrokeDashPatternLabel);
-        param->setHint(kParamStrokeDashPatternHint);
+        param->setHint(majorVersion >= 7 ? kParamStrokeDashPatternHintV7 : kParamStrokeDashPatternHint);
         param->setDefault(1.0, 0.0, 0.0);
         param->setAnimates(true);
-        param->setLayoutHint(OFX::eLayoutHintDivider);
+        if (majorVersion < 7) {
+            param->setLayoutHint(OFX::eLayoutHintDivider);
+        }
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
     }
+}
+
+// Arc Radius
+template<unsigned int majorVersion>
+static void
+describeArcRadius(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupParamDescriptor *group)
+{
+    {
+        DoubleParamDescriptor* param = desc.defineDoubleParam(kParamArcRadius);
+        param->setLabel(kParamArcRadiusLabel);
+        param->setHint(majorVersion >= 7 ? kParamArcRadiusHintV7 : kParamArcRadiusHint);
+        param->setRange(0, 10000);
+        param->setDisplayRange(0, 1000);
+        param->setDefault(kParamArcRadiusDefault);
+        param->setAnimates(true);
+        if (group) {
+            param->setParent(*group);
+        }
+        if (page) {
+            page->addChild(*param);
+        }
+    }
+}
+
+// Arc Angle
+template<unsigned int majorVersion>
+static void
+describeArcAngle(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupParamDescriptor *group)
+{
+    {
+        DoubleParamDescriptor* param = desc.defineDoubleParam(kParamArcAngle);
+        param->setLabel(kParamArcAngleLabel);
+        param->setHint(majorVersion >= 7 ? kParamArcAngleHintV7 : kParamArcAngleHint);
+        param->setRange(0, 360);
+        param->setDisplayRange(0, 360);
+        param->setDefault(kParamArcAngleDefault);
+        param->setAnimates(true);
+        if (majorVersion < 7) {
+            param->setLayoutHint(OFX::eLayoutHintDivider);
+        }
+        if (group) {
+            param->setParent(*group);
+        }
+        if (page) {
+            page->addChild(*param);
+        }
+    }
+}
+
+// the circle and the arc
+template<unsigned int majorVersion>
+static void
+describeLayout(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupParamDescriptor *group)
+{
     {
         DoubleParamDescriptor* param = desc.defineDoubleParam(kParamCircleRadius);
         param->setLabel(kParamCircleRadiusLabel);
-        param->setHint(kParamCircleRadiusHint);
+        param->setHint(majorVersion >= 7 ? kParamCircleRadiusHintV7 : kParamCircleRadiusHint);
         param->setRange(0, 10000);
         param->setDisplayRange(0, 1000);
         param->setDefault(kParamCircleRadiusDefault);
         param->setAnimates(true);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
@@ -3300,49 +3757,45 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
     {
         IntParamDescriptor* param = desc.defineIntParam(kParamCircleWords);
         param->setLabel(kParamCircleWordsLabel);
-        param->setHint(kParamCircleWordsHint);
+        param->setHint(majorVersion >= 7 ? kParamCircleWordsHintV7 : kParamCircleWordsHint);
         param->setRange(1, 1000);
         param->setDisplayRange(1, 100);
         param->setDefault(kParamCircleWordsDefault);
         param->setAnimates(true);
         param->setLayoutHint(OFX::eLayoutHintDivider);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
     }
-    {
-        DoubleParamDescriptor* param = desc.defineDoubleParam(kParamArcRadius);
-        param->setLabel(kParamArcRadiusLabel);
-        param->setHint(kParamArcRadiusHint);
-        param->setRange(0, 10000);
-        param->setDisplayRange(0, 1000);
-        param->setDefault(kParamArcRadiusDefault);
-        param->setAnimates(true);
-        if (page) {
-            page->addChild(*param);
-        }
+    if (majorVersion >= 7) {
+        // the angle turns the arc on
+        describeArcAngle<majorVersion>(desc, page, group);
+        describeArcRadius<majorVersion>(desc, page, group);
+    } else {
+        describeArcRadius<majorVersion>(desc, page, group);
+        describeArcAngle<majorVersion>(desc, page, group);
     }
-    {
-        DoubleParamDescriptor* param = desc.defineDoubleParam(kParamArcAngle);
-        param->setLabel(kParamArcAngleLabel);
-        param->setHint(kParamArcAngleHint);
-        param->setRange(0, 360);
-        param->setDisplayRange(0, 360);
-        param->setDefault(kParamArcAngleDefault);
-        param->setAnimates(true);
-        param->setLayoutHint(OFX::eLayoutHintDivider);
-        if (page) {
-            page->addChild(*param);
-        }
-    }
+}
+
+// the scroll
+template<unsigned int majorVersion>
+static void
+describeScroll(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupParamDescriptor *group)
+{
     {
         DoubleParamDescriptor* param = desc.defineDoubleParam(kParamScrollX);
         param->setLabel(kParamScrollXLabel);
-        param->setHint(kParamScrollXHint);
+        param->setHint(majorVersion >= 7 ? kParamScrollXHintV7 : kParamScrollXHint);
         param->setRange(-10000, 10000);
         param->setDisplayRange(-4000, 4000);
         param->setDefault(kParamScrollXDefault);
         param->setAnimates(true);
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
@@ -3350,15 +3803,126 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
     {
         DoubleParamDescriptor* param = desc.defineDoubleParam(kParamScrollY);
         param->setLabel(kParamScrollYLabel);
-        param->setHint(kParamScrollYHint);
+        param->setHint(majorVersion >= 7 ? kParamScrollYHintV7 : kParamScrollYHint);
         param->setRange(-10000, 10000);
         param->setDisplayRange(-4000, 4000);
         param->setDefault(kParamScrollYDefault);
         param->setAnimates(true);
-        param->setLayoutHint(OFX::eLayoutHintDivider);
+        if (majorVersion < 7) {
+            param->setLayoutHint(OFX::eLayoutHintDivider);
+        }
+        if (group) {
+            param->setParent(*group);
+        }
         if (page) {
             page->addChild(*param);
         }
+    }
+}
+
+// a folded group at the end of page, for version 7
+static GroupParamDescriptor*
+describeGroup(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, const char* name, const char* label, const char* hint)
+{
+    GroupParamDescriptor *group = desc.defineGroupParam(name);
+    group->setLabel(label);
+    group->setHint(hint);
+    group->setOpen(false);
+    if (page) {
+        page->addChild(*group);
+    }
+
+    return group;
+}
+
+/** @brief The describe in context function, passed a plugin descriptor and a context */
+template<unsigned int majorVersion>
+void
+TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor &desc, ContextEnum context)
+{
+    // natron?
+    gHostIsNatron = (OFX::getImageEffectHostDescription()->isNatron);
+
+    // there has to be an input clip, even for generators
+    ClipDescriptor* srcClip = desc.defineClip(kOfxImageEffectSimpleSourceClipName);
+    // unused, but a clip must support at least one component (kOfxImageEffectPropSupportedComponents)
+    srcClip->addSupportedComponent(ePixelComponentRGBA);
+    srcClip->addSupportedComponent(ePixelComponentRGB);
+    srcClip->addSupportedComponent(ePixelComponentAlpha);
+    srcClip->setOptional(true);
+
+    // create the mandated output clip
+    ClipDescriptor *dstClip = desc.defineClip(kOfxImageEffectOutputClipName);
+    dstClip->addSupportedComponent(ePixelComponentRGBA);
+    dstClip->setSupportsTiles(kSupportsTiles);
+
+    // make some pages
+    PageParamDescriptor *page = desc.definePageParam("Controls");
+    if (majorVersion >= 7) {
+        describeAutoSize<majorVersion>(desc, page);
+        describeText<majorVersion>(desc, page);
+        describeColors(desc, page);
+        GroupParamDescriptor *group = describeGroup(desc, page, kGroupAlignment, kGroupAlignmentLabel, kGroupAlignmentHint);
+        describeWrap<majorVersion>(desc, page, group);
+        describeJustify<majorVersion>(desc, page, group);
+        describeAlign<majorVersion>(desc, page, group);
+        describeScroll<majorVersion>(desc, page, group);
+        group = describeGroup(desc, page, kGroupLayout, kGroupLayoutLabel, kGroupLayoutHint);
+        describeLayout<majorVersion>(desc, page, group);
+        group = describeGroup(desc, page, kGroupStroke, kGroupStrokeLabel, kGroupStrokeHint);
+        describeStroke<majorVersion>(desc, page, group);
+        // Natron shows each page in a tab; other hosts may show one page only, so there it is a group
+        PageParamDescriptor *fontPage = page;
+        group = NULL;
+        if (gHostIsNatron) {
+            fontPage = desc.definePageParam(kPageFont);
+            fontPage->setLabel(kPageFontLabel);
+            fontPage->setHint(kPageFontHint);
+        } else {
+            group = describeGroup(desc, page, kGroupFont, kPageFontLabel, kPageFontHint);
+        }
+        describeFont<majorVersion>(desc, fontPage, group);
+        describeFontStyle<majorVersion>(desc, fontPage, group);
+        describeSpacing<majorVersion>(desc, fontPage, group);
+        describeFontRendering<majorVersion>(desc, fontPage, group);
+        // the transform: a page too in Natron, a folded group elsewhere, and the overlay is shown while it is open
+        const TransformPageDescriptor transform = ofxsTransformDefinePage(desc, page);
+        if (transform.group) {
+            transform.group->setHint(kParamTransformGroupHint kTransformHintAutoSize);
+        } else {
+            transform.page->setHint(kParamTransformPageHint kTransformHintAutoSize);
+        }
+        // how the text is placed comes first, on one line
+        describeMove<majorVersion>(desc, transform.page, transform.group);
+        describePosition<majorVersion>(desc, transform.page, transform.group);
+        ofxsTransformDescribePageParams(desc, transform, /*oldParams=*/ true, /*hasAmount=*/ false, /*noTranslate=*/ true);
+        desc.getParamDescriptor(kParamTransformCenterOld)->setHint(kParamTransformCenterHintV7);
+        for (const char* name : { kParamTransformRotateOld, kParamTransformScaleOld, kParamTransformScaleUniformOld, kParamTransformSkewXOld,
+                                  kParamTransformSkewYOld, kParamTransformSkewOrderOld, kParamTransformCenterOld, kParamTransformResetCenterOld,
+                                  kParamTransformInteractOpen, kParamTransformInteractiveOld, kParamPositionRelative }) {
+            ParamDescriptor* const param = desc.getParamDescriptor(name);
+            std::string hint = param->getPropertySet().propGetString(kOfxParamPropHint);
+            hint.erase(hint.find_last_not_of(". ") + 1);
+            param->setHint(hint + "." kTransformHintAutoSize);
+        }
+    } else {
+        // v6 has an Amount, which it has never used
+        ofxsTransformDescribeParams(desc, page, NULL, /*isOpen=*/ true, /*oldParams=*/ true, /*hasAmount=*/ true, /*noTranslate=*/ true);
+        describeMove<majorVersion>(desc, page, NULL);
+        describeAutoSize<majorVersion>(desc, page);
+        describePosition<majorVersion>(desc, page, NULL);
+        describeText<majorVersion>(desc, page);
+        describeJustify<majorVersion>(desc, page, NULL);
+        describeWrap<majorVersion>(desc, page, NULL);
+        describeAlign<majorVersion>(desc, page, NULL);
+        describeFont<majorVersion>(desc, page, NULL);
+        describeColors(desc, page);
+        describeSpacing<majorVersion>(desc, page, NULL);
+        describeFontRendering<majorVersion>(desc, page, NULL);
+        describeFontStyle<majorVersion>(desc, page, NULL);
+        describeStroke<majorVersion>(desc, page, NULL);
+        describeLayout<majorVersion>(desc, page, NULL);
+        describeScroll<majorVersion>(desc, page, NULL);
     }
     // range
     if (context == eContextGeneral) {

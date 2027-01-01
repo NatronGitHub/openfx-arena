@@ -813,7 +813,7 @@ endif()
         # reader_window is a small host built from hostDemo's host classes, since hostDemo
         # renders the whole RoD of a plug-in without tiles, whatever --window
         if(TARGET Arena)
-            # the test hosts below (reader_window, mt_unload, text_srt, text_fontmaps): hostDemo's host
+            # the test hosts below (reader_window, mt_unload, text_srt, text_fontmaps, transform_overlay): hostDemo's host
             # classes and what the test hosts share (tests/common/test_host.h), built once
             set(_hd "${CMAKE_CURRENT_SOURCE_DIR}/OpenFX/HostSupport/examples")
             add_library(arena_test_host STATIC tests/common/test_host.cpp
@@ -919,6 +919,22 @@ endif()
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/text_fontmaps.cmake")
             set_tests_properties(text_fontmaps PROPERTIES LABELS functional)
 
+            # when ReadSVG and Text show the handles of their transform (tests/common/transform_overlay.cpp): while its
+            # tab is open in Natron, while its group is unfolded in the other hosts. hostDemo has no overlay
+            add_executable(transform_overlay tests/common/transform_overlay.cpp)
+            target_link_libraries(transform_overlay PRIVATE arena_test_host)
+            ofx_host_stack(transform_overlay)
+            foreach(_mode natron group)
+                add_test(NAME transform_overlay_${_mode} COMMAND "${CMAKE_COMMAND}"
+                    -DTRANSFORM_OVERLAY=$<TARGET_FILE:transform_overlay> -DMODE=${_mode}
+                    -DSVG=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/sample.svg -DPLUGIN_PATH=${OFX_PLUGIN_BUILD_DIR}
+                    -DOCIO=${CMAKE_CURRENT_SOURCE_DIR}/tests/common/config.ocio
+                    -DWORK=${CMAKE_CURRENT_BINARY_DIR}/transform-overlay-${_mode}
+                    -DCACHE=${CMAKE_CURRENT_BINARY_DIR}/hostdemo-cache
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/common/transform_overlay.cmake")
+                set_tests_properties(transform_overlay_${_mode} PROPERTIES LABELS functional)
+            endforeach()
+
             # the test hosts reject an integer argument out of the int range instead of testing a
             # wrapped value (4294967297 was taken as 1): TestHost::parseInt() (mt_unload's
             # --threads, and every integer or choice parameter) and reader_window's lists
@@ -931,14 +947,14 @@ endif()
             set_tests_properties(regression_test_host_int_list_range PROPERTIES LABELS regression
                 PASS_REGULAR_EXPRESSION "^Error: --rod x1,y1,x2,y2")
 
-            # Windows: reader_window, mt_unload, text_srt and text_fontmaps have the 8 MB stack reserve
+            # Windows: reader_window, mt_unload, text_srt, text_fontmaps and transform_overlay have the 8 MB stack reserve
             # of ofx_host_stack() above (https://github.com/NatronGitHub/openfx/issues/469), read from
             # their PE headers by openfx's own check
             if(WIN32)
                 add_test(NAME regression_stack_reserve COMMAND "${CMAKE_COMMAND}"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/OpenFX/HostSupport/tests/regression/stackReserve.cmake"
                     $<TARGET_FILE:reader_window> $<TARGET_FILE:mt_unload>
-                    $<TARGET_FILE:text_srt> $<TARGET_FILE:text_fontmaps>)
+                    $<TARGET_FILE:text_srt> $<TARGET_FILE:text_fontmaps> $<TARGET_FILE:transform_overlay>)
                 set_tests_properties(regression_stack_reserve PROPERTIES LABELS regression)
             endif()
         endif()
