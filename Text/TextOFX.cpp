@@ -2467,6 +2467,10 @@ bool TextFXPlugin::getRegionOfDefinition(const OFX::RegionOfDefinitionArguments 
         const std::unique_ptr<PangoLayout, PangoLayoutDeleter> layout = makeLayout(cr.get(), fontmap.get(), args.time, true, renderScaleOne, _v7 ? eLayoutV7 : eLayoutV6RoD, &markup);
 
         if (_v7) {
+            if ( !_move->getValueAtTime(args.time) ) {
+                // as in render(): the alignment moves the ink of the shorter lines
+                RichText::setLayoutAlign( layout.get(), _align->getValueAtTime(args.time) );
+            }
             // the ink and logical rectangles: italic or overhanging glyphs go beyond the latter
             PangoRectangle ink, logical;
             pango_layout_get_pixel_extents(layout.get(), &ink, &logical);

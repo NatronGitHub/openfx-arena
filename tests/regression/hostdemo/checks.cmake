@@ -340,6 +340,24 @@ if(NOT _w STREQUAL "")
   endforeach()
 endif()
 
+# TextOFX 7, Auto size with Horizontal align: the canvas is measured with the alignment that is
+# drawn. It used to be measured with the lines at the left, which cut the glyphs of a shorter line
+# that overhang it, here a slanted T at the right edge.
+# The stroke has a margin in the canvas, so nothing may touch the border.
+file(WRITE "${WORK}/overhang.txt" "HHHH\nT")
+# The slant is fontconfig's, for a font without an italic: without it nothing overhangs.
+set(_overhang net.fxarena.openfx.Text 7 general -s autoSize=1 -s transform=0 -s strokeSize=2
+    -s "custom=${CMAKE_CURRENT_LIST_DIR}/../../functional/fontvariations/AlbertSans-wght.ttf" -s "font=Albert Sans"
+    -s size=150 -s "file=${WORK}/overhang.txt" -s align=1)
+render(text7_autosize_upright ${_overhang} -s style=0)
+set(_upright "${_crc}")
+render(text7_autosize_align ${_overhang} -s style=2)
+if(NOT _w STREQUAL "" AND _crc STREQUAL _upright)
+  message("skipped: the text7_autosize_align image check: the italic isn't slanted")
+else()
+  border_is_clear(text7_autosize_align)
+endif()
+
 # TextOFX 7, Letter spacing with Markup checked, which disables it: no effect, also if the markup is
 # invalid (a lone &) and drawn as plain text, which used to be spaced.
 set(_invalid "")
