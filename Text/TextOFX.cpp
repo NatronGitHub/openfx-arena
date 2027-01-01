@@ -88,10 +88,12 @@
 #define kParamText "text"
 #define kParamTextLabel "Text"
 #define kParamTextHint "The text that will be drawn."
+#define kParamTextHintV7 "The text that will be drawn. Not used if the Text File can be read and is not empty."
 
 #define kParamFontSize "size"
 #define kParamFontSizeLabel "Font size"
 #define kParamFontSizeHint "The font size, in points at 96 dpi (an em of 4/3 of it, in pixels). Should not be used for animation, see the scale param."
+#define kParamFontSizeHintV7 kParamFontSizeHint " Only used if Size unit is Pixels."
 #define kParamFontSizeDefault 64
 #define kParamFontSizeMin 1.
 #define kParamFontSizeMax 10000.
@@ -161,21 +163,25 @@ enum SizeUnitEnum
 #define kParamJustify "justify"
 #define kParamJustifyLabel "Justify"
 #define kParamJustifyHint "Text justify."
+#define kParamJustifyHintV7 "Stretch the lines that are wrapped to the width of the canvas. Only used if Transform and Auto size are unchecked and Wrap is not None."
 #define kParamJustifyDefault false
 
 #define kParamWrap "wrap"
 #define kParamWrapLabel "Wrap"
 #define kParamWrapHint "Word wrap. Disabled if auto size and/or Transform is enabled."
+#define kParamWrapHintV7 "Wrap the lines that are longer than the width of the canvas. Only used if Transform and Auto size are unchecked."
 #define kParamWrapDefault 0
 
 #define kParamAlign "align"
 #define kParamAlignLabel "Horizontal align"
 #define kParamAlignHint "Horizontal text align. Transform and auto size must be disabled and word wrap must be enabled (any option except none) to get anything else than left align."
+#define kParamAlignHintV7 "Horizontal alignment of the lines: in the width of the canvas if Wrap is not None, else with each other (a single line then stays at the left). Only used if Transform is unchecked, and not on an arc."
 #define kParamAlignDefault 0
 
 #define kParamVAlign "valign"
 #define kParamVAlignLabel "Vertical align"
 #define kParamVAlignHint "Vertical text align. Disabled if Transform and/or auto size is enabled."
+#define kParamVAlignHintV7 "Vertical alignment of the text in the canvas. Only used if Transform and Auto size are unchecked."
 #define kParamVAlignDefault 0
 
 // (also in the plug-in's description)
@@ -190,6 +196,7 @@ enum SizeUnitEnum
 #define kParamAutoSize "autoSize"
 #define kParamAutoSizeLabel "Auto size"
 #define kParamAutoSizeHint "Set canvas sized based on text. This will disable word wrap, custom canvas size and circle effect. Transform functions should also not be used in combination with this feature."
+#define kParamAutoSizeHintV7 "Fit the canvas to the text and its stroke. The Canvas size, the position and the transform (Center, Rotate, Scale, Skew), Wrap, Justify, Vertical align, the scroll, the circle and the arc are then not used."
 #define kParamAutoSizeDefault false
 
 #define kParamStretch "stretch"
@@ -215,25 +222,30 @@ enum SizeUnitEnum
 #define kParamStrokeColor "strokeColor"
 #define kParamStrokeColorLabel "Stroke color"
 #define kParamStrokeColorHint "The fill color of the stroke to render."
+#define kParamStrokeColorHintV7 "The color of the stroke. Only used with a stroke (Stroke size not 0, no circle or arc)."
 
 #define kParamStrokeWidth "strokeSize"
 #define kParamStrokeWidthLabel "Stroke size"
 #define kParamStrokeWidthHint "Stroke size."
+#define kParamStrokeWidthHintV7 "Width of the stroke, in pixels (0: no stroke). It is centered on the outline of the text, which covers its inner half. Text on a circle or an arc has no stroke."
 #define kParamStrokeWidthDefault 0.0
 
 #define kParamStrokeDash "strokeDash"
 #define kParamStrokeDashLabel "Stroke dash length"
 #define kParamStrokeDashHint "The length of the dashes."
+#define kParamStrokeDashHintV7 "The number of values of the Stroke dash pattern to use, from the first one: 1, 2 or 3 (more is the same as 3). 0 is a solid stroke. Only used if the Stroke size is not 0."
 #define kParamStrokeDashDefault 0
 
 #define kParamStrokeDashPattern "strokeDashPattern"
 #define kParamStrokeDashPatternLabel "Stroke dash pattern"
 #define kParamStrokeDashPatternHint "An array specifying alternate lengths of on and off stroke portions."
+#define kParamStrokeDashPatternHintV7 "Lengths of the dashes and of the gaps between them, alternately, in pixels. With an odd number of values, they swap roles at each repeat. Only used if the Stroke size and the Stroke dash length are not 0."
 
 #define kParamFontAA "antialiasing"
 #define kParamFontAALabel "Antialiasing"
 #define kParamFontAAHint "This specifies the type of antialiasing to do when rendering text."
 #define kParamFontAADefault 0
+#define kParamFontAASubpixel 3 // the "Subpixel" option
 
 #define kParamSubpixel "subpixel"
 #define kParamSubpixelLabel "Subpixel"
@@ -253,6 +265,7 @@ enum SizeUnitEnum
 #define kParamLetterSpace "letterSpace"
 #define kParamLetterSpaceLabel "Letter spacing"
 #define kParamLetterSpaceHint "Spacing between letters. Disabled if markup is used."
+#define kParamLetterSpaceHintV7 "Spacing between letters, in pixels (may be negative). Not used if Markup is checked."
 #define kParamLetterSpaceDefault 0
 
 #define kParamLineSpace "lineSpace"
@@ -263,11 +276,13 @@ enum SizeUnitEnum
 #define kParamCircleRadius "circleRadius"
 #define kParamCircleRadiusLabel "Circle radius"
 #define kParamCircleRadiusHint "Circle radius. Effect only works if auto size is disabled."
+#define kParamCircleRadiusHintV7 "Radius of the circle that the text is repeated around, in pixels (0: no circle). Not used if Auto size is checked."
 #define kParamCircleRadiusDefault 0
 
 #define kParamCircleWords "circleWords"
 #define kParamCircleWordsLabel "Circle Words"
 #define kParamCircleWordsHint "X times text in circle."
+#define kParamCircleWordsHintV7 "The number of times that the text is repeated around the circle. Only used with a circle (Circle radius not 0, Auto size unchecked)."
 #define kParamCircleWordsDefault 10
 
 #define kParamCanvas "canvas"
@@ -279,34 +294,41 @@ enum SizeUnitEnum
 #define kParamArcRadius "arcRadius"
 #define kParamArcRadiusLabel "Arc Radius"
 #define kParamArcRadiusHint "Arc path radius (size of the path). The Arc effect is an experimental feature. Effect only works if auto size is disabled."
+#define kParamArcRadiusHintV7 "Radius of the arc that the text follows, in pixels. Only used with an arc (Arc Angle not 0, no circle, Auto size unchecked). The arc is an experimental feature."
 #define kParamArcRadiusDefault 100.0
 
 #define kParamArcAngle "arcAngle"
 #define kParamArcAngleLabel "Arc Angle"
 #define kParamArcAngleHint "Arc Angle, set to 360 for a full circle. The Arc effect is an experimental feature. Effect only works if auto size is disabled."
+#define kParamArcAngleHintV7 "Angle of the arc that the first line of the text follows, in degrees (0: no arc, 360: a full circle). The arc starts at the right and goes clockwise; Rotate turns it. Not used if Auto size is checked or if the Circle radius is not 0. The arc is an experimental feature."
 #define kParamArcAngleDefault 0
 
 #define kParamPositionMove "transform"
 #define kParamPositionMoveLabel "Transform"
 #define kParamPositionMoveHint "Use transform overlay for text position."
+#define kParamPositionMoveHintV7 "If checked, the text is placed at the Center, which the overlay moves. If unchecked, it is placed in the canvas, with Wrap, Horizontal align, Vertical align and the scroll; Rotate, Scale and Skew still apply, about the Center."
 #define kParamPositionMoveDefault true
 
 #define kParamTextFile "file"
 #define kParamTextFileLabel "Text File"
 #define kParamTextFileHint "Use text from filename."
+#define kParamTextFileHintV7 "Draw the text of this file instead of the Text, which is still used if the file is empty or cannot be read."
 
 #define kParamSubtitleFile "subtitle"
 #define kParamSubtitleFileLabel "Subtitle File"
 #define kParamSubtitleFileHint "Load and animate a subtitle file (SRT)."
+#define kParamSubtitleFileHintV7 "Load a subtitle file (SRT): its subtitles replace the Text, as keyframes. Not used if the Text File can be read and is not empty."
 
 #define kParamFPS "fps"
 #define kParamFPSLabel "Frame Rate"
 #define kParamFPSHint "The frame rate of the project, for use with subtitles."
+#define kParamFPSHintV7 "The frame rate that converts the times of the subtitles to frames when the Subtitle File is loaded: set it before choosing the file. Not used if the Text File can be read and is not empty."
 #define kParamFPSDefault 24.0
 
 #define kParamCenterInteract "centerInteract"
 #define kParamCenterInteractLabel "Center Interact"
 #define kParamCenterInteractHint "Center the text in the interact."
+#define kParamCenterInteractHintV7 "If checked, the middle of the text is at the Center, else its top-left corner. Only used if Transform is checked and Auto size is unchecked, and not on a circle or an arc."
 #define kParamCenterInteractDefault false
 
 #define kParamFontOverride "custom"
@@ -316,11 +338,13 @@ enum SizeUnitEnum
 #define kParamScrollX "scrollX"
 #define kParamScrollXLabel "Scroll X"
 #define kParamScrollXHint "Scroll canvas X. Only works if Transform, AutoSize, Circle and Arc is disabled/not used."
+#define kParamScrollXHintV7 "Moves the text horizontally from its place in the canvas, in pixels: to the right if positive, to the left if negative. Animate it to make a crawling title. Only used if Transform and Auto size are unchecked, and not on a circle or an arc."
 #define kParamScrollXDefault 0
 
 #define kParamScrollY "scrollY"
 #define kParamScrollYLabel "Scroll Y"
 #define kParamScrollYHint "Scroll canvas Y. Only works if Transform, AutoSize, Circle and Arc is disabled/not used."
+#define kParamScrollYHintV7 "Moves the text vertically from its place in the canvas, in pixels: down if positive, up if negative. Animate it to make a rolling title (end credits roll up: from positive to negative values). Only used if Transform and Auto size are unchecked, and not on a circle or an arc."
 #define kParamScrollYDefault 0
 
 #define kParamGeneratorRange "frameRange"
@@ -609,6 +633,8 @@ private:
     OFX::BooleanParam *_scaleUniform;
     OFX::ChoiceParam *_skewOrder; // used from v7
     OFX::BooleanParam *_centerInteract;
+    OFX::PushButtonParam *_resetCenter;
+    OFX::BooleanParam *_interactive;
     OFX::ChoiceParam *_fontName;
     OFX::StringParam *_fontOverride;
     // After construction, _fcConfig is replaced (never modified) under _fcConfigMutex,
@@ -682,6 +708,8 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
 , _scaleUniform(NULL)
 , _skewOrder(NULL)
 , _centerInteract(NULL)
+, _resetCenter(NULL)
+, _interactive(NULL)
 , _fontName(NULL)
 , _fontOverride(NULL)
 , _fcConfig(NULL)
@@ -743,6 +771,8 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
     _scaleUniform = fetchBooleanParam(kParamTransformScaleUniformOld);
     _skewOrder = fetchChoiceParam(kParamTransformSkewOrderOld);
     _centerInteract = fetchBooleanParam(kParamCenterInteract);
+    _resetCenter = fetchPushButtonParam(kParamTransformResetCenterOld);
+    _interactive = fetchBooleanParam(kParamTransformInteractiveOld);
     _fontOverride = fetchStringParam(kParamFontOverride);
     _scrollX = fetchDoubleParam(kParamScrollX);
     _scrollY = fetchDoubleParam(kParamScrollY);
@@ -759,7 +789,7 @@ TextFXPlugin::TextFXPlugin(OfxImageEffectHandle handle, bool v7)
            && strokeWidth_ && strokeDash_ && strokeDashPattern_ && fontAA_ && subpixel_ && _hintStyle
            && _hintMetrics && _circleRadius && _circleWords && _letterSpace && _canvas
            && _arcRadius && _arcAngle && _rotate && _scale && _position && _move && _txt
-           && _skewX && _skewY && _scaleUniform && _skewOrder && _centerInteract && _fontOverride && _scrollX && _scrollY
+           && _skewX && _skewY && _scaleUniform && _skewOrder && _centerInteract && _resetCenter && _interactive && _fontOverride && _scrollX && _scrollY
            && _srt && _fps);
 
     _fcConfig = FcInitLoadConfigAndFonts();
@@ -1069,11 +1099,67 @@ void TextFXPlugin::updatePositionIncrement(bool relative)
     }
 }
 
+// v7: enables the params that the render uses, and disables the others: the conditions are those of
+// render(), makeLayout() and getRegionOfDefinition().
 void TextFXPlugin::updateParamsState()
 {
     const bool pixels = (sizeUnitFromValue( _sizeUnitState->getValue() ) == eSizeUnitPixels);
     _fontSize->setEnabled(pixels);
     _fontSizeRelative->setEnabled(!pixels);
+
+    const bool autoSize = auto_->getValue();
+    const bool canvas = !autoSize;
+    const bool inCanvas = canvas && !_move->getValue(); // placed in the canvas, not at the Center
+    // What an animated param controls stays enabled: it may be used at another time. So more than
+    // one of circle, arc and straight (the text is drawn so at some time) can be true.
+    const bool circleAnimated = getNumKeys(_circleRadius) > 0;
+    const bool circle = canvas && ( circleAnimated || (_circleRadius->getValue() > 0.) );
+    const bool noCircle = !circle || circleAnimated;
+    const bool arcAnimated = getNumKeys(_arcAngle) > 0;
+    const bool arc = canvas && noCircle && ( arcAnimated || (_arcAngle->getValue() > 0.) );
+    const bool straight = noCircle && (!arc || arcAnimated);
+    const bool stroke = straight && ( (getNumKeys(strokeWidth_) > 0) || (strokeWidth_->getValue() > 0.) );
+    const bool dash = stroke && ( (getNumKeys(strokeDash_) > 0) || (strokeDash_->getValue() > 0) );
+
+    _canvas->setEnabled(canvas);
+    _rotate->setEnabled(canvas);
+    _scale->setEnabled(canvas);
+    _scaleUniform->setEnabled(canvas);
+    _skewX->setEnabled(canvas);
+    _skewY->setEnabled(canvas);
+    _skewOrder->setEnabled(canvas);
+    _position->setEnabled(canvas);
+    _resetCenter->setEnabled(canvas);
+    _interactive->setEnabled(canvas);
+    _positionRelative->setEnabled(canvas);
+    _centerInteract->setEnabled(canvas && !inCanvas && straight);
+
+    _wrap->setEnabled(inCanvas);
+    _justify->setEnabled(inCanvas && (_wrap->getValue() != kParamWrapDefault));
+    // also with Auto size: Pango aligns the lines with each other
+    _align->setEnabled(!_move->getValue() && (circle || straight));
+    _valign->setEnabled(inCanvas);
+    _scrollX->setEnabled(inCanvas && straight);
+    _scrollY->setEnabled(inCanvas && straight);
+
+    _circleRadius->setEnabled(canvas);
+    _circleWords->setEnabled(circle);
+    _arcAngle->setEnabled(canvas && noCircle);
+    _arcRadius->setEnabled(arc);
+
+    strokeWidth_->setEnabled(straight);
+    strokeColor_->setEnabled(stroke);
+    strokeDash_->setEnabled(stroke);
+    strokeDashPattern_->setEnabled(dash);
+
+    _letterSpace->setEnabled( !_markup->getValue() );
+    subpixel_->setEnabled(fontAA_->getValue() == kParamFontAASubpixel);
+
+    // the Text File replaces the Text (which the subtitles set) if it can be read and isn't empty
+    const bool text = RichText::readTextFile( _txt->getValue() ).empty();
+    _text->setEnabled(text);
+    _srt->setEnabled(text);
+    _fps->setEnabled(text); // also before a Subtitle File is set: it is used when the file is loaded
 }
 
 // try to parse subtitle
@@ -2316,7 +2402,6 @@ void TextFXPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std:
             // even if the size could not be converted (e.g. animated).
             _sizeUnitState->setValue(sizeUnit);
         }
-        updateParamsState();
     } else if (paramName == kParamPositionRelative) {
         const bool relative = _positionRelative->getValueAtTime(args.time);
         if ( relative != _positionRelativeState->getValue() ) {
@@ -2330,13 +2415,23 @@ void TextFXPlugin::changedParam(const OFX::InstanceChangedArgs &args, const std:
         updatePositionIncrement( _positionRelativeState->getValue() );
     } else if ( (paramName == kParamSizeUnitState) || (paramName == kParamPositionRelativeState) ) {
         // e.g. a preset load
-        updateParamsState();
         updatePositionIncrement( _positionRelativeState->getValue() );
     }
     if ( _fontAxes && ( (paramName == kParamFont) || (paramName == kParamFontName) || (paramName == kParamFontOverride) ||
                         (paramName == kParamStyle) || (paramName == kParamWeight) || (paramName == kParamStretch) ||
                         (paramName == kParamFontVariations) ) ) {
         updateFontAxes(args.time);
+    }
+    if ( _v7 && (args.reason != OFX::eChangeTime) ) {
+        // the params that updateParamsState() reads
+        for (const char* name : { kParamSizeUnit, kParamSizeUnitState, kParamAutoSize, kParamPositionMove, kParamCircleRadius,
+                                  kParamArcAngle, kParamStrokeWidth, kParamStrokeDash, kParamWrap, kParamMarkup, kParamFontAA,
+                                  kParamTextFile }) {
+            if (paramName == name) {
+                updateParamsState();
+                break;
+            }
+        }
     }
 
     clearPersistentMessage();
@@ -2769,7 +2864,7 @@ describeMove(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
     {
         BooleanParamDescriptor *param = desc.defineBooleanParam(kParamPositionMove);
         param->setLabel(kParamPositionMoveLabel);
-        param->setHint(kParamPositionMoveHint);
+        param->setHint(majorVersion >= 7 ? kParamPositionMoveHintV7 : kParamPositionMoveHint);
         param->setDefault(kParamPositionMoveDefault);
         param->setAnimates(false);
         param->setLayoutHint(eLayoutHintNoNewLine, 1);
@@ -2787,7 +2882,7 @@ describeAutoSize(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
     {
         BooleanParamDescriptor *param = desc.defineBooleanParam(kParamAutoSize);
         param->setLabel(kParamAutoSizeLabel);
-        param->setHint(kParamAutoSizeHint);
+        param->setHint(majorVersion >= 7 ? kParamAutoSizeHintV7 : kParamAutoSizeHint);
         param->setAnimates(false);
         param->setDefault(kParamAutoSizeDefault);
         if (majorVersion < 7) {
@@ -2807,7 +2902,7 @@ describePosition(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
     {
         BooleanParamDescriptor *param = desc.defineBooleanParam(kParamCenterInteract);
         param->setLabel(kParamCenterInteractLabel);
-        param->setHint(kParamCenterInteractHint);
+        param->setHint(majorVersion >= 7 ? kParamCenterInteractHintV7 : kParamCenterInteractHint);
         param->setDefault(kParamCenterInteractDefault);
         param->setAnimates(false);
         if (majorVersion >= 7) {
@@ -2863,7 +2958,7 @@ describeSubtitleFile(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page
     {
         StringParamDescriptor* param = desc.defineStringParam(kParamSubtitleFile);
         param->setLabel(kParamSubtitleFileLabel);
-        param->setHint(kParamSubtitleFileHint);
+        param->setHint(majorVersion >= 7 ? kParamSubtitleFileHintV7 : kParamSubtitleFileHint);
         param->setStringType(eStringTypeFilePath);
         param->setFilePathExists(true);
         param->setAnimates(false);
@@ -2884,7 +2979,7 @@ describeFPS(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
     {
         DoubleParamDescriptor* param = desc.defineDoubleParam(kParamFPS);
         param->setLabel(kParamFPSLabel);
-        param->setHint(kParamFPSHint);
+        param->setHint(majorVersion >= 7 ? kParamFPSHintV7 : kParamFPSHint);
         param->setDefault(kParamFPSDefault);
         param->setAnimates(false);
         if (majorVersion >= 7) {
@@ -2927,7 +3022,7 @@ describeText(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
     {
         StringParamDescriptor* param = desc.defineStringParam(kParamTextFile);
         param->setLabel(kParamTextFileLabel);
-        param->setHint(kParamTextFileHint);
+        param->setHint(majorVersion >= 7 ? kParamTextFileHintV7 : kParamTextFileHint);
         param->setStringType(eStringTypeFilePath);
         param->setFilePathExists(true);
         param->setAnimates(false);
@@ -2946,7 +3041,7 @@ describeText(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page)
     {
         StringParamDescriptor* param = desc.defineStringParam(kParamText);
         param->setLabel(kParamTextLabel);
-        param->setHint(kParamTextHint);
+        param->setHint(majorVersion >= 7 ? kParamTextHintV7 : kParamTextHint);
         param->setStringType(eStringTypeMultiLine);
         param->setAnimates(true);
         param->setDefault("Enter text");
@@ -2964,7 +3059,7 @@ describeJustify(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, Gro
     {
         BooleanParamDescriptor *param = desc.defineBooleanParam(kParamJustify);
         param->setLabel(kParamJustifyLabel);
-        param->setHint(kParamJustifyHint);
+        param->setHint(majorVersion >= 7 ? kParamJustifyHintV7 : kParamJustifyHint);
         param->setDefault(kParamJustifyDefault);
         if (majorVersion < 7) {
             param->setLayoutHint(eLayoutHintNoNewLine, 1);
@@ -2987,7 +3082,7 @@ describeWrap(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupP
     {
         ChoiceParamDescriptor *param = desc.defineChoiceParam(kParamWrap);
         param->setLabel(kParamWrapLabel);
-        param->setHint(kParamWrapHint);
+        param->setHint(majorVersion >= 7 ? kParamWrapHintV7 : kParamWrapHint);
         param->appendOption("None");
         param->appendOption("Word");
         param->appendOption("Char");
@@ -3014,7 +3109,7 @@ describeAlign(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, Group
     {
         ChoiceParamDescriptor *param = desc.defineChoiceParam(kParamAlign);
         param->setLabel(kParamAlignLabel);
-        param->setHint(kParamAlignHint);
+        param->setHint(majorVersion >= 7 ? kParamAlignHintV7 : kParamAlignHint);
         param->appendOption("Left");
         param->appendOption("Right");
         param->appendOption("Center");
@@ -3031,7 +3126,7 @@ describeAlign(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, Group
     {
         ChoiceParamDescriptor *param = desc.defineChoiceParam(kParamVAlign);
         param->setLabel(kParamVAlignLabel);
-        param->setHint(kParamVAlignHint);
+        param->setHint(majorVersion >= 7 ? kParamVAlignHintV7 : kParamVAlignHint);
         param->appendOption("Top");
         param->appendOption("Center");
         param->appendOption("Bottom");
@@ -3135,7 +3230,7 @@ describeFont(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, GroupP
     {
         IntParamDescriptor* param = desc.defineIntParam(kParamFontSize);
         param->setLabel(kParamFontSizeLabel);
-        param->setHint(kParamFontSizeHint);
+        param->setHint(majorVersion >= 7 ? kParamFontSizeHintV7 : kParamFontSizeHint);
         param->setRange( (int)kParamFontSizeMin, (int)kParamFontSizeMax );
         param->setDisplayRange(1, 500);
         param->setDefault(kParamFontSizeDefault);
@@ -3221,7 +3316,7 @@ describeSpacing(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, Gro
     {
         IntParamDescriptor* param = desc.defineIntParam(kParamLetterSpace);
         param->setLabel(kParamLetterSpaceLabel);
-        param->setHint(kParamLetterSpaceHint);
+        param->setHint(majorVersion >= 7 ? kParamLetterSpaceHintV7 : kParamLetterSpaceHint);
         param->setRange(-10000, 10000);
         param->setDisplayRange(-250, 250);
         param->setDefault(kParamLetterSpaceDefault);
@@ -3449,7 +3544,7 @@ describeStroke(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, Grou
     {
         DoubleParamDescriptor* param = desc.defineDoubleParam(kParamStrokeWidth);
         param->setLabel(kParamStrokeWidthLabel);
-        param->setHint(kParamStrokeWidthHint);
+        param->setHint(majorVersion >= 7 ? kParamStrokeWidthHintV7 : kParamStrokeWidthHint);
         param->setRange(0, 500);
         param->setDisplayRange(0, 100);
         param->setDefault(kParamStrokeWidthDefault);
@@ -3464,7 +3559,7 @@ describeStroke(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, Grou
     {
         RGBAParamDescriptor* param = desc.defineRGBAParam(kParamStrokeColor);
         param->setLabel(kParamStrokeColorLabel);
-        param->setHint(kParamStrokeColorHint);
+        param->setHint(majorVersion >= 7 ? kParamStrokeColorHintV7 : kParamStrokeColorHint);
         param->setDefault(1., 0., 0., 1.);
         param->setAnimates(true);
         if (group) {
@@ -3477,7 +3572,7 @@ describeStroke(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, Grou
     {
         IntParamDescriptor* param = desc.defineIntParam(kParamStrokeDash);
         param->setLabel(kParamStrokeDashLabel);
-        param->setHint(kParamStrokeDashHint);
+        param->setHint(majorVersion >= 7 ? kParamStrokeDashHintV7 : kParamStrokeDashHint);
         param->setRange(0, 100);
         param->setDisplayRange(0, 10);
         param->setDefault(kParamStrokeDashDefault);
@@ -3492,7 +3587,7 @@ describeStroke(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, Grou
     {
         Double3DParamDescriptor* param = desc.defineDouble3DParam(kParamStrokeDashPattern);
         param->setLabel(kParamStrokeDashPatternLabel);
-        param->setHint(kParamStrokeDashPatternHint);
+        param->setHint(majorVersion >= 7 ? kParamStrokeDashPatternHintV7 : kParamStrokeDashPatternHint);
         param->setDefault(1.0, 0.0, 0.0);
         param->setAnimates(true);
         if (majorVersion < 7) {
@@ -3515,7 +3610,7 @@ describeArcRadius(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, G
     {
         DoubleParamDescriptor* param = desc.defineDoubleParam(kParamArcRadius);
         param->setLabel(kParamArcRadiusLabel);
-        param->setHint(kParamArcRadiusHint);
+        param->setHint(majorVersion >= 7 ? kParamArcRadiusHintV7 : kParamArcRadiusHint);
         param->setRange(0, 10000);
         param->setDisplayRange(0, 1000);
         param->setDefault(kParamArcRadiusDefault);
@@ -3537,7 +3632,7 @@ describeArcAngle(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, Gr
     {
         DoubleParamDescriptor* param = desc.defineDoubleParam(kParamArcAngle);
         param->setLabel(kParamArcAngleLabel);
-        param->setHint(kParamArcAngleHint);
+        param->setHint(majorVersion >= 7 ? kParamArcAngleHintV7 : kParamArcAngleHint);
         param->setRange(0, 360);
         param->setDisplayRange(0, 360);
         param->setDefault(kParamArcAngleDefault);
@@ -3562,7 +3657,7 @@ describeLayout(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, Grou
     {
         DoubleParamDescriptor* param = desc.defineDoubleParam(kParamCircleRadius);
         param->setLabel(kParamCircleRadiusLabel);
-        param->setHint(kParamCircleRadiusHint);
+        param->setHint(majorVersion >= 7 ? kParamCircleRadiusHintV7 : kParamCircleRadiusHint);
         param->setRange(0, 10000);
         param->setDisplayRange(0, 1000);
         param->setDefault(kParamCircleRadiusDefault);
@@ -3577,7 +3672,7 @@ describeLayout(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, Grou
     {
         IntParamDescriptor* param = desc.defineIntParam(kParamCircleWords);
         param->setLabel(kParamCircleWordsLabel);
-        param->setHint(kParamCircleWordsHint);
+        param->setHint(majorVersion >= 7 ? kParamCircleWordsHintV7 : kParamCircleWordsHint);
         param->setRange(1, 1000);
         param->setDisplayRange(1, 100);
         param->setDefault(kParamCircleWordsDefault);
@@ -3608,7 +3703,7 @@ describeScroll(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, Grou
     {
         DoubleParamDescriptor* param = desc.defineDoubleParam(kParamScrollX);
         param->setLabel(kParamScrollXLabel);
-        param->setHint(kParamScrollXHint);
+        param->setHint(majorVersion >= 7 ? kParamScrollXHintV7 : kParamScrollXHint);
         param->setRange(-10000, 10000);
         param->setDisplayRange(-4000, 4000);
         param->setDefault(kParamScrollXDefault);
@@ -3623,7 +3718,7 @@ describeScroll(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, Grou
     {
         DoubleParamDescriptor* param = desc.defineDoubleParam(kParamScrollY);
         param->setLabel(kParamScrollYLabel);
-        param->setHint(kParamScrollYHint);
+        param->setHint(majorVersion >= 7 ? kParamScrollYHintV7 : kParamScrollYHint);
         param->setRange(-10000, 10000);
         param->setDisplayRange(-4000, 4000);
         param->setDefault(kParamScrollYDefault);
@@ -3682,6 +3777,15 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
     describeMove<majorVersion>(desc, page);
     if (majorVersion >= 7) {
         describePosition<majorVersion>(desc, page);
+        // the hints of SupportExt don't know of Auto size
+        for (const char* name : { kParamTransformRotateOld, kParamTransformScaleOld, kParamTransformScaleUniformOld, kParamTransformSkewXOld,
+                                  kParamTransformSkewYOld, kParamTransformSkewOrderOld, kParamTransformCenterOld, kParamTransformResetCenterOld,
+                                  kParamTransformInteractiveOld, kParamPositionRelative }) {
+            ParamDescriptor* const param = desc.getParamDescriptor(name);
+            std::string hint = param->getPropertySet().propGetString(kOfxParamPropHint);
+            hint.erase(hint.find_last_not_of(". ") + 1);
+            param->setHint(hint + ". Not used if Auto size is checked.");
+        }
         describeAutoSize<majorVersion>(desc, page);
         describeText<majorVersion>(desc, page);
         describeColors(desc, page);

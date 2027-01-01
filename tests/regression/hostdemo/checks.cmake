@@ -358,6 +358,66 @@ foreach(_spacing 0 20)
   endif()
 endforeach()
 
+# TextOFX 7: the params that the render doesn't use are disabled, and only those: the disabled params
+# after each list of param changes (hostDemo's @dump-params), without the secret ones. An animated
+# Circle radius, Stroke size, Stroke dash count or Arc Angle that is 0 at some times leaves the params of
+# both states enabled. TextOFX 6 disables none.
+set(_transform rotate scale uniform skewX skewY skewOrder center resetCenter interactive centerInteract positionRelative)
+set(_in_canvas wrap justify align valign scrollX scrollY)
+set(_stroke strokeColor strokeDash strokeDashPattern)
+set(_font sizeRelative subpixel)
+foreach(_c "default 7" "autosize 7 autoSize=1" "no_transform 7 transform=0" "wrap 7 transform=0 wrap=1"
+           "autosize_align 7 autoSize=1 transform=0" "circle 7 transform=0 circleRadius=60 arcAngle=90 strokeSize=2"
+           "circle_keys 7 circleRadius@0=0 circleRadius@10=60"
+           "stroke_arc_keys 7 strokeSize@0=0 strokeSize@10=2 strokeDash@0=0 strokeDash@10=2 arcAngle@0=0 arcAngle@10=90" "arc 7 transform=0 arcAngle=90" "stroke 7 strokeSize=2"
+           "dash 7 strokeSize=2 strokeDash=1" "font 7 markup=1 antialiasing=3 sizeUnit=1"
+           "file 7 \"file=${CMAKE_CURRENT_LIST_FILE}\"" "nofile 7 \"file=${WORK}/none.txt\"" "text6 6 autoSize=1 circleRadius=60")
+  separate_arguments(_c UNIX_COMMAND "${_c}")
+  list(POP_FRONT _c _cname _major)
+  list(TRANSFORM _c PREPEND "-s;")
+  render(text_states_${_cname} net.fxarena.openfx.Text ${_major} general -s canvas=64,48 ${_c} -s @dump-params)
+  if(_w STREQUAL "")
+    continue()
+  endif()
+  set(_expected_default ${_in_canvas} circleWords arcRadius ${_stroke} ${_font})
+  set(_expected_autosize ${_transform} canvas ${_in_canvas} circleRadius circleWords arcRadius arcAngle ${_stroke} ${_font})
+  set(_expected_no_transform centerInteract justify circleWords arcRadius ${_stroke} ${_font})
+  set(_expected_wrap centerInteract circleWords arcRadius ${_stroke} ${_font})
+  set(_expected_autosize_align ${_expected_autosize})
+  list(REMOVE_ITEM _expected_autosize_align align)
+  set(_expected_circle centerInteract justify scrollX scrollY arcRadius arcAngle strokeSize ${_stroke} ${_font})
+  set(_expected_circle_keys ${_in_canvas} arcRadius ${_stroke} ${_font})
+  set(_expected_stroke_arc_keys ${_in_canvas} circleWords ${_font})
+  set(_expected_arc centerInteract justify align scrollX scrollY circleWords strokeSize ${_stroke} ${_font})
+  set(_expected_stroke ${_in_canvas} circleWords arcRadius strokeDashPattern ${_font})
+  set(_expected_dash ${_in_canvas} circleWords arcRadius ${_font})
+  set(_expected_font ${_in_canvas} circleWords arcRadius ${_stroke} size letterSpace)
+  set(_expected_file ${_expected_default} text subtitle fps)
+  set(_expected_nofile ${_expected_default})
+  set(_expected_text6)
+  string(JSON _states GET "${_json}" paramCheckpoints 0 params)
+  string(JSON _n LENGTH "${_states}")
+  math(EXPR _n "${_n} - 1")
+  set(_disabled "")
+  foreach(_i RANGE ${_n})
+    string(JSON _p MEMBER "${_states}" ${_i})
+    string(JSON _enabled GET "${_states}" ${_p} enabled)
+    string(JSON _secret GET "${_states}" ${_p} secret)
+    if(NOT _enabled AND NOT _secret)
+      list(APPEND _disabled ${_p})
+    endif()
+  endforeach()
+  set(_expected ${_expected_${_cname}})
+  list(SORT _expected)
+  list(SORT _disabled)
+  if(NOT "${_disabled}" STREQUAL "${_expected}")
+    message("FAIL text_states_${_cname}: disabled: ${_disabled}; expected: ${_expected}")
+    math(EXPR _failed "${_failed} + 1")
+  else()
+    message("ok   text_states_${_cname}: disabled: ${_disabled}")
+  endif()
+endforeach()
+
 # TextOFX 7, Style Bold with the default Weight: bold, i.e. more ink than the default style on the
 # same canvas; the Weight param used to override it, so Bold rendered as Normal (#247, PR #253).
 # Version 6 keeps that (it shipped in Natron 2.5.0).
