@@ -1651,6 +1651,12 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
     _centerInteract->getValueAtTime(args.time, centerInteract);
     _scrollX->getValueAtTime(args.time, scrollX);
     _scrollY->getValueAtTime(args.time, scrollY);
+    if (_v7 && autoSize) {
+        // the canvas is fitted to the straight text: no circle and no arc (v6 draws nothing with a
+        // circle, and the arc in that canvas)
+        circleRadius = 0.;
+        arcAngle = 0.;
+    }
 
     double xtext, ytext; // the Center in pixels from the RoD origin, at the render scale
     if (_v7) {

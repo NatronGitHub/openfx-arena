@@ -320,6 +320,26 @@ if(NOT _w STREQUAL "")
   endif()
 endif()
 
+# TextOFX 7, Auto size with a Circle radius or an Arc Angle, which Auto size disables: the image of
+# the straight text with its stroke, above. A circle used to draw nothing, and an arc to be drawn in
+# the canvas of the straight text.
+if(NOT _w STREQUAL "")
+  set(_straight "${_crc}")
+  foreach(_c "circle -s circleRadius=20" "arc -s arcAngle=180 -s arcRadius=20")
+    separate_arguments(_c UNIX_COMMAND "${_c}")
+    list(POP_FRONT _c _cname)
+    render(text7_autosize_${_cname} net.fxarena.openfx.Text 7 general -s autoSize=1 -s strokeSize=4 ${_c})
+    if(NOT _w STREQUAL "")
+      if(NOT _crc STREQUAL _straight)
+        message("FAIL text7_autosize_${_cname}: not the image of text7_autosize_stroke (means ${_mean})")
+        math(EXPR _failed "${_failed} + 1")
+      else()
+        message("ok   text7_autosize_${_cname}: the image of text7_autosize_stroke")
+      endif()
+    endif()
+  endforeach()
+endif()
+
 # TextOFX 7, Style Bold with the default Weight: bold, i.e. more ink than the default style on the
 # same canvas; the Weight param used to override it, so Bold rendered as Normal (#247, PR #253).
 # Version 6 keeps that (it shipped in Natron 2.5.0).
