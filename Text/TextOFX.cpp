@@ -232,14 +232,15 @@ enum SizeUnitEnum
 
 #define kParamStrokeDash "strokeDash"
 #define kParamStrokeDashLabel "Stroke dash length"
+#define kParamStrokeDashLabelV7 "Stroke dash count"
 #define kParamStrokeDashHint "The length of the dashes."
-#define kParamStrokeDashHintV7 "The number of values of the Stroke dash pattern to use, from the first one: 1, 2 or 3 (more is the same as 3). 0 is a solid stroke. Only used if the Stroke size is not 0."
+#define kParamStrokeDashHintV7 "How many values of the Stroke dash pattern are used. 0: a solid line. 1: dashes and gaps, both of the first length. 2: the first value is the length of the dashes, and the second the length of the gaps (a gap of 0, as in the default pattern, leaves the line solid). 3: the three values repeat, alternately on and off, so dashes and gaps swap at each repeat. Only used with a stroke (Stroke size not 0, no circle or arc)."
 #define kParamStrokeDashDefault 0
 
 #define kParamStrokeDashPattern "strokeDashPattern"
 #define kParamStrokeDashPatternLabel "Stroke dash pattern"
 #define kParamStrokeDashPatternHint "An array specifying alternate lengths of on and off stroke portions."
-#define kParamStrokeDashPatternHintV7 "Lengths of the dashes and of the gaps between them, alternately, in pixels. With an odd number of values, they swap roles at each repeat. Only used if the Stroke size and the Stroke dash length are not 0."
+#define kParamStrokeDashPatternHintV7 "Lengths of the dashes and of the gaps between them, in pixels. The Stroke dash count says how many of the three values are used, and how. Only used with a stroke (Stroke size not 0, no circle or arc) and a Stroke dash count that is not 0."
 
 #define kParamFontAA "antialiasing"
 #define kParamFontAALabel "Antialiasing"
@@ -2171,7 +2172,7 @@ void TextFXPlugin::render(const OFX::RenderArguments &args)
                 // v7: in pixels at scale 1, as the stroke width (v6 draws the same dashes at any scale)
                 const double dashScale = _v7 ? args.renderScale.x : 1.;
                 double dash[] = {strokeDashX * dashScale, strokeDashY * dashScale, strokeDashZ * dashScale};
-                // only 3 dash lengths exist; strokeDash ranges up to 100,
+                // only 3 dash lengths exist; v6's strokeDash ranges up to 100,
                 // and larger values made cairo read past the end of dash[]
                 cairo_set_dash(cr, dash, std::min(strokeDash, 3), 0);
             }
@@ -3588,10 +3589,16 @@ describeStroke(OFX::ImageEffectDescriptor &desc, PageParamDescriptor *page, Grou
     }
     {
         IntParamDescriptor* param = desc.defineIntParam(kParamStrokeDash);
-        param->setLabel(kParamStrokeDashLabel);
+        param->setLabel(majorVersion >= 7 ? kParamStrokeDashLabelV7 : kParamStrokeDashLabel);
         param->setHint(majorVersion >= 7 ? kParamStrokeDashHintV7 : kParamStrokeDashHint);
-        param->setRange(0, 100);
-        param->setDisplayRange(0, 10);
+        if (majorVersion >= 7) {
+            // the pattern has 3 values
+            param->setRange(0, 3);
+            param->setDisplayRange(0, 3);
+        } else {
+            param->setRange(0, 100);
+            param->setDisplayRange(0, 10);
+        }
         param->setDefault(kParamStrokeDashDefault);
         param->setAnimates(true);
         if (group) {
