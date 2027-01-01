@@ -3790,7 +3790,8 @@ TextFXPluginFactory<majorVersion>::describeInContext(OFX::ImageEffectDescriptor 
 
     // make some pages
     PageParamDescriptor *page = desc.definePageParam("Controls");
-    ofxsTransformDescribeParams(desc, page, NULL, /*isOpen=*/ true, /*oldParams=*/ true, /*hasAmount=*/ true, /*noTranslate=*/ true);
+    // v6 has an Amount, which it has never used
+    ofxsTransformDescribeParams(desc, page, NULL, /*isOpen=*/ true, /*oldParams=*/ true, /*hasAmount=*/ majorVersion < 7, /*noTranslate=*/ true);
     describeMove<majorVersion>(desc, page);
     if (majorVersion >= 7) {
         describePosition<majorVersion>(desc, page);
